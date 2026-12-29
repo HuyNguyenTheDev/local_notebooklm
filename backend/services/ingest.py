@@ -14,6 +14,8 @@ Pipeline:
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from pathlib import Path
 from uuid import UUID
 
@@ -28,7 +30,7 @@ from backend.services.vector_store import (
     update_file_text,
 )
 
-UPLOADS_DIR = Path(__file__).resolve().parents[1] / "data" / "uploads"
+logger = logging.getLogger(__name__)
 
 
 async def ingest_file(file_id: UUID, workspace_id: UUID, stored_path: Path) -> None:
@@ -38,11 +40,10 @@ async def ingest_file(file_id: UUID, workspace_id: UUID, stored_path: Path) -> N
     """
     try:
         await _run_ingest(file_id, workspace_id, stored_path)
-    except Exception as exc:
-        print(f"[ERROR] ingest_file {file_id}: {exc}")
+    except Exception:
+        logger.exception("ingest_file %s failed", file_id)
     finally:
-        if stored_path.exists():
-            stored_path.unlink(missing_ok=True)
+        await asyncio.to_thread(stored_path.unlink, missing_ok=True)
 
 
 async def rechunk_file(file_id: UUID, workspace_id: UUID, raw_text: str) -> None:
@@ -70,16 +71,12 @@ async def rechunk_file(file_id: UUID, workspace_id: UUID, raw_text: str) -> None
         await refresh_bm25_for_file(file_id)
         await update_file_status(file_id, "done")
         print(f"[INFO] rechunk_file {file_id}: {len(chunks)} chunks embedded & stored.")
-    except Exception as exc:
-        import traceback
-        with open("ingest_error.log", "w", encoding="utf-8") as f:
-            f.write(traceback.format_exc())
-        print(f"[ERROR] rechunk_file {file_id} failed: {exc}")
+    except Exception:
+        logger.exception("rechunk_file %s failed", file_id)
         await update_file_status(file_id, "failed")
 
 
 async def _run_ingest(file_id: UUID, workspace_id: UUID, stored_path: Path) -> None:
-    parse_done = False
     try:
         # --- Bước 1: Parse ---
         await update_file_status(file_id, "processing")
@@ -95,8 +92,6 @@ async def _run_ingest(file_id: UUID, workspace_id: UUID, stored_path: Path) -> N
         # --- Bước 2: Lưu raw_text vào DB ---
         # Lưu raw_text nhưng chưa mark done (chỉ chunk+embed xong mới done)
         await update_file_text(file_id, raw_text, parse_status="processing")
-
-        parse_done = True
 
         # --- Bước 3: Chunk ---
         chunks = split_text(raw_text)
@@ -124,9 +119,6 @@ async def _run_ingest(file_id: UUID, workspace_id: UUID, stored_path: Path) -> N
         await update_file_text(file_id, raw_text, parse_status="done")
         await update_file_status(file_id, "done")
         print(f"[INFO] ingest_file {file_id}: {len(chunks)} chunks embedded & stored.")
-    except Exception as exc:
-        import traceback
-        with open("ingest_error.log", "w", encoding="utf-8") as f:
-            f.write(traceback.format_exc())
-        print(f"[ERROR] ingest_file {file_id} (post-parse) failed. See ingest_error.log")
+    except Exception:
+        logger.exception("ingest_file %s failed", file_id)
         await update_file_status(file_id, "failed")

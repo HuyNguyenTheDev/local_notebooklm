@@ -4,7 +4,6 @@ routers/chat.py - RAG chat endpoints with persisted sessions/messages.
 
 from __future__ import annotations
 
-from typing import List
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query
@@ -42,8 +41,8 @@ _MAX_CHUNK_CHARS = 2500
 _MAX_SOURCE_CHARS = 1200
 
 
-@router.get("/sessions", response_model=List[ChatSessionPreview])
-async def get_chat_sessions(workspace_id: str = Query(...)) -> List[ChatSessionPreview]:
+@router.get("/sessions", response_model=list[ChatSessionPreview])
+async def get_chat_sessions(workspace_id: str = Query(...)) -> list[ChatSessionPreview]:
     resolved = await resolve_workspace_id(workspace_id)
     if resolved is None:
         raise HTTPException(status_code=404, detail="Workspace not found")
@@ -62,8 +61,8 @@ async def create_chat_session_endpoint(body: ChatSessionCreate) -> ChatSessionPr
     return _row_to_session(row)
 
 
-@router.get("/sessions/{session_id}/messages", response_model=List[ChatMessageRecord])
-async def get_session_messages(session_id: UUID) -> List[ChatMessageRecord]:
+@router.get("/sessions/{session_id}/messages", response_model=list[ChatMessageRecord])
+async def get_session_messages(session_id: UUID) -> list[ChatMessageRecord]:
     session = await get_chat_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail="Chat session not found")
@@ -184,7 +183,7 @@ async def _search_context_chunks(
         raise HTTPException(
             status_code=503,
             detail=f"Embedding service unavailable: {exc}",
-        )
+        ) from exc
 
     if search_mode == "hybrid":
         return await hybrid_search(

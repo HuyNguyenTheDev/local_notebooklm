@@ -1,26 +1,21 @@
 """
-database.py — Supabase clients (sync + async) + asyncpg pool cho pgvector queries.
+database.py — Supabase client + asyncpg pool cho pgvector queries.
 
-Dung:
-  from backend.database import get_supabase_client (sync), get_supabase (async), get_db_pool
-
-Supabase sync client  -> CRUD operations (synchronous)
-Supabase async client -> CRUD operations (asynchronous)
+Supabase sync client  -> CRUD operations
 asyncpg pool          -> pgvector similarity search (raw SQL)
 """
 
 import ssl
-from typing import Optional
 
 import asyncpg
-from supabase import AsyncClient, acreate_client, create_client
+from supabase import create_client
 
 from backend.config import DATABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_URL
 
 # ---------------------------------------------------------------------------
 # Supabase sync client (singleton)
 # ---------------------------------------------------------------------------
-_supabase_sync_client: Optional[object] = None
+_supabase_sync_client: object | None = None
 
 
 def get_supabase_client():
@@ -37,27 +32,9 @@ def get_supabase_client():
 
 
 # ---------------------------------------------------------------------------
-# Supabase async client (singleton)
-# ---------------------------------------------------------------------------
-_supabase_async_client: Optional[AsyncClient] = None
-
-
-async def get_supabase() -> AsyncClient:
-    """Tra ve Supabase AsyncClient (khoi tao lan dau goi)."""
-    global _supabase_async_client
-    if _supabase_async_client is None:
-        if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
-            raise RuntimeError(
-                "SUPABASE_URL hoac SUPABASE_SERVICE_ROLE_KEY chua duoc set trong .env"
-            )
-        _supabase_async_client = await acreate_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
-    return _supabase_async_client
-
-
-# ---------------------------------------------------------------------------
 # asyncpg connection pool (cho pgvector raw SQL)
 # ---------------------------------------------------------------------------
-_pool: Optional[asyncpg.Pool] = None
+_pool: asyncpg.Pool | None = None
 
 
 async def get_db_pool() -> asyncpg.Pool:

@@ -2,7 +2,6 @@
 models/chunk.py — Pydantic schemas cho Chunk và kết quả vector search.
 """
 
-from typing import Optional
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -16,8 +15,8 @@ class ChunkRecord(BaseModel):
     workspace_id: UUID
     chunk_index: int
     content: str
-    token_count: Optional[int] = None
-    embed_model: Optional[str] = None
+    token_count: int | None = None
+    embed_model: str | None = None
     # embedding không expose ra ngoài trong response
 
 

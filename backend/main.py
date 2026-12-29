@@ -11,11 +11,7 @@ Routers:
   /chat      -> RAG chat
 """
 
-# Fix Windows terminal encoding
 import sys
-import io
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -23,9 +19,12 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.database import close_db_pool, get_db_pool
 from backend.routers.chat import router as chat_router
-from backend.routers.embeddings import router as embeddings_router
 from backend.routers.knowledge import router as knowledge_router
 from backend.routers.upload import router as upload_router
+
+# Windows terminals may not default to UTF-8, which breaks Vietnamese log messages.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 
 @asynccontextmanager
@@ -63,7 +62,6 @@ app.add_middleware(
 app.include_router(upload_router)
 app.include_router(knowledge_router)
 app.include_router(chat_router)
-app.include_router(embeddings_router)
 
 
 @app.get("/")

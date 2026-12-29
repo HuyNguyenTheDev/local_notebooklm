@@ -1,0 +1,41 @@
+[project]
+name = "notebook-api"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "asyncpg==0.30.0",
+    "deep-translator==1.11.4",
+    "fastapi==0.116.1",
+    "httpx==0.28.1",
+    "langchain-text-splitters==0.3.8",
+    "pgvector==0.3.6",
+    "psycopg[binary,pool]==3.2.6",
+    "pydantic==2.11.7",
+    "pypdf==5.9.0",
+    "python-dotenv==1.0.1",
+    "python-multipart==0.0.20",
+    "supabase==2.15.2",
+    "tiktoken==0.9.0",
+    "uvicorn[standard]==0.35.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC"]
+
+[tool.ruff.lint.per-file-ignores]
+"backend/services/llm_client.py" = ["E501"]  # long lines in the system prompt
