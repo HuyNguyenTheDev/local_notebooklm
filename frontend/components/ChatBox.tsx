@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
-import { ChatMessage, getChatMessages, sendChat } from "@/lib/api";
+import { ChatErrorCode, ChatMessage, getChatMessages, streamChat } from "@/lib/api";
 import { useUi } from "@/lib/ui";
 import MessageBubble from "@/components/MessageBubble";
 
@@ -12,6 +12,12 @@ type ChatBoxProps = {
   onSessionChange: (sessionId: string | null) => void;
   onSessionsChanged: () => void;
 };
+
+const ERROR_TEXT = {
+  search_unavailable: "chatErrorSearch",
+  model_unavailable: "chatErrorModel",
+  internal: "chatErrorInternal",
+} as const satisfies Record<ChatErrorCode, string>;
 
 export default function ChatBox({
   workspaceId,
@@ -24,16 +30,31 @@ export default function ChatBox({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
+  // The answer while it is being written. It joins `messages` when it is complete.
+  const [draft, setDraft] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
   const [isHybridSearch, setIsHybridSearch] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const requestRef = useRef<AbortController | null>(null);
+  // The session this box is chatting in, whose messages are already on screen.
+  const liveSessionRef = useRef<string | null>(null);
 
   const hasMessages = useMemo(() => messages.length > 0, [messages]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isTyping]);
+    // Smooth scrolling cannot keep up with text that grows many times per second.
+    messagesEndRef.current?.scrollIntoView({ behavior: draft ? "instant" : "smooth" });
+  }, [messages, isTyping, draft]);
+
+  // Leaving the chat stops the answer.
+  useEffect(() => () => requestRef.current?.abort(), []);
 
   useEffect(() => {
+    // The first question of a new chat creates the session. Do not reload what is on screen.
+    if (activeSessionId && activeSessionId === liveSessionRef.current) return;
+    liveSessionRef.current = null;
+    requestRef.current?.abort();
+
     let cancelled = false;
 
     const loadActiveSession = async () => {
@@ -45,7 +66,7 @@ export default function ChatBox({
 
       setIsLoadingHistory(true);
       try {
-        const history = await getChatMessages(activeSessionId);
+        const history = await getChatMessages(activeSessionId, workspaceId);
         if (cancelled) return;
         setMessages(history);
       } catch (err) {
@@ -62,7 +83,7 @@ export default function ChatBox({
     return () => {
       cancelled = true;
     };
-  }, [activeSessionId]);
+  }, [activeSessionId, workspaceId]);
 
   const handleNewChat = () => {
     setQuestion("");
@@ -75,36 +96,74 @@ export default function ChatBox({
     const trimmed = question.trim();
     if (!trimmed || isTyping) return;
 
+    const controller = new AbortController();
+    requestRef.current = controller;
+    const searchMode = isHybridSearch ? "hybrid" : "vector";
+    const addAnswer = (content: string, sources: string[] = []) =>
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", content, sources, search_mode: searchMode },
+      ]);
+
     setQuestion("");
     setMessages((prev) => [...prev, { role: "user", content: trimmed }]);
+    setIsTyping(true);
 
+    let answer = "";
+    let sources: string[] = [];
+    let finished = false;
     try {
-      setIsTyping(true);
-      const data = await sendChat(
+      const events = streamChat(
         trimmed,
         workspaceId,
         activeSessionId,
-        isHybridSearch ? "hybrid" : "vector",
+        searchMode,
+        controller.signal,
       );
-      onSessionChange(data.session_id);
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content: data.answer,
-          sources: data.sources,
-          search_mode: data.search_mode,
-        },
-      ]);
-      onSessionsChanged();
+      for await (const event of events) {
+        // Events that were already on their way when the user left this chat.
+        if (controller.signal.aborted) return;
+        switch (event.type) {
+          case "session":
+            liveSessionRef.current = event.session_id;
+            onSessionChange(event.session_id);
+            break;
+          case "status":
+            answer = "";
+            setDraft("");
+            setSearchQuery(event.query);
+            break;
+          case "token":
+            answer += event.text;
+            setDraft(answer);
+            break;
+          case "sources":
+            sources = event.sources;
+            break;
+          case "done":
+            finished = true;
+            addAnswer(answer, sources);
+            break;
+          case "error":
+            finished = true;
+            addAnswer(t(ERROR_TEXT[event.code]));
+            break;
+        }
+      }
+      if (!finished) addAnswer(t("chatErrorInternal")); // The connection was lost
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Chat error";
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: `Unable to answer now: ${message}` },
-      ]);
+      if (controller.signal.aborted) return;
+      console.error(err);
+      addAnswer(t("chatErrorInternal"));
     } finally {
-      setIsTyping(false);
+      // Another question may already be running if the user switched chats.
+      if (requestRef.current === controller) {
+        requestRef.current = null;
+        setIsTyping(false);
+        setDraft("");
+        setSearchQuery("");
+      }
+      onSessionsChanged();
     }
   };
 
@@ -191,7 +250,8 @@ export default function ChatBox({
             {messages.map((message, index) => (
               <MessageBubble key={index} message={message} />
             ))}
-            {isTyping && (
+            {draft && <MessageBubble message={{ role: "assistant", content: draft }} />}
+            {isTyping && !draft && (
               <div className="flex items-end gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-primary flex items-center justify-center shrink-0">
                   <span
@@ -205,7 +265,9 @@ export default function ChatBox({
                   <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: "0ms" }} />
                   <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: "150ms" }} />
                   <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: "300ms" }} />
-                  <span className="text-xs text-on-surface-variant ml-1">{t("typing")}</span>
+                  <span className="text-xs text-on-surface-variant ml-1">
+                    {searchQuery ? `${t("searchingDocuments")} ${searchQuery}` : t("typing")}
+                  </span>
                 </div>
               </div>
             )}

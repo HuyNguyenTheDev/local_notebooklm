@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.services.chunker import normalize_text_for_chunking, split_text
+from backend.ai.rag.chunking import normalize_text_for_chunking, split_text
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "efficientnet_extract.txt"
 

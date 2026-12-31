@@ -1,6 +1,21 @@
-# Loaded automatically for local development: live reload for the API.
+# Loaded automatically for local development: saved code changes apply without a rebuild.
+# Windows does not report file changes to containers, so both servers check for them regularly.
 services:
   api:
     command: uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
     environment: { WATCHFILES_FORCE_POLLING: "true" }
     volumes: ["./backend:/app/backend"]
+
+  web:
+    image: notebook-web-dev # A separate name, so it never replaces the production image
+    build: { target: dev }
+    environment:
+      NEXT_PUBLIC_BACKEND_URL: "http://localhost:${API_PORT:-8000}"
+      WATCHPACK_POLLING: "500" # milliseconds
+    # Only the code. Changes to package.json or config files need `docker compose up -d --build`.
+    volumes:
+      - ./frontend/app:/app/app
+      - ./frontend/components:/app/components
+      - ./frontend/lib:/app/lib
+      - ./frontend/public:/app/public
+      - ./frontend/styles:/app/styles

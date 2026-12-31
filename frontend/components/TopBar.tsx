@@ -5,14 +5,16 @@ import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import { searchWorkspaces } from "@/lib/api";
+import { getWorkspace, getWorkspaces } from "@/lib/api";
 import type { WorkspacePreview } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { useUi } from "@/lib/ui";
 
 export default function TopBar() {
   const pathname = usePathname();
   const router = useRouter();
   const { t, language, setLanguage, theme, setTheme } = useUi();
+  const { user, logout } = useAuth();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<WorkspacePreview[]>([]);
@@ -37,7 +39,7 @@ export default function TopBar() {
         return;
       }
       try {
-        const results = await searchWorkspaces(searchQuery);
+        const results = await getWorkspaces(searchQuery);
         setSearchResults(results);
         setSearchOpen(true);
       } catch {
@@ -47,8 +49,23 @@ export default function TopBar() {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  const workspaceMatch = pathname.match(/^\/workspace\/([^/]+)/);
-  const workspaceName = workspaceMatch ? decodeURIComponent(workspaceMatch[1]) : null;
+  const workspaceId = pathname.match(/^\/workspace\/([^/]+)/)?.[1];
+  const [workspaceName, setWorkspaceName] = useState<string | null>(null);
+
+  useEffect(() => {
+    setWorkspaceName(null);
+    if (!user || !workspaceId) return;
+    let cancelled = false;
+    getWorkspace(workspaceId).then(
+      (workspace) => {
+        if (!cancelled) setWorkspaceName(workspace.name);
+      },
+      () => {}, // The workspace page handles errors
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [user, workspaceId]);
 
   return (
     <header className="flex justify-between items-center px-6 py-3 w-full border-b border-slate-200/50 dark:border-slate-800/50 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md sticky top-0 z-40 font-manrope">
@@ -73,43 +90,45 @@ export default function TopBar() {
         )}
 
         {/* Search */}
-        <div ref={searchRef} className="hidden lg:block ml-4 relative max-w-xs w-full">
-          <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px]">
-            search
-          </span>
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            onFocus={() => searchQuery.trim() && setSearchOpen(true)}
-            placeholder={t("searchPlaceholder")}
-            className="w-full bg-surface-container-low dark:bg-slate-800 border-none rounded-xl pl-9 pr-4 py-2 text-sm focus:ring-2 focus:ring-primary/20 outline-none placeholder:text-on-surface-variant"
-          />
-          {searchOpen && searchResults.length > 0 && (
-            <div className="absolute top-full mt-1.5 left-0 w-full bg-white dark:bg-slate-900 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700 overflow-hidden z-50">
-              {searchResults.map((ws) => (
-                <button
-                  key={ws.id}
-                  type="button"
-                  onClick={() => {
-                    router.push(`/workspace/${encodeURIComponent(ws.name)}`);
-                    setSearchQuery("");
-                    setSearchOpen(false);
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm text-left hover:bg-surface-container-low dark:hover:bg-slate-800 transition-colors"
-                >
-                  <span className="material-symbols-outlined text-[16px] text-on-surface-variant shrink-0">description</span>
-                  <span className="truncate text-on-surface dark:text-slate-200">{ws.name}</span>
-                </button>
-              ))}
-            </div>
-          )}
-          {searchOpen && searchResults.length === 0 && searchQuery.trim() !== "" && (
-            <div className="absolute top-full mt-1.5 left-0 w-full bg-white dark:bg-slate-900 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700 px-3 py-2.5 z-50">
-              <p className="text-xs text-on-surface-variant">{t("noWorkspace")}</p>
-            </div>
-          )}
-        </div>
+        {user && (
+          <div ref={searchRef} className="hidden lg:block ml-4 relative max-w-xs w-full">
+            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px]">
+              search
+            </span>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onFocus={() => searchQuery.trim() && setSearchOpen(true)}
+              placeholder={t("searchPlaceholder")}
+              className="w-full bg-surface-container-low dark:bg-slate-800 border-none rounded-xl pl-9 pr-4 py-2 text-sm focus:ring-2 focus:ring-primary/20 outline-none placeholder:text-on-surface-variant"
+            />
+            {searchOpen && searchResults.length > 0 && (
+              <div className="absolute top-full mt-1.5 left-0 w-full bg-white dark:bg-slate-900 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700 overflow-hidden z-50">
+                {searchResults.map((ws) => (
+                  <button
+                    key={ws.id}
+                    type="button"
+                    onClick={() => {
+                      router.push(`/workspace/${ws.id}`);
+                      setSearchQuery("");
+                      setSearchOpen(false);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm text-left hover:bg-surface-container-low dark:hover:bg-slate-800 transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-[16px] text-on-surface-variant shrink-0">description</span>
+                    <span className="truncate text-on-surface dark:text-slate-200">{ws.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {searchOpen && searchResults.length === 0 && searchQuery.trim() !== "" && (
+              <div className="absolute top-full mt-1.5 left-0 w-full bg-white dark:bg-slate-900 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700 px-3 py-2.5 z-50">
+                <p className="text-xs text-on-surface-variant">{t("noWorkspace")}</p>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Right: Controls */}
@@ -159,23 +178,30 @@ export default function TopBar() {
           )}
         </button>
 
-        {/* Divider + icon buttons */}
-        <div className="flex items-center gap-1 border-l border-slate-200 dark:border-slate-700 pl-2">
-          <button
-            type="button"
-            className="text-on-surface-variant hover:text-primary transition-colors p-1.5 rounded-lg hover:bg-surface-container-low"
-            aria-label="Notifications"
-          >
-            <span className="material-symbols-outlined text-[20px]">notifications</span>
-          </button>
-          <button
-            type="button"
-            className="text-on-surface-variant hover:text-primary transition-colors p-1.5 rounded-lg hover:bg-surface-container-low"
-            aria-label="Account"
-          >
-            <span className="material-symbols-outlined text-[20px]">account_circle</span>
-          </button>
-        </div>
+        {/* Account */}
+        {user && (
+          <div className="flex items-center gap-2 border-l border-slate-200 dark:border-slate-700 pl-2">
+            <button
+              type="button"
+              className="flex text-on-surface-variant hover:text-primary transition-colors p-1.5 rounded-lg hover:bg-surface-container-low"
+              aria-label="Notifications"
+            >
+              <span className="material-symbols-outlined text-[20px]">notifications</span>
+            </button>
+            <span className="hidden md:inline max-w-[180px] truncate text-xs text-on-surface-variant" title={user.email}>
+              {user.email}
+            </span>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="flex text-on-surface-variant hover:text-primary transition-colors p-1.5 rounded-lg hover:bg-surface-container-low"
+              aria-label={t("logout")}
+              title={t("logout")}
+            >
+              <span className="material-symbols-outlined text-[20px]">logout</span>
+            </button>
+          </div>
+        )}
       </div>
     </header>
   );

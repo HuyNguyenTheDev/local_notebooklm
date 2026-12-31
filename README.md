@@ -1,18 +1,19 @@
 # Local NotebookLM
 
-Local NotebookLM is a self-hosted document Q&A app inspired by NotebookLM. It lets you create workspaces, upload PDF/TXT/MD sources, index document chunks into Supabase Postgres + pgvector, and chat with your own knowledge base through a RAG pipeline.
+Local NotebookLM is a self-hosted document Q&A app inspired by NotebookLM. It lets you create workspaces, upload PDF/TXT/MD sources, index document chunks into PostgreSQL + pgvector, and chat with your own knowledge base through a RAG pipeline.
 
 ![Home workspace](docs/images/features/01-home-workspace.png)
 
 ## Highlights
 
+- User accounts: each user sees only their own workspaces.
 - Workspace-based knowledge management.
 - Multi-file upload for `.pdf`, `.txt`, and `.md`.
 - Background ingest pipeline with parse status: `pending`, `processing`, `done`, `failed`.
 - Document actions: view content, view chunks, rename, delete, and rechunk failed files.
 - Persistent chat sessions and chat history per workspace.
 - RAG search modes: vector similarity, BM25 lexical search, and hybrid search.
-- Supabase Postgres schema with `pgvector`, HNSW index, and BM25 helper tables.
+- PostgreSQL with `pgvector`, versioned with Alembic migrations.
 - Clean split between Next.js frontend and FastAPI backend.
 
 ## Demo
@@ -61,11 +62,12 @@ Ask questions against uploaded sources and review answers with retrieved context
 | --- | --- |
 | Frontend | Next.js `15.5.31`, React `19.1.10`, TypeScript `5.8.2`, Tailwind CSS `3.4.17` |
 | Backend API | FastAPI `0.116.1`, Uvicorn `0.35.0`, Pydantic `2.11.7` |
-| Database | Supabase, PostgreSQL, `asyncpg`, `psycopg`, `pgvector` |
+| Database | PostgreSQL 17, `pgvector`, SQLAlchemy (async), `asyncpg`, Alembic |
+| Login | Argon2id password hashes (`pwdlib`), JWT access tokens (`PyJWT`), rotating refresh tokens in HttpOnly cookies |
 | Document parsing | `pypdf`, TXT/Markdown parser, optional external PDF parser API |
-| Chunking | `langchain-text-splitters`, `tiktoken` |
+| Chunking | `langchain-text-splitters` |
 | Retrieval | pgvector cosine similarity, BM25 lexical search, hybrid search |
-| External services | LLM API endpoint, embedding API endpoint, optional OpenRouter embedding settings |
+| AI models | [OpenRouter](https://openrouter.ai) for chat and embeddings |
 
 ## Architecture
 
@@ -80,23 +82,18 @@ Next.js Frontend
   |
   v
 FastAPI Backend
-  - /upload: receive files and start ingest
-  - /documents: workspaces, files, content, chunks
-  - /chat: sessions, messages, RAG answers
+  - /auth: register, log in, refresh, log out
+  - /workspaces: workspaces, documents, chat
   |
   v
-Supabase Postgres + pgvector
-  - workspaces
-  - files
-  - chunks
-  - chat_sessions
-  - chat_messages
-  - vector and lexical indexes
+PostgreSQL + pgvector
+  - users, refresh_tokens
+  - workspaces, documents, chunks
+  - chat_sessions, messages
   |
   v
 External AI Services
-  - embedding API
-  - LLM API
+  - OpenRouter, for the chat and embedding models
 ```
 
 ## Repository Structure
@@ -105,11 +102,17 @@ External AI Services
 local_notebooklm/
 ├── backend/
 │   ├── main.py                  # FastAPI entry point
-│   ├── config.py                # Environment config loader
-│   ├── database.py              # Database pool/client setup
-│   ├── routers/                 # API route modules
-│   ├── services/                # Ingest, parsing, embeddings, vector store, LLM client
-│   ├── models/                  # Pydantic request/response models
+│   ├── core/                    # Settings, database connection, password and token helpers
+│   ├── modules/                 # One folder per feature: router, schemas, models, queries
+│   │   ├── auth/                # Accounts and login
+│   │   ├── workspaces/          # Also the permission check for everything inside
+│   │   ├── documents/           # Upload and background ingest
+│   │   └── chat/
+│   ├── ai/
+│   │   ├── agents/              # Chat agent: decides when to search the documents
+│   │   └── rag/                 # Parsing, chunking, retrieval
+│   ├── infra/                   # OpenRouter clients for chat and embeddings
+│   ├── migrations/              # Alembic database migrations
 │   ├── data/uploads/.gitkeep    # Local temporary upload folder
 │   └── Dockerfile
 ├── frontend/
@@ -120,12 +123,12 @@ local_notebooklm/
 │   ├── Dockerfile
 │   └── package.json
 ├── tests/                       # Backend tests (pytest)
+├── evals/                       # Quality checks that call the real AI model
 ├── docs/
 │   └── images/features/         # README demo screenshots
 ├── compose.yaml                 # Containers for the whole stack
 ├── compose.override.yaml        # Live reload for local development
 ├── pyproject.toml, uv.lock      # Python dependencies and tool settings
-├── supabase_migration.sql       # One-shot Supabase schema migration
 ├── .env.example                 # Backend/root environment template
 ├── .gitignore
 └── README.md
@@ -133,58 +136,39 @@ local_notebooklm/
 
 ## Requirements
 
-With Docker, you only need Docker, a Supabase project, and the AI endpoints. Without Docker, you also need:
+With Docker, you only need Docker and the AI endpoints. To run the code outside Docker, you also need:
 
 - Node.js 20 LTS or newer.
 - [uv](https://docs.astral.sh/uv/), which installs Python 3.12 if needed.
 - npm.
-- Supabase project with Postgres extensions enabled by `supabase_migration.sql`.
-- Running LLM API and embedding API endpoints.
+- An [OpenRouter](https://openrouter.ai/settings/keys) API key.
 
 ## Environment Variables
 
 Create a root `.env` from `.env.example`.
 
-```env
-SUPABASE_URL=
-SUPABASE_ANON_KEY=
-SUPABASE_SERVICE_ROLE_KEY=
-DATABASE_URL=
-
-LLM_API_URL=http://127.0.0.1:8001
-LLM_API_KEY=
-
-EMBEDDING_API_URL=
-EMBEDDING_DIM=1024
-EMBED_MODEL=BAAI/bge-m3
-
-OPENROUTER_API_KEY=
-OPENROUTER_SITE_URL=
-OPENROUTER_SITE_NAME=
-
-PDF_PARSE_API_URL=
-
-CHUNK_SIZE=1024
-CHUNK_OVERLAP=128
-```
+The file explains each value. The API does not start without `POSTGRES_PASSWORD` and `JWT_SECRET`; `OPENROUTER_API_KEY` is needed to upload and chat. Set `CHAT_MODEL` to change the chat model.
 
 For the frontend, create `frontend/.env.local`:
 
 ```env
-NEXT_PUBLIC_BACKEND_URL=http://127.0.0.1:8000
+NEXT_PUBLIC_BACKEND_URL=http://localhost:8000
 ```
 
-Never commit `.env`, `.env.local`, API keys, database URLs, or Supabase service role keys.
+Use `localhost`, not `127.0.0.1`, here and in the browser. Browsers treat them as different sites, so the login cookies would not be sent.
 
-## Database Setup
+Never commit `.env`, `.env.local`, API keys, database passwords, or `JWT_SECRET`.
 
-Run the SQL file once in the Supabase SQL Editor:
+## Database
 
-```txt
-supabase_migration.sql
+Docker Compose starts PostgreSQL and applies the migrations before the API starts, so there is nothing to set up by hand. Data is kept in the `pg_data` volume; `docker compose down -v` deletes it.
+
+After changing a model in `backend/modules/*/models.py`, create a migration, read the generated file, then apply it:
+
+```bash
+uv run alembic revision --autogenerate -m "describe the change"
+uv run alembic upgrade head
 ```
-
-The migration creates workspace, file, chunk, BM25 term, and chat tables. It also enables `vector` and `pg_trgm`, then creates vector search functions and indexes.
 
 ## Quick Start
 
@@ -205,14 +189,16 @@ Only Docker is required:
 docker compose up --build
 ```
 
-If your LLM API runs on your own machine, set `LLM_API_URL=http://host.docker.internal:8001`, because `127.0.0.1` inside a container is the container itself.
+Saved changes in `backend/` and `frontend/` apply automatically. Run `docker compose up -d` after changing `.env`, and add `--build` after changing dependencies, frontend config files or migrations. To run the production build instead, use `docker compose -f compose.yaml up --build`.
 
-### Option B: Without Docker
+### Option B: Run the code outside Docker
 
-Install [uv](https://docs.astral.sh/uv/), then start the backend from the repository root:
+PostgreSQL still runs in Docker. Install [uv](https://docs.astral.sh/uv/), then start the backend from the repository root:
 
 ```bash
+docker compose up -d --wait postgres
 uv sync
+uv run alembic upgrade head
 uv run uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
@@ -233,36 +219,43 @@ http://localhost:3000
 Backend docs:
 
 ```txt
-http://127.0.0.1:8000/docs
-http://127.0.0.1:8000/redoc
+http://localhost:8000/docs
+http://localhost:8000/redoc
 ```
 
 ## Main API
 
+Every endpoint except the health check, register, login, refresh and logout requires a login. A workspace that belongs to another user returns 404.
+
 | Endpoint | Method | Purpose |
 | --- | --- | --- |
 | `/` | GET | Health check |
-| `/upload` | POST | Upload one or more files and start background ingest |
-| `/documents/workspaces` | GET | List workspaces |
-| `/documents/workspaces` | POST | Create workspace |
-| `/documents/workspaces/search` | GET | Search workspaces |
-| `/documents/workspace/{workspace_id}` | DELETE | Delete workspace |
-| `/documents?workspace_id=...` | GET | List workspace documents |
-| `/documents/{file_id}` | GET | Read parsed document content |
-| `/documents/{file_id}/chunks` | GET | List generated chunks |
-| `/documents/{file_id}/rechunk` | POST | Retry chunking/embedding |
-| `/documents/{file_id}` | PATCH | Rename document |
-| `/documents/{file_id}` | DELETE | Delete document |
+| `/auth/register` | POST | Create an account and log in |
+| `/auth/login` | POST | Log in |
+| `/auth/refresh` | POST | Renew an expired login |
+| `/auth/logout` | POST | Log out |
+| `/auth/me` | GET | Current user |
+| `/workspaces?q=...` | GET | List or search my workspaces |
+| `/workspaces` | POST | Create workspace |
+| `/workspaces/{workspace_id}` | GET, DELETE | Read or delete workspace |
+
+These paths start with `/workspaces/{workspace_id}`:
+
+| Endpoint | Method | Purpose |
+| --- | --- | --- |
+| `/documents` | GET | List documents |
+| `/documents` | POST | Upload one or more files and start background ingest |
+| `/documents/{document_id}` | GET, PATCH, DELETE | Read parsed text, rename, delete |
+| `/documents/{document_id}/chunks` | GET | List generated chunks |
+| `/documents/{document_id}/rechunk` | POST | Retry chunking/embedding |
+| `/chat` | POST | Ask a question; the answer is streamed as server-sent events |
 | `/chat/sessions` | GET | List chat sessions |
-| `/chat/sessions` | POST | Create chat session |
+| `/chat/sessions/{session_id}` | PATCH, DELETE | Rename or delete chat session |
 | `/chat/sessions/{session_id}/messages` | GET | Read chat messages |
-| `/chat/sessions/{session_id}` | PATCH | Rename chat session |
-| `/chat/sessions/{session_id}` | DELETE | Delete chat session |
-| `/chat` | POST | Ask a RAG question |
 
 ## Usage Flow
 
-1. Create a workspace from the home page.
+1. Create an account, then create a workspace from the home page.
 2. Open the workspace and click `Add Source`.
 3. Upload PDF/TXT/MD files.
 4. Wait for the source status to become `Indexed`.
@@ -288,8 +281,15 @@ npm run dev
 Lint and tests:
 
 ```bash
-uv run ruff check backend tests
-uv run pytest
+uv run ruff check backend tests evals
+uv run pytest              # needs Docker: integration tests start their own PostgreSQL
+uv run pytest tests/unit   # no Docker needed
+```
+
+Check that the chat model searches the documents only when it should. This calls the real `CHAT_MODEL` and costs a little:
+
+```bash
+uv run python -m evals.routing
 ```
 
 Production frontend build:
@@ -316,16 +316,20 @@ frontend/public/
 
 ## Troubleshooting
 
-If the backend cannot connect to Supabase, check `DATABASE_URL`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY`.
+If the API does not start, run `docker compose logs migrate postgres`. A "password authentication failed" error means `POSTGRES_PASSWORD` changed after the database volume was created.
 
-If chat fails, verify that `LLM_API_URL` is reachable and that the external LLM server is running.
+If you are sent back to the login page after logging in, open the app at `http://localhost:3000`, not `127.0.0.1`. When serving over plain HTTP, `COOKIE_SECURE` must be `false`.
 
-If retrieval fails, verify that `EMBEDDING_API_URL`, `EMBEDDING_DIM`, and `EMBED_MODEL` match your embedding service and database schema.
+If a port is already in use, change `API_PORT` or `POSTGRES_PORT` in `.env`. After changing `API_PORT`, rebuild with `docker compose up --build`.
+
+If chat fails, run `docker compose logs api`. HTTP 401 means the OpenRouter key is wrong or deleted, 402 means the account needs credits, and 404 means `CHAT_MODEL` does not exist.
+
+If uploads end as `failed` or chat says that document search is not working, check the same log and verify `EMBED_MODEL`. The model must return 1024-dimensional vectors, which is the size of the database column.
 
 If PDF parsing returns empty text, use PDFs with a text layer or configure `PDF_PARSE_API_URL` for OCR/parser fallback.
 
 ## Project Status
 
-Version: `2.0.0`
+Version: `3.0.0`
 
-This project is currently designed for local development and educational RAG experiments. For production, add authentication, stricter CORS, request rate limits, observability, backup jobs, and secret rotation procedures.
+This project is currently designed for local development and educational RAG experiments. For production, generate a `JWT_SECRET`, serve over HTTPS with `COOKIE_SECURE=true`, and add request rate limits (especially on login), email verification, password reset, observability, backup jobs, and secret rotation procedures.

@@ -54,6 +54,8 @@ Trình duyệt ──► Next.js
 
 ## 2. Hiện trạng cần sửa
 
+Đường dẫn trong bảng là của code ban đầu. Đã xử lý: 1, 2, 3, 4, 5, 8, 13, 14, 15.
+
 | # | Vấn đề | Vị trí | Sửa ở |
 |---|---|---|---|
 | 1 | Next 15.2.4 và React 19.0.0 dính lỗ hổng chạy mã từ xa (CVE-2025-55182) | `frontend/package.json` | GĐ 0 |
@@ -76,10 +78,12 @@ Trình duyệt ──► Next.js
 
 ## 3. Cấu trúc codebase mục tiêu
 
+Hiện tại repo vẫn dùng `backend/` (ứng với `apps/api/src/notebook/`) và `frontend/` (ứng với `apps/web/`). Phần bên trong đã theo cấu trúc này.
+
 ```txt
 apps/
 ├── api/
-│   ├── pyproject.toml, uv.lock, Dockerfile, alembic.ini
+│   ├── pyproject.toml, uv.lock, Dockerfile
 │   ├── migrations/
 │   ├── src/notebook/
 │   │   ├── main.py               # tạo FastAPI app
@@ -370,22 +374,23 @@ docker compose down                    # thêm -v sẽ XÓA dữ liệu trong vo
 
 ### 0.8 Hot reload khi viết code
 
-Compose tự nạp thêm `compose.override.yaml`:
+Compose tự nạp thêm `compose.override.yaml`. File này nối thư mục code trên máy vào container, nên lưu file là app tự cập nhật:
 
-```yaml
-services:
-  api:
-    command: uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
-    environment: { WATCHFILES_FORCE_POLLING: "true" }
-    volumes: ["./backend:/app/backend"]
-```
+- **API** chạy `uvicorn --reload`. Trên Windows cần `WATCHFILES_FORCE_POLLING` thì mới thấy file thay đổi.
+- **Web** chạy `next dev`, từ bước `dev` trong `frontend/Dockerfile`. Trên Windows cần `WATCHPACK_POLLING`.
 
-Trên Windows cần `WATCHFILES_FORCE_POLLING` thì `--reload` mới thấy file thay đổi. Với frontend, chạy `npm run dev` trực tiếp trên máy sẽ nhanh hơn chạy trong container.
+| Bạn sửa | Việc cần làm |
+|---|---|
+| Code trong `backend/` hoặc `frontend/` | Chỉ cần lưu file |
+| `.env` | `docker compose up -d` |
+| Thư viện, file config của frontend, migration | `docker compose up -d --build` |
+
+Muốn chạy thử bản production, bỏ qua file override: `docker compose -f compose.yaml up -d --build`. CI cũng chạy theo cách này.
 
 ### 0.9 Lỗi Docker hay gặp trong repo này
 
 - **Cổng đã bị chiếm** (`ports are not available`): đặt `API_PORT=8010` trong `.env` rồi chạy lại với `--build`.
-- **`127.0.0.1` trong container là chính container đó.** LLM chạy trên máy bạn thì đặt `LLM_API_URL=http://host.docker.internal:8001`.
+- **`127.0.0.1` trong container là chính container đó.** Muốn gọi dịch vụ chạy trên máy bạn, dùng `host.docker.internal`.
 - **Container gọi nhau bằng tên service**, ví dụ `postgres:5432`. Trình duyệt ở ngoài nên vẫn dùng `localhost:8000`.
 - **`NEXT_PUBLIC_BACKEND_URL` được ghim lúc build.** Đổi giá trị thì phải build lại `web`.
 - **Chỉ đặt `.env` ở thư mục gốc.** `config.py` dùng `override=True`, nên `backend/.env` bị mount vào sẽ ghi đè biến của Compose.
@@ -467,70 +472,35 @@ Bật branch protection cho `main`: chỉ merge khi CI xanh.
 
 **Học:** phân tầng, dependency injection, transaction, migration, xác thực, phân quyền.
 
-### 1.1 Chuyển cấu trúc thư mục
+**Tiến độ:** đã làm xong cả phần A (mục 1.1 đến 1.6: Postgres, Alembic, chia module) và phần B (mục 1.7 đến 1.10: đăng nhập và phân quyền).
 
-Làm trong một PR **chỉ di chuyển file**, không sửa logic, để dễ review:
+### 1.1 Chia code theo tính năng (đã làm)
 
-```bash
-mkdir -p apps/api/src
-git mv backend apps/api/src/notebook
-git mv frontend apps/web
-git mv pyproject.toml uv.lock tests apps/api/
-```
+| Trước | Sau |
+|---|---|
+| `routers/`, `models/` | `modules/{workspaces,documents,chat}/` |
+| `services/chunker.py`, `file_parser.py`, `vector_store.py` | `ai/rag/{chunking,parsing,retrieval}.py` |
+| `services/embedding.py`, `llm_client.py` | `infra/{embeddings,llm}.py` |
+| `config.py`, `database.py` | `core/{config,db}.py` |
 
-Sau đó đổi import `backend.` thành `notebook.`, và cập nhật đường dẫn trong Dockerfile, Compose, CI. Khi test xanh mới bắt đầu tách `modules/`.
+Địa chỉ API giữ nguyên nên frontend không phải sửa. Việc chuyển `backend/`, `frontend/` thành `apps/api`, `apps/web` được hoãn lại: nó chỉ đổi đường dẫn, chưa mang lại lợi ích gì khi repo mới có hai app.
 
-### 1.2 Cấu hình có kiểm tra kiểu
+### 1.2 Cấu hình có kiểm tra kiểu (đã làm)
 
-```python
-# core/config.py
-from functools import lru_cache
+Xem `backend/core/config.py`. Thiếu biến bắt buộc như `POSTGRES_PASSWORD` thì app dừng ngay lúc khởi động, thay vì lỗi giữa chừng khi có request. Kiểu `SecretStr` che mật khẩu khi in ra log.
 
-from pydantic import PostgresDsn, SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+`JWT_SECRET` ký token đăng nhập: ai biết nó thì đăng nhập được thành bất kỳ ai. Khi chạy thật, tạo giá trị bằng `openssl rand -hex 32`. App từ chối chạy nếu bật `COOKIE_SECURE` mà vẫn dùng giá trị mẫu.
 
+### 1.3 SQLAlchemy async (đã làm)
 
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+Xem `backend/core/db.py`. Bốn quy tắc khi dùng:
 
-    environment: str = "local"
-    database_url: PostgresDsn
-    jwt_secret: SecretStr
-    cors_origins: list[str] = ["http://localhost:3000"]
+- Mỗi request có một `AsyncSession` riêng, lấy qua `SessionDep`. Một session không chạy được hai query cùng lúc.
+- Gọi `await session.commit()` rõ ràng. Quên commit thì thay đổi bị hủy.
+- Commit trước khi gọi API chậm (LLM, embedding), để trả kết nối về pool trong lúc chờ.
+- Background task tự mở session bằng `open_session()`, vì session của request đã đóng.
 
-
-@lru_cache
-def get_settings() -> Settings:
-    return Settings()
-```
-
-Thiếu biến bắt buộc thì app dừng ngay lúc khởi động, thay vì lỗi giữa chừng khi có request. Tạo `JWT_SECRET` bằng `openssl rand -hex 32`.
-
-### 1.3 SQLAlchemy async
-
-```python
-# core/db.py
-from collections.abc import AsyncIterator
-
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.orm import DeclarativeBase
-
-from notebook.core.config import get_settings
-
-engine = create_async_engine(str(get_settings().database_url), pool_pre_ping=True)
-SessionFactory = async_sessionmaker(engine, expire_on_commit=False)
-
-
-class Base(DeclarativeBase):
-    pass
-
-
-async def get_session() -> AsyncIterator[AsyncSession]:
-    async with SessionFactory() as session:
-        yield session
-```
-
-`DATABASE_URL` có dạng `postgresql+asyncpg://notebook:...@postgres:5432/notebook`. Với database ngoài mạng nội bộ, **bật TLS có kiểm tra chứng chỉ**. Không chép lại đoạn `CERT_NONE` cũ.
+Với database ngoài mạng nội bộ, **bật TLS có kiểm tra chứng chỉ**. Không chép lại đoạn `CERT_NONE` cũ.
 
 ### 1.4 Thiết kế bảng
 
@@ -549,98 +519,45 @@ async def get_session() -> AsyncIterator[AsyncSession]:
 | `study_artifacts` | `id`, `workspace_id`, `kind`, `status`, `input` (JSONB), `output` (JSONB) |
 | `usage_events` | `id`, `user_id`, `workspace_id`, `feature`, `model`, `input_tokens`, `output_tokens`, `cost_usd`, `created_at` |
 
-Không cần tạo hết ngay. Giai đoạn 1 làm bốn bảng đầu, cùng `documents`, `chunks`, `chat_sessions` và `messages`.
+Đây là thiết kế đích, không cần tạo hết ngay. Phần A đã tạo `workspaces`, `documents`, `chunks`, `chat_sessions`, `messages` với những cột đang dùng. Phần B đã thêm `users`, `refresh_tokens` và cột `workspaces.owner_id`. Bảng `workspace_members` chỉ cần khi có tính năng chia sẻ workspace, nên chưa tạo. Các cột còn lại thêm bằng migration khi tới giai đoạn cần chúng.
 
-### 1.5 Alembic
+Vector tạm nằm ở cột `chunks.embedding` (pgvector), từ khóa ở cột `chunks.search_vector` do Postgres tự cập nhật. Giai đoạn 3 chuyển cả hai sang Qdrant.
 
-```bash
-uv add "sqlalchemy[asyncio]" alembic pydantic-settings
-uv run alembic init -t async migrations
-```
+### 1.5 Alembic (đã làm)
 
-Trong `migrations/env.py`, đặt `target_metadata = Base.metadata`, import mọi file `models.py` và lấy URL từ `Settings`. Quy trình mỗi lần đổi bảng:
+Cấu hình nằm ở `[tool.alembic]` trong `pyproject.toml`, migration nằm ở `backend/migrations/versions/`. Quy trình mỗi lần đổi bảng:
 
 ```bash
-uv run alembic revision --autogenerate -m "create users and workspaces"
+docker compose up -d --wait postgres
+uv run alembic revision --autogenerate -m "create users"
 # ĐỌC LẠI file migration vừa sinh trước khi chạy
 uv run alembic upgrade head
 ```
 
-Thêm service chạy migration một lần vào Compose, và bỏ `profiles` của `postgres`:
+Alembic không tự nhận ra mọi thứ: lệnh `CREATE EXTENSION vector` trong migration đầu tiên phải viết tay. Khi tạo file `models.py` mới, nhớ import nó trong `backend/migrations/env.py`. Test `test_models_match_the_migrations` báo lỗi nếu bạn đổi model mà quên tạo migration.
 
-```yaml
-  migrate:
-    build: { context: ./apps/api }
-    command: alembic upgrade head
-    env_file: .env
-    depends_on:
-      postgres: { condition: service_healthy }
-```
+Trong Compose, service `migrate` chạy `alembic upgrade head` một lần rồi thoát. `api` chỉ khởi động khi `migrate` thành công.
 
-`api` khai báo `depends_on: { migrate: { condition: service_completed_successfully } }`.
+### 1.6 Dữ liệu Supabase cũ
 
-### 1.6 Chuyển dữ liệu từ Supabase (nếu cần giữ)
+Không chuyển dữ liệu cũ, database bắt đầu từ trống.
 
-1. Tạo một user cho chính bạn.
-2. Viết script đọc `workspaces`, `files`, `chat_sessions`, `messages` rồi ghi sang bảng mới, gán `owner_id` là user đó.
-3. **Không chép** `chunks`, `chunk_terms`, `bm25_stats`. Chúng sẽ được tạo lại ở Giai đoạn 3.
+### 1.7 Mật khẩu và token (đã làm)
 
-File gốc cũ đã bị xóa sau khi ingest, nên chỉ còn `raw_text`. Muốn có số trang và trích dẫn thì phải upload lại PDF.
+Xem `backend/core/security.py`.
 
-### 1.7 Mật khẩu và token
+| | Access token | Refresh token |
+|---|---|---|
+| Dùng để | Chứng minh "tôi là ai" ở mỗi request | Xin access token mới |
+| Sống | 15 phút | 30 ngày |
+| Dạng | JWT có chữ ký, không lưu trong database | Chuỗi ngẫu nhiên, database chỉ lưu bản hash |
+| Thu hồi được không | Không, chờ hết hạn | Có |
 
-```bash
-uv add "pwdlib[argon2]" pyjwt
-```
+Argon2 cố ý chạy chậm, nên được gọi qua `asyncio.to_thread` để không chặn event loop. Khi email không tồn tại, app vẫn kiểm tra với một hash giả, để thời gian phản hồi không làm lộ email nào đã đăng ký.
 
-```python
-# core/security.py
-import hashlib
-import secrets
-from datetime import UTC, datetime, timedelta
-from uuid import UUID
+### 1.8 Luồng đăng nhập (đã làm)
 
-import jwt
-from pwdlib import PasswordHash
-
-_password_hash = PasswordHash.recommended()  # Argon2id
-_AUDIENCE = "notebook-api"
-
-
-def hash_password(password: str) -> str:
-    return _password_hash.hash(password)
-
-
-def verify_password(password: str, hashed: str) -> bool:
-    return _password_hash.verify(password, hashed)
-
-
-def create_access_token(user_id: UUID, secret: str) -> str:
-    now = datetime.now(UTC)
-    claims = {"sub": str(user_id), "iat": now, "exp": now + timedelta(minutes=15), "aud": _AUDIENCE}
-    return jwt.encode(claims, secret, algorithm="HS256")
-
-
-def decode_access_token(token: str, secret: str) -> UUID:
-    claims = jwt.decode(
-        token,
-        secret,
-        algorithms=["HS256"],
-        audience=_AUDIENCE,
-        options={"require": ["exp", "sub"]},
-    )
-    return UUID(claims["sub"])
-
-
-def new_refresh_token() -> tuple[str, str]:
-    """Return (raw token for the cookie, hash for the database)."""
-    raw = secrets.token_urlsafe(48)
-    return raw, hashlib.sha256(raw.encode()).hexdigest()
-```
-
-Argon2 cố ý chạy chậm. Trong hàm `async`, gọi nó qua `asyncio.to_thread` để không chặn event loop.
-
-### 1.8 Luồng đăng nhập
+Xem `backend/modules/auth/`.
 
 | Endpoint | Việc cần làm |
 |---|---|
@@ -654,62 +571,34 @@ Argon2 cố ý chạy chậm. Trong hàm `async`, gọi nó qua `asyncio.to_thre
 
 1. Hash token nhận được, tìm trong database bằng `SELECT ... FOR UPDATE`.
 2. Không có hoặc hết hạn: trả 401.
-3. Đã có `used_at`: token bị dùng lại, có thể đã bị đánh cắp. Thu hồi cả `family_id`, trả 401.
-4. Hợp lệ: đặt `used_at`, tạo token mới cùng `family_id`.
+3. Đã có `used_at` quá 10 giây: token bị dùng lại, có thể đã bị đánh cắp. Thu hồi cả `family_id`, trả 401.
+4. Còn lại là hợp lệ: đặt `used_at`, tạo token mới cùng `family_id`.
+
+10 giây ân hạn ở bước 3 là cần thiết. Khi thử bằng trình duyệt thật, bấm F5 đúng lúc đang gia hạn làm người dùng bị đăng xuất oan 2 trên 25 lần, vì trang bị tải lại trước khi nhận được token mới. Có ân hạn thì còn 0 trên 25.
 
 **Cookie:** cả hai token đặt `HttpOnly`, `SameSite=Lax`, `Secure` (trừ khi chạy local). Không lưu token trong `localStorage`. Với request ghi dữ liệu, kiểm tra header `Origin` nằm trong danh sách cho phép để chống CSRF.
 
 Google OAuth thêm sau, khi luồng email và mật khẩu đã có test đầy đủ.
 
-### 1.9 Phân quyền theo workspace
+### 1.9 Phân quyền theo workspace (đã làm)
 
-```python
-# modules/workspaces/dependencies.py
-from typing import Annotated
-from uuid import UUID
-
-from fastapi import Depends, HTTPException
-
-
-async def get_workspace_access(
-    workspace_id: UUID,
-    user: CurrentUser,
-    repository: Annotated[WorkspaceRepository, Depends()],
-) -> WorkspaceAccess:
-    membership = await repository.get_membership(workspace_id, user.id)
-    if membership is None:
-        raise HTTPException(status_code=404, detail="Workspace not found")
-    return WorkspaceAccess(workspace_id=workspace_id, user_id=user.id, role=membership.role)
-```
+Mọi URL dữ liệu bắt đầu bằng `/workspaces/{workspace_id}` và đi qua một dependency duy nhất: `get_current_workspace` trong `backend/modules/workspaces/dependencies.py`.
 
 - Trả **404 thay vì 403**, để người ngoài không biết workspace có tồn tại hay không.
-- Đặt `workspace_id` trong mọi URL: `/workspaces/{workspace_id}/documents/{document_id}`.
 - Repository luôn lọc theo **cả** `document_id` và `workspace_id`.
-- Frontend chuyển URL từ tên workspace sang ID, và bỏ danh sách workspace trong `localStorage`.
+- Việc chuyển trang ở frontend (`AuthGate`) chỉ để tiện dùng. API mới là nơi bảo vệ dữ liệu.
 
-### 1.10 Test quan trọng nhất
+### 1.10 Test quan trọng nhất (đã làm)
 
-```python
-async def test_user_cannot_read_another_users_document(client_a, client_b):
-    workspace = await client_a.create_workspace("Private")
-    document = await client_a.create_document(workspace["id"])
-
-    response = await client_b.get(
-        f"/workspaces/{workspace['id']}/documents/{document['id']}"
-    )
-
-    assert response.status_code == 404
-```
-
-Viết test này cho **từng** endpoint đọc, sửa, xóa. Dùng Testcontainers để test với Postgres thật thay vì SQLite.
+`tests/integration/test_authorization.py` tự duyệt mọi endpoint của app và kiểm tra: chưa đăng nhập thì 401, workspace của người khác thì 404, tài liệu hoặc cuộc chat của workspace khác thì 404. Endpoint thêm sau này cũng được kiểm tra, không cần viết thêm test.
 
 ### Xong khi
 
-- [ ] Không còn import `supabase`.
-- [ ] `alembic upgrade head` dựng được database từ trống.
-- [ ] Mọi endpoint, trừ đăng ký, đăng nhập và health check, đều yêu cầu đăng nhập.
-- [ ] Test chứng minh user B không đọc, sửa, xóa được dữ liệu của user A.
-- [ ] Có test cho trường hợp dùng lại refresh token.
+- [x] Không còn import `supabase`.
+- [x] `alembic upgrade head` dựng được database từ trống.
+- [x] Mọi endpoint, trừ đăng ký, đăng nhập và health check, đều yêu cầu đăng nhập.
+- [x] Test chứng minh user B không đọc, sửa, xóa được dữ liệu của user A.
+- [x] Có test cho trường hợp dùng lại refresh token.
 
 ---
 
@@ -779,7 +668,7 @@ from taskiq import SmartRetryMiddleware, TaskiqScheduler
 from taskiq.schedule_sources import LabelScheduleSource
 from taskiq_redis import ListRedisScheduleSource, RedisAsyncResultBackend, RedisStreamBroker
 
-from notebook.core.config import get_settings
+from backend.core.config import get_settings
 
 settings = get_settings()
 redis_url = str(settings.redis_url)
@@ -821,16 +710,16 @@ Thêm vào Compose:
 
 ```yaml
   worker:
-    build: { context: ./apps/api }
-    command: taskiq worker notebook.worker:broker --workers 1 --fs-discover
+    build: { context: ., dockerfile: backend/Dockerfile }
+    command: taskiq worker backend.worker:broker --workers 1 --fs-discover
     env_file: .env
     depends_on:
       redis: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
 
   scheduler:                  # chỉ chạy đúng một bản
-    build: { context: ./apps/api }
-    command: taskiq scheduler notebook.worker:scheduler --fs-discover --update-interval 5
+    build: { context: ., dockerfile: backend/Dockerfile }
+    command: taskiq scheduler backend.worker:scheduler --fs-discover --update-interval 5
     env_file: .env
     depends_on:
       redis: { condition: service_healthy }
@@ -1027,11 +916,11 @@ Chỉ giữ reranker nếu mức tăng đáng với độ trễ thêm vào. Ghi 
 
 ### 3.5 Lệnh dựng lại index
 
-Viết `python -m notebook.cli reindex` đọc chunk từ Postgres và ghi lại Qdrant. Bạn sẽ cần khi đổi model embedding. Hãy ghi sang collection mới rồi chuyển alias, để không gián đoạn tìm kiếm.
+Viết `python -m backend.cli reindex` đọc chunk từ Postgres và ghi lại Qdrant. Bạn sẽ cần khi đổi model embedding. Hãy ghi sang collection mới rồi chuyển alias, để không gián đoạn tìm kiếm.
 
 ### Xong khi
 
-- [ ] Xóa hết hàm BM25 trong SQL và `deep-translator`.
+- [ ] Xóa hết hàm BM25 trong SQL (`deep-translator` đã bỏ khi làm router).
 - [ ] Có bảng số liệu so với bản cũ.
 - [ ] Test chứng minh tìm trong workspace A không bao giờ ra chunk của B.
 - [ ] Xóa collection Qdrant rồi dựng lại được chỉ từ Postgres.
@@ -1043,6 +932,14 @@ Viết `python -m notebook.cli reindex` đọc chunk từ Postgres và ghi lại
 **Mục tiêu:** agent tự quyết định khi nào cần tìm tài liệu, trả lời từng chữ, có trích dẫn, đo được token.
 
 **Học:** tool calling, state, checkpoint, SSE, tracing.
+
+**Đã làm trước Giai đoạn 2** (chưa dùng LangGraph):
+
+- Agent tự quyết định khi nào tìm tài liệu: `backend/ai/agents/chat.py`. Vòng lặp trong `run_chat_agent` là phần LangGraph sẽ thay; prompt, mô tả tool và các event giữ nguyên.
+- Streaming bằng SSE từ OpenRouter đến trình duyệt (mục 4.5).
+- Bộ câu hỏi mẫu cho router: `uv run python -m evals.routing`. Chạy lại mỗi khi đổi prompt hoặc model.
+
+Còn lại: LangGraph và checkpointer, đọc cả tài liệu, trích dẫn, Langfuse, lưu token.
 
 ### 4.1 Kết nối LLM
 
@@ -1066,7 +963,7 @@ def create_chat_model(settings) -> ChatOpenAI:
     )
 ```
 
-Chọn model **có hỗ trợ tool calling** trên trang model của OpenRouter. Worker API hiện tại chỉ nhận `prompt` nên không dùng được cho agent.
+Chọn model **có hỗ trợ tool calling** trên trang model của OpenRouter. App đã gọi OpenRouter từ trước Giai đoạn 2, qua `CHAT_MODEL` trong `.env`; bước này thay phần gọi trực tiếp bằng LangChain để agent dùng được.
 
 ### 4.2 Tool và ngữ cảnh bảo mật
 
@@ -1156,9 +1053,10 @@ Các loại event gửi cho frontend:
 
 | Event | Khi nào |
 |---|---|
-| `status` | Đang tìm tài liệu |
+| `session` | Đầu tiên, kèm `session_id` |
+| `status` | Đang tìm tài liệu. Chữ nhận được trước đó không thuộc câu trả lời, giao diện phải bỏ đi |
 | `token` | Có thêm chữ |
-| `citations` | Danh sách nguồn: tên file, trang, đoạn trích |
+| `citations` | Danh sách nguồn: tên file, trang, đoạn trích. Hiện tại là `sources`, chỉ có đoạn trích |
 | `done` | Hoàn tất, kèm `message_id` |
 | `error` | Lỗi, kèm mã lỗi |
 
@@ -1429,7 +1327,7 @@ Dùng file Compose chính thức của Langfuse, chạy riêng với app. Tài l
 - [ ] LLM không điền được `user_id` hay `workspace_id`.
 - [ ] Tool của agent chỉ đọc. Hành động ghi hoặc xóa phải có user xác nhận.
 - [ ] Nội dung LLM trả về được hiển thị an toàn, không dùng `dangerouslySetInnerHTML`.
-- [ ] Mật khẩu dùng Argon2id, refresh token chỉ lưu dạng hash.
+- [x] Mật khẩu dùng Argon2id, refresh token chỉ lưu dạng hash.
 - [ ] Cookie `HttpOnly`, `Secure`, `SameSite`; CORS chỉ cho phép đúng tên miền.
 - [ ] Bucket riêng tư, presigned URL ngắn hạn.
 - [ ] Giới hạn dung lượng, số trang và thời gian parse.
@@ -1463,12 +1361,15 @@ Kiểm tra ngày 29/12/2026, trên bản sao tạm của repo.
 | Next 15.5.31 + React 19.1.10 | Đã build và mở được trang chủ, chưa bấm thử từng tính năng |
 | `compose.yaml` ở mục 0.7 | Đã kiểm tra cú pháp, chưa chạy cả cụm cùng lúc |
 | `uv`, pytest, test RRF | Đã chạy |
-| Hash mật khẩu, JWT, presigned URL | Đã chạy; chưa upload lên R2 thật |
+| Giai đoạn 1 (31/12/2026) | Test tích hợp với Postgres thật, và bấm thử giao diện bằng Edge trên cả cụm Compose với LLM và embedding giả; chưa thử API AI thật |
+| Presigned URL | Đã chạy; chưa upload lên R2 thật |
 | Taskiq: worker chết, retry, job định kỳ | Đã chạy với Redis thật |
 | Qdrant hybrid và lọc workspace | Đã chạy với Qdrant thật, dense vector giả |
 | Chat agent, checkpointer, graph quiz | Đã chạy với Postgres thật và LLM giả |
-| Langfuse, OpenRouter | Chỉ kiểm tra thư viện và tham số, chưa gọi dịch vụ thật |
-| CI, Compose từ Giai đoạn 1, các đoạn code còn lại | Mẫu, chưa chạy |
+| OpenRouter (31/12/2026) | Đã gọi thật: chat bằng `anthropic/claude-sonnet-5.5`, embedding bằng `BAAI/bge-m3`, và luồng tải file rồi hỏi trên Compose; chưa thử qua LangChain |
+| Streaming và router (31/12/2026) | Đã chạy thật với `anthropic/claude-haiku-5.5` trên Compose và trình duyệt Edge; router đúng 20/20 câu mẫu, chạy một lần |
+| Langfuse | Chỉ kiểm tra thư viện và tham số, chưa gọi dịch vụ thật |
+| Các đoạn code còn lại | Mẫu, chưa chạy |
 
 Phiên bản đã thử: LangGraph 1.3.6, LangChain 1.7.1, langfuse 5.3.0, qdrant-client 1.21.0, taskiq 0.13.0, taskiq-redis 1.2.4.
 

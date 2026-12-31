@@ -1,0 +1,96 @@
+"""Answer a question from the documents in a workspace."""
+
+import logging
+from collections.abc import AsyncIterator
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import Depends
+
+from backend.ai.agents.chat import Answer, Searching, Token, run_chat_agent
+from backend.ai.rag.context import truncate
+from backend.ai.rag.retrieval import (
+    EmbeddingUnavailable,
+    RetrievedChunk,
+    SearchMode,
+    search_chunks,
+)
+from backend.core.db import SessionDep, open_session
+from backend.infra.llm import LLMUnavailable
+from backend.modules.chat.repository import ChatRepository
+
+logger = logging.getLogger(__name__)
+
+_TOP_K = 5
+_MAX_TITLE_CHARS = 80
+_MAX_SOURCE_CHARS = 1200
+
+
+class ChatSessionNotFound(Exception):
+    pass
+
+
+class ChatService:
+    def __init__(self, session: SessionDep, chats: Annotated[ChatRepository, Depends()]) -> None:
+        self.session = session
+        self.chats = chats
+
+    async def save_question(
+        self, workspace_id: UUID, session_id: UUID | None, question: str
+    ) -> tuple[UUID, list[dict]]:
+        """Save the question, in a new session if needed. Return the session ID and history."""
+        history: list[dict] = []
+        if session_id is None:
+            chat_session = await self.chats.add_session(workspace_id, question[:_MAX_TITLE_CHARS])
+        else:
+            chat_session = await self.chats.get_session(session_id, workspace_id)
+            if chat_session is None:
+                raise ChatSessionNotFound
+            messages = await self.chats.list_messages(session_id)
+            history = [{"role": m.role, "content": m.content} for m in messages]
+        await self.chats.add_message(chat_session.id, "user", question)
+        await self.session.commit()
+        return chat_session.id, history
+
+
+async def stream_answer(
+    workspace_id: UUID,
+    session_id: UUID,
+    question: str,
+    history: list[dict],
+    search_mode: SearchMode,
+) -> AsyncIterator[dict]:
+    """Yield the events the browser receives. The answer is saved only when it is complete.
+
+    This runs after the request's database session has closed, so it opens its own.
+    """
+
+    async def search(query: str, keywords: str) -> list[RetrievedChunk]:
+        async with open_session() as session:
+            return await search_chunks(session, workspace_id, query, keywords, search_mode, _TOP_K)
+
+    yield {"type": "session", "session_id": str(session_id)}
+    try:
+        async for step in run_chat_agent(question, history, search):
+            match step:
+                case Searching(query):
+                    yield {"type": "status", "status": "searching", "query": query}
+                case Token(text):
+                    yield {"type": "token", "text": text}
+                case Answer(text, chunks):
+                    async with open_session() as session, session.begin():
+                        await ChatRepository(session).add_message(
+                            session_id, "assistant", text, [chunk.id for chunk in chunks]
+                        )
+                    sources = [truncate(chunk.content, _MAX_SOURCE_CHARS) for chunk in chunks]
+                    yield {"type": "sources", "sources": sources}
+                    yield {"type": "done"}
+    except EmbeddingUnavailable:
+        logger.exception("Search failed")
+        yield {"type": "error", "code": "search_unavailable"}
+    except LLMUnavailable:
+        yield {"type": "error", "code": "model_unavailable"}
+    except Exception:
+        # The response has already started, so an HTTP error status is no longer possible.
+        logger.exception("Chat failed")
+        yield {"type": "error", "code": "internal"}

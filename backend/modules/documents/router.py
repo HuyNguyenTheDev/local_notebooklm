@@ -1,0 +1,120 @@
+import asyncio
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Annotated
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
+
+from backend.ai.rag.parsing import SUPPORTED_EXTENSIONS
+from backend.core.db import SessionDep
+from backend.modules.documents.ingest import ingest_file, rechunk_file
+from backend.modules.documents.models import Chunk, Document
+from backend.modules.documents.repository import DocumentRepository
+from backend.modules.documents.schemas import (
+    ChunkRecord,
+    DocumentContent,
+    DocumentPreview,
+    DocumentRename,
+)
+from backend.modules.workspaces.dependencies import CurrentWorkspace
+
+UPLOADS_DIR = Path(__file__).resolve().parents[2] / "data" / "uploads"
+
+router = APIRouter(prefix="/workspaces/{workspace_id}/documents", tags=["documents"])
+
+DocumentRepositoryDep = Annotated[DocumentRepository, Depends()]
+
+
+async def get_document(
+    document_id: UUID, workspace: CurrentWorkspace, documents: DocumentRepositoryDep
+) -> Document:
+    document = await documents.get(document_id, workspace.id)
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return document
+
+
+DocumentDep = Annotated[Document, Depends(get_document)]
+
+
+@router.post("", response_model=list[DocumentPreview], status_code=201)
+async def upload_documents(
+    workspace: CurrentWorkspace,
+    background_tasks: BackgroundTasks,
+    files: Annotated[list[UploadFile], File()],
+    documents: DocumentRepositoryDep,
+    session: SessionDep,
+) -> list[Document]:
+    """Store the files and return at once. Ingest runs in the background."""
+    # Check every file first, so one bad file cannot leave the others half processed.
+    extensions = [Path(file.filename or "").suffix.lower() for file in files]
+    for file, extension in zip(files, extensions, strict=True):
+        if extension not in SUPPORTED_EXTENSIONS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unsupported file type '{extension}' for {file.filename}. "
+                "Allowed: pdf, txt, md",
+            )
+
+    await asyncio.to_thread(UPLOADS_DIR.mkdir, parents=True, exist_ok=True)
+    created = []
+    for file, extension in zip(files, extensions, strict=True):
+        stored_path = UPLOADS_DIR / f"{uuid4()}{extension}"
+        await asyncio.to_thread(stored_path.write_bytes, await file.read())
+        document = await documents.add(workspace.id, file.filename, extension.lstrip("."))
+        background_tasks.add_task(ingest_file, document.id, workspace.id, stored_path)
+        created.append(document)
+
+    await session.commit()
+    return created
+
+
+@router.get("", response_model=list[DocumentPreview])
+async def list_documents(
+    workspace: CurrentWorkspace, documents: DocumentRepositoryDep
+) -> Sequence[Document]:
+    return await documents.list_by_workspace(workspace.id)
+
+
+@router.get("/{document_id}", response_model=DocumentContent)
+async def get_document_content(document: DocumentDep) -> Document:
+    return document
+
+
+@router.get("/{document_id}/chunks", response_model=list[ChunkRecord])
+async def list_document_chunks(
+    document: DocumentDep, documents: DocumentRepositoryDep
+) -> Sequence[Chunk]:
+    return await documents.list_chunks(document.id)
+
+
+@router.post("/{document_id}/rechunk", status_code=202)
+async def rechunk_document(document: DocumentDep, background_tasks: BackgroundTasks) -> None:
+    text = (document.raw_text or "").strip()
+    if not text:
+        raise HTTPException(
+            status_code=400,
+            detail="Document has no parsed text to rechunk. Please upload it again.",
+        )
+    if document.parse_status == "processing":
+        raise HTTPException(status_code=409, detail="Document is already processing")
+
+    background_tasks.add_task(rechunk_file, document.id, document.workspace_id, text)
+
+
+@router.patch("/{document_id}", response_model=DocumentPreview)
+async def rename_document(
+    document: DocumentDep, body: DocumentRename, session: SessionDep
+) -> Document:
+    document.filename = body.filename
+    await session.commit()
+    return document
+
+
+@router.delete("/{document_id}", status_code=204)
+async def delete_document(
+    document: DocumentDep, documents: DocumentRepositoryDep, session: SessionDep
+) -> None:
+    await documents.delete(document)
+    await session.commit()

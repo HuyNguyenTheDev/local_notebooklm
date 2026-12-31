@@ -6,7 +6,7 @@ from backend.main import app
 
 @pytest.fixture
 def client():
-    # Not used as a context manager, so the database startup hook does not run.
+    # These requests are answered without a database.
     return TestClient(app)
 
 
@@ -17,18 +17,17 @@ def test_health_check(client):
     assert response.json()["status"] == "ok"
 
 
-def test_chat_rejects_blank_question(client):
-    response = client.post("/chat", json={"question": "  ", "workspace_id": "demo"})
+@pytest.mark.parametrize(
+    "origin, status",
+    [
+        ("http://localhost:3000", 204),  # The web app
+        ("http://testserver", 204),  # The API's own /docs page
+        (None, 204),  # Not a browser
+        ("https://evil.example", 403),
+        ("null", 403),  # Sandboxed iframe
+    ],
+)
+def test_writes_are_accepted_only_from_known_origins(client, origin, status):
+    headers = {"Origin": origin} if origin else {}
 
-    assert response.status_code == 400
-
-
-def test_upload_rejects_unsupported_file_type(client):
-    response = client.post(
-        "/upload",
-        data={"workspace_id": "00000000-0000-0000-0000-000000000001"},
-        files=[("files", ("virus.exe", b"MZ", "application/octet-stream"))],
-    )
-
-    assert response.status_code == 400
-    assert "Unsupported file type" in response.json()["detail"]
+    assert client.post("/auth/logout", headers=headers).status_code == status
