@@ -1,4 +1,4 @@
-"""Run the real app against a throwaway Postgres. Only external APIs are faked."""
+"""Run the real app against a throwaway Postgres and Qdrant. Only external APIs are faked."""
 
 import json
 import re
@@ -11,12 +11,16 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from testcontainers.community.postgres import PostgresContainer
+from testcontainers.core.container import DockerContainer
+from testcontainers.core.wait_strategies import HttpWaitStrategy
 
 from backend.core.config import get_settings
 from backend.core.db import get_engine
+from backend.infra import qdrant
 from backend.infra.usage import record
 from backend.main import app
 from backend.modules.documents.ingest import ingest_document
+from backend.modules.documents.reindex import rebuild_index
 
 ROOT = Path(__file__).parents[2]
 PASSWORD = "correct horse battery"
@@ -26,7 +30,7 @@ PASSWORD = "correct horse battery"
 def alembic_config():
     """Start an empty database and point the app settings at it."""
     with (
-        PostgresContainer("pgvector/pgvector:0.8.7-pg17", password="p@ss/word") as postgres,
+        PostgresContainer("postgres:17-bookworm", password="p@ss/word") as postgres,
         pytest.MonkeyPatch.context() as env,
     ):
         env.setenv("POSTGRES_HOST", postgres.get_container_host_ip())
@@ -42,10 +46,29 @@ def alembic_config():
 
 
 @pytest.fixture(scope="session")
-def app_client(alembic_config):
+def search_index(alembic_config):
+    """Start an empty Qdrant and point the app settings at it."""
+    container = DockerContainer("qdrant/qdrant:v1.21.0").with_exposed_ports(6333)
+    with container.waiting_for(HttpWaitStrategy(6333, "/readyz")) as server:
+        address = f"http://{server.get_container_host_ip()}:{server.get_exposed_port(6333)}"
+        get_settings().qdrant_url = address
+        qdrant.get_client.cache_clear()
+        yield
+    qdrant.get_client.cache_clear()
+
+
+@pytest.fixture(scope="session")
+def app_client(alembic_config, search_index):
     command.upgrade(alembic_config, "head")
     with TestClient(app) as client:
+        client.portal.call(rebuild_index)  # Like the `migrate` container does
         yield client
+
+
+@pytest.fixture
+def run(app_client):
+    """Run a coroutine in the event loop of the app."""
+    return app_client.portal.call
 
 
 @pytest.fixture

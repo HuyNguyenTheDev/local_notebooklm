@@ -11,9 +11,9 @@ from fastapi import Depends
 from backend.ai.agents.chat import Answer, Searching, Token, run_chat_agent
 from backend.ai.rag.context import truncate
 from backend.ai.rag.retrieval import (
-    EmbeddingUnavailable,
     RetrievedChunk,
     SearchMode,
+    SearchUnavailable,
     search_chunks,
 )
 from backend.core.db import SessionDep, open_session
@@ -98,7 +98,7 @@ async def stream_answer(
                     yield {"type": "sources", "sources": sources}
                     yield {"type": "done"}
         return
-    except EmbeddingUnavailable:
+    except SearchUnavailable:
         logger.exception("Search failed")
         error_code = "search_unavailable"
     except LLMUnavailable:

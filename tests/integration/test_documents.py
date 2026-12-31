@@ -9,7 +9,7 @@ from backend.ai.rag.parsing import MAX_TEXT_LENGTH
 from backend.core.db import open_session
 from backend.infra.storage import StorageError
 from backend.modules.documents import ingest, tasks
-from backend.modules.documents.models import Document, FileDeletion
+from backend.modules.documents.models import Deletion, Document
 from backend.modules.documents.repository import MAX_ATTEMPTS, DocumentRepository
 from tests.integration.conftest import start_upload, upload
 
@@ -22,12 +22,6 @@ def upload_one(client, workspace, text="Some text.", name="note.md"):
 
 def status(client, document):
     return client.get(document).json()["parse_status"]
-
-
-@pytest.fixture
-def run(app_client):
-    """Run a coroutine in the event loop of the app."""
-    return app_client.portal.call
 
 
 @pytest.fixture
@@ -330,7 +324,7 @@ def test_deleting_a_document_deletes_only_its_own_file(client, workspace, run, s
     upload_one(client, workspace, "keep me")
 
     client.delete(document)
-    run(tasks.delete_files)
+    run(tasks.finish_deletions)
 
     assert list(stored_files.values()) == [b"keep me"]
 
@@ -339,7 +333,7 @@ def test_deleting_a_workspace_deletes_its_files(client, workspace, run, stored_f
     upload_one(client, workspace)
 
     client.delete(workspace)
-    run(tasks.delete_files)
+    run(tasks.finish_deletions)
 
     assert stored_files == {}
 
@@ -353,10 +347,10 @@ def test_a_failed_file_deletion_is_tried_again(client, workspace, run, stored_fi
             raise StorageError("down")
 
         patch.setattr("backend.infra.storage.delete_folder", fail)
-        run(tasks.delete_files)
+        run(tasks.finish_deletions)
     assert len(stored_files) == 1
 
-    run(tasks.delete_files)
+    run(tasks.finish_deletions)
     assert stored_files == {}
 
 
@@ -365,20 +359,20 @@ def test_a_file_that_arrives_after_its_deletion_is_deleted_too(
 ):
     ticket = start_upload(client, workspace, "a.txt", 4).json()
     client.delete(f"{workspace}/documents/{ticket['document']['id']}")
-    run(tasks.delete_files)
+    run(tasks.finish_deletions)
     stored_files[ticket["upload_url"]] = b"late"  # The upload URL is still valid
 
-    run(tasks.delete_files)
+    run(tasks.finish_deletions)
     assert stored_files == {}
 
     async def age_and_count():
         async with open_session() as session, session.begin():
             await session.execute(
-                update(FileDeletion).values(created_at=func.now() - timedelta(minutes=11))
+                update(Deletion).values(created_at=func.now() - timedelta(minutes=11))
             )
-        await tasks.delete_files()
+        await tasks.finish_deletions()
         async with open_session() as session:
-            return await session.scalar(select(func.count()).select_from(FileDeletion))
+            return await session.scalar(select(func.count()).select_from(Deletion))
 
     assert run(age_and_count) == 0
 

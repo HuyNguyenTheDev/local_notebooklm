@@ -12,7 +12,7 @@ NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)
 class ChatRequest(BaseModel):
     question: NonBlank
     session_id: UUID | None = None
-    search_mode: SearchMode = "vector"
+    search_mode: SearchMode = "hybrid"
 
 
 class ChatSessionUpdate(BaseModel):

@@ -13,7 +13,7 @@ from backend.ai.rag.chunking import split_pages
 from backend.ai.rag.parsing import UnreadableFile, parse_file
 from backend.core.config import get_settings
 from backend.core.db import open_session
-from backend.infra import storage
+from backend.infra import qdrant, storage
 from backend.infra.embeddings import embed_texts
 from backend.infra.usage import start_recording
 from backend.modules.documents.models import Chunk, Document
@@ -46,11 +46,15 @@ async def ingest_document(document_id: UUID) -> None:
     try:
         async with _heartbeat(document):
             pages = await _load_pages(document)
-            chunks = await _build_chunks(document, pages)
+            chunks, entries = await _build_chunks(document, pages)
             async with _documents() as documents:
                 saved = await documents.finish(
                     document, "\n".join(page for page in pages if page), chunks
                 )
+                if saved:
+                    # Still inside the transaction: the document stays locked, so nobody else can
+                    # index or delete it now, and it is not "done" if Qdrant fails.
+                    await qdrant.replace_document(document.workspace_id, document.id, entries)
     except UnreadableFile as exc:
         logger.warning("Document %s cannot be read: %s", document_id, exc.code)
         async with _documents() as documents:
@@ -110,7 +114,10 @@ async def _load_pages(document: Document) -> list[str]:
         return await parse_file(path, document.file_type)
 
 
-async def _build_chunks(document: Document, pages: list[str]) -> list[Chunk]:
+async def _build_chunks(
+    document: Document, pages: list[str]
+) -> tuple[list[Chunk], list[qdrant.IndexEntry]]:
+    """Return the rows for Postgres and the entries for the search index."""
     # Splitting a long document keeps the CPU busy, so it must not block the heartbeat.
     parts = await asyncio.to_thread(split_pages, pages)
     if not parts:
@@ -118,7 +125,7 @@ async def _build_chunks(document: Document, pages: list[str]) -> list[Chunk]:
     embeddings, token_counts = await embed_texts([part.content for part in parts])
     has_pages = document.file_type == "pdf" and document.size_bytes is not None
     embed_model = get_settings().embed_model
-    return [
+    chunks = [
         Chunk(
             # The same ID every time, so saved chat messages keep pointing to their sources.
             id=uuid5(document.id, str(index)),
@@ -130,9 +137,11 @@ async def _build_chunks(document: Document, pages: list[str]) -> list[Chunk]:
             page_end=part.page_end if has_pages else None,
             token_count=token_count,
             embed_model=embed_model,
-            embedding=embedding,
         )
-        for index, (part, embedding, token_count) in enumerate(
-            zip(parts, embeddings, token_counts, strict=True)
-        )
+        for index, (part, token_count) in enumerate(zip(parts, token_counts, strict=True))
     ]
+    entries = [
+        qdrant.IndexEntry(chunk.id, chunk.content, embedding)
+        for chunk, embedding in zip(chunks, embeddings, strict=True)
+    ]
+    return chunks, entries

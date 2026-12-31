@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from backend.core.db import SessionDep
 from backend.modules.auth.dependencies import CurrentUser
-from backend.modules.documents.repository import DocumentRepository, workspace_folder
+from backend.modules.documents.repository import DocumentRepository
 from backend.modules.workspaces.dependencies import CurrentWorkspace, WorkspaceRepositoryDep
 from backend.modules.workspaces.models import Workspace
 from backend.modules.workspaces.schemas import WorkspaceCreate, WorkspacePreview
@@ -46,6 +46,6 @@ async def delete_workspace(
     documents: Annotated[DocumentRepository, Depends()],
     session: SessionDep,
 ) -> None:
-    await documents.delete_files_later(workspace_folder(workspace.id))
+    await documents.clean_up_later(workspace.id)
     await workspaces.delete(workspace.id)
     await session.commit()

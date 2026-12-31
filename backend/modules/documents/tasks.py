@@ -4,10 +4,10 @@ import logging
 from uuid import UUID
 
 from backend.core.db import open_session
-from backend.infra import storage
+from backend.infra import qdrant, storage
 from backend.infra.queue import broker
 from backend.modules.documents.ingest import ingest_document
-from backend.modules.documents.repository import DocumentRepository
+from backend.modules.documents.repository import DocumentRepository, storage_folder
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +19,7 @@ async def ingest_task(document_id: UUID) -> None:
 
 @broker.task(task_name="documents.clean_up", schedule=[{"cron": "* * * * *"}])
 async def clean_up() -> None:
-    """Every minute: queue stuck documents again and delete files that are no longer needed."""
+    """Every minute: queue stuck documents again and clean up after deletions."""
     async with open_session() as session, session.begin():
         documents = DocumentRepository(session)
         stuck = await documents.requeue_stuck()
@@ -27,20 +27,23 @@ async def clean_up() -> None:
     for document_id in stuck:
         logger.info("Queueing document %s again", document_id)
         await enqueue_ingest(document_id)
-    await delete_files()
+    await finish_deletions()
 
 
-async def delete_files() -> None:
+async def finish_deletions() -> None:
+    """Delete the files and vectors of documents and workspaces that are gone from Postgres."""
     async with open_session() as session:
-        prefixes = await DocumentRepository(session).list_file_deletions()
-    for prefix in prefixes:
+        deletions = await DocumentRepository(session).list_deletions()
+    for deletion in deletions:
+        target = (deletion.workspace_id, deletion.document_id)
         try:
-            await storage.delete_folder(prefix)
-        except storage.StorageError as exc:
-            logger.warning("Could not delete the files in %s: %s", prefix, exc)
+            await qdrant.delete_vectors(*target)
+            await storage.delete_folder(storage_folder(*target))
+        except (qdrant.SearchIndexError, storage.StorageError) as exc:
+            logger.warning("Could not clean up after deleting %s: %s", deletion.id, exc)
             continue
         async with open_session() as session, session.begin():
-            await DocumentRepository(session).forget_old_file_deletion(prefix)
+            await DocumentRepository(session).forget_old_deletion(deletion)
 
 
 async def enqueue_ingest(document_id: UUID) -> None:

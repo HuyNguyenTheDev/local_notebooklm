@@ -33,7 +33,7 @@ export default function ChatBox({
   // The answer while it is being written. It joins `messages` when it is complete.
   const [draft, setDraft] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const [isHybridSearch, setIsHybridSearch] = useState(false);
+  const [isHybridSearch, setIsHybridSearch] = useState(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const requestRef = useRef<AbortController | null>(null);
   // The session this box is chatting in, whose messages are already on screen.
