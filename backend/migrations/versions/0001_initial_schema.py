@@ -2,7 +2,6 @@
 
 from collections.abc import Sequence
 
-import pgvector.sqlalchemy  # noqa: F401
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
@@ -14,8 +13,6 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    # Alembic does not detect extensions, so this line is written by hand.
-    op.execute("CREATE EXTENSION IF NOT EXISTS vector")
     op.create_table(
         "workspaces",
         sa.Column("id", sa.Uuid(), nullable=False),
@@ -87,7 +84,6 @@ def upgrade() -> None:
         sa.Column("content", sa.Text(), nullable=False),
         sa.Column("token_count", sa.Integer(), nullable=True),
         sa.Column("embed_model", sa.Text(), nullable=False),
-        sa.Column("embedding", pgvector.sqlalchemy.vector.VECTOR(dim=1024), nullable=False),
         sa.Column(
             "search_vector",
             postgresql.TSVECTOR(),
@@ -145,4 +141,3 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_chat_sessions_workspace_id"), table_name="chat_sessions")
     op.drop_table("chat_sessions")
     op.drop_table("workspaces")
-    op.execute("DROP EXTENSION IF EXISTS vector")

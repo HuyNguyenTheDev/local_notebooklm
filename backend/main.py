@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from backend.core.config import get_settings
 from backend.core.csrf import check_origin
 from backend.core.db import get_engine
+from backend.infra import qdrant
 from backend.infra.queue import broker
 from backend.infra.storage import StorageError
 from backend.modules.auth.router import router as auth_router
@@ -28,6 +29,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     await broker.startup()
     yield
     await broker.shutdown()
+    await qdrant.get_client().close()
     await get_engine().dispose()
 
 

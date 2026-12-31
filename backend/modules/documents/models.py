@@ -1,23 +1,18 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
-    Computed,
     DateTime,
     ForeignKey,
     Text,
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.core.db import Base
-
-EMBEDDING_DIMENSIONS = 1024  # Output size of BAAI/bge-m3. Changing it needs a migration.
 
 
 class Document(Base):
@@ -48,6 +43,8 @@ class Document(Base):
 
 
 class Chunk(Base):
+    """A passage of a document. Its vectors are in Qdrant, under the same ID."""
+
     __tablename__ = "chunks"
     __table_args__ = (UniqueConstraint("document_id", "chunk_index"),)
 
@@ -63,17 +60,14 @@ class Chunk(Base):
     page_end: Mapped[int | None]
     token_count: Mapped[int | None]
     embed_model: Mapped[str] = mapped_column(Text)
-    embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIMENSIONS), deferred=True)
-    # Postgres keeps this in sync with `content`, so there is nothing to refresh by hand.
-    search_vector: Mapped[str] = mapped_column(
-        TSVECTOR, Computed("to_tsvector('english', content)", persisted=True), deferred=True
-    )
 
 
-class FileDeletion(Base):
-    """Stored files that must still be deleted. Each prefix is a folder in the storage bucket."""
+class Deletion(Base):
+    """A deleted document or workspace whose files and vectors must still be deleted."""
 
-    __tablename__ = "file_deletions"
+    __tablename__ = "deletions"
 
-    prefix: Mapped[str] = mapped_column(Text, primary_key=True)
+    id: Mapped[UUID] = mapped_column(primary_key=True)  # Of the document or the workspace
+    workspace_id: Mapped[UUID]
+    document_id: Mapped[UUID | None]  # Empty if the whole workspace was deleted
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

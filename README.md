@@ -1,6 +1,6 @@
 # Local NotebookLM
 
-Local NotebookLM is a self-hosted document Q&A app inspired by NotebookLM. It lets you create workspaces, upload PDF/TXT/MD sources, index document chunks into PostgreSQL + pgvector, and chat with your own knowledge base through a RAG pipeline.
+Local NotebookLM is a self-hosted document Q&A app inspired by NotebookLM. It lets you create workspaces, upload PDF/TXT/MD sources, index them for search in Qdrant, and chat with your own knowledge base through a RAG pipeline.
 
 ![Home workspace](docs/images/features/01-home-workspace.png)
 
@@ -14,8 +14,9 @@ Local NotebookLM is a self-hosted document Q&A app inspired by NotebookLM. It le
 - Document actions: view content, view chunks with PDF page numbers, rename, delete, and retry failed files.
 - Persistent chat sessions and chat history per workspace.
 - Token usage page: tokens, real cost, speed and success rate per task and model, with CSV export.
-- RAG search modes: vector similarity, BM25 lexical search, and hybrid search.
-- PostgreSQL with `pgvector`, versioned with Alembic migrations.
+- Hybrid search in Qdrant: by meaning (vectors) and by exact words (BM25), with a measured quality.
+- Choose which documents a question is about, or search all of them.
+- PostgreSQL for all other data, versioned with Alembic migrations.
 - Clean split between Next.js frontend and FastAPI backend.
 
 ## Demo
@@ -64,13 +65,13 @@ Ask questions against uploaded sources and review answers with retrieved context
 | --- | --- |
 | Frontend | Next.js `15.5.31`, React `19.1.10`, TypeScript `5.8.2`, Tailwind CSS `3.4.17` |
 | Backend API | FastAPI `0.116.1`, Uvicorn `0.35.0`, Pydantic `2.11.7` |
-| Database | PostgreSQL 17, `pgvector`, SQLAlchemy (async), `asyncpg`, Alembic |
+| Database | PostgreSQL 17, SQLAlchemy (async), `asyncpg`, Alembic |
 | Login | Argon2id password hashes (`pwdlib`), JWT access tokens (`PyJWT`), rotating refresh tokens in HttpOnly cookies |
 | File storage | Cloudflare R2, through `boto3` |
 | Background jobs | Redis, `taskiq` (worker and scheduler) |
 | Document parsing | `pypdf`, TXT/Markdown parser, optional external PDF parser API |
 | Chunking | `langchain-text-splitters` |
-| Retrieval | pgvector cosine similarity, BM25 lexical search, hybrid search |
+| Search | Qdrant: vector search, BM25, and both merged with reciprocal rank fusion |
 | AI models | [OpenRouter](https://openrouter.ai) for chat and embeddings |
 
 ## Architecture
@@ -91,11 +92,14 @@ FastAPI Backend
   - /usage: tokens and cost
   |
   v
-PostgreSQL + pgvector
+PostgreSQL
   - users, refresh_tokens
   - workspaces, documents, chunks
   - chat_sessions, messages
   - usage_events
+
+Qdrant
+  - search index: the ID and vectors of every chunk, without its text
 
 External services
   - Cloudflare R2, for the uploaded files
@@ -109,7 +113,8 @@ How an uploaded file is processed:
 2. Browser -> R2      sends the file with that link
 3. Browser -> API     reports that the upload is complete
 4. API     -> Redis   adds a job
-5. Worker             downloads the file, extracts the text, splits it, creates embeddings, saves the result
+5. Worker             downloads the file, extracts the text, splits it, creates embeddings,
+                      saves the text in PostgreSQL and the vectors in Qdrant
 ```
 
 PostgreSQL records the state of every document; Redis only tells the worker that there is something to do. If a job or the worker is lost, a clean-up job that runs every minute finds the document and adds it to the queue again.
@@ -130,10 +135,11 @@ local_notebooklm/
 │   ├── ai/
 │   │   ├── agents/              # Chat agent: decides when to search the documents
 │   │   └── rag/                 # Parsing, chunking, retrieval
-│   ├── infra/                   # OpenRouter, file storage and job queue
+│   ├── infra/                   # OpenRouter, Qdrant, file storage and job queue
 │   ├── migrations/              # Alembic database migrations
 │   ├── models.py                # Imports every table, for the worker and the migrations
 │   ├── worker.py                # Worker and scheduler entry point
+│   ├── cli.py                   # Maintenance commands
 │   └── Dockerfile
 ├── frontend/
 │   ├── app/                     # Next.js App Router pages
@@ -143,7 +149,7 @@ local_notebooklm/
 │   ├── Dockerfile
 │   └── package.json
 ├── tests/                       # Backend tests (pytest)
-├── evals/                       # Quality checks that call the real AI model
+├── evals/                       # Quality checks that call the real AI models
 ├── docs/
 │   ├── IMPROVEMENT_GUIDE.md     # Roadmap (Vietnamese)
 │   ├── phases/                  # How each finished phase works (Vietnamese)
@@ -197,7 +203,13 @@ Never commit `.env`, `.env.local`, API keys, database passwords, or `JWT_SECRET`
 
 ## Database
 
-Docker Compose starts PostgreSQL and applies the migrations before the API starts, so there is nothing to set up by hand. Data is kept in the `pg_data` volume; `docker compose down -v` deletes it.
+Docker Compose starts PostgreSQL and Qdrant, applies the migrations and creates the search index before the API starts, so there is nothing to set up by hand. Data is kept in the `pg_data` and `qdrant_data` volumes; `docker compose down -v` deletes them.
+
+Qdrant holds only the search index, which can be rebuilt from PostgreSQL at any time. Do this after changing `EMBED_MODEL`; searches keep working meanwhile:
+
+```bash
+docker compose exec worker python -m backend.cli reindex
+```
 
 After changing a model in `backend/modules/*/models.py`, create a migration, read the generated file, then apply it:
 
@@ -229,10 +241,10 @@ Saved changes in `backend/` and `frontend/` apply automatically. Run `docker com
 
 ### Option B: Run the code outside Docker
 
-PostgreSQL, Redis, the worker and the scheduler still run in Docker. Install [uv](https://docs.astral.sh/uv/), then start the backend from the repository root:
+PostgreSQL, Qdrant, Redis, the worker and the scheduler still run in Docker. Install [uv](https://docs.astral.sh/uv/), then start the backend from the repository root:
 
 ```bash
-docker compose up -d --build worker scheduler   # also starts PostgreSQL and Redis and applies the migrations
+docker compose up -d --build worker scheduler   # also starts the databases and prepares them
 uv sync
 uv run uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
@@ -298,8 +310,8 @@ These paths start with `/workspaces/{workspace_id}`:
 3. Upload PDF/TXT/MD files.
 4. Wait for the source status to become `Indexed`.
 5. Inspect content or chunks from the Sources view if needed.
-6. Ask questions in Chat.
-7. Use Hybrid mode when you want vector search plus lexical matching.
+6. Ask questions in Chat. Untick documents in the Knowledge Base list to leave them out of the search. With none ticked, the AI answers from general knowledge.
+7. Turn off Hybrid to search only by meaning, without exact words.
 
 ## Development Commands
 
@@ -320,7 +332,7 @@ Lint and tests:
 
 ```bash
 uv run ruff check backend tests evals
-uv run pytest              # needs Docker: integration tests start their own PostgreSQL
+uv run pytest              # needs Docker: integration tests start their own PostgreSQL and Qdrant
 uv run pytest tests/unit   # no Docker needed
 ```
 
@@ -328,6 +340,12 @@ Check that the chat model searches the documents only when it should. This calls
 
 ```bash
 uv run python -m evals.routing
+```
+
+Measure how often the search finds the right pages. This needs Docker, calls the real `EMBED_MODEL` and costs far less than a cent:
+
+```bash
+uv run python -m evals.retrieval
 ```
 
 Production frontend build:
@@ -354,11 +372,11 @@ frontend/public/
 
 ## Troubleshooting
 
-If the API does not start, run `docker compose logs migrate postgres`. A "password authentication failed" error means `POSTGRES_PASSWORD` changed after the database volume was created.
+If the API does not start, run `docker compose logs migrate postgres qdrant`. A "password authentication failed" error means `POSTGRES_PASSWORD` changed after the database volume was created.
 
 If you are sent back to the login page after logging in, open the app at `http://localhost:3000`, not `127.0.0.1`. When serving over plain HTTP, `COOKIE_SECURE` must be `false`.
 
-If a port is already in use, change `API_PORT` or `POSTGRES_PORT` in `.env`. After changing `API_PORT`, rebuild with `docker compose up --build`.
+If a port is already in use, change `API_PORT`, `POSTGRES_PORT`, `REDIS_PORT` or `QDRANT_PORT` in `.env`. After changing `API_PORT`, rebuild with `docker compose up --build`.
 
 If chat fails, run `docker compose logs api`. HTTP 401 means the OpenRouter key is wrong or deleted, 402 means the account needs credits, and 404 means `CHAT_MODEL` does not exist.
 
@@ -366,7 +384,7 @@ If the browser cannot upload a file, check the CORS policy of the R2 bucket. If 
 
 If a file stays on `pending`, check that the worker is running with `docker compose ps`, then run `docker compose logs worker`.
 
-If files end as `failed` or chat says that document search is not working, check the logs of `worker` and `api` and verify `EMBED_MODEL`. The model must return 1024-dimensional vectors, which is the size of the database column.
+If files end as `failed` or chat says that document search is not working, check the logs of `worker` and `api` and verify `EMBED_MODEL`. The model must return 1024-dimensional vectors, which is the size of the search index.
 
 If PDF parsing returns empty text, use PDFs with a text layer or configure `PDF_PARSE_API_URL` for OCR/parser fallback.
 

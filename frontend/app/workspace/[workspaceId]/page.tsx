@@ -17,7 +17,7 @@ import {
   getWorkspace,
   renameChatSession,
 } from "@/lib/api";
-import { INGEST_ERRORS, isInProgress, STATUS_STYLES } from "@/lib/documents";
+import { INGEST_ERRORS, isInProgress, isSearchable, STATUS_STYLES } from "@/lib/documents";
 import { useUi } from "@/lib/ui";
 
 type WorkspaceEntryPageProps = {
@@ -39,6 +39,11 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
   const [loadingChatSessions, setLoadingChatSessions] = useState(true);
   const [activeView, setActiveView] = useState<ActiveView>("chat");
   const [showUploadModal, setShowUploadModal] = useState(false);
+  // Remembering what is not selected means that new documents are selected automatically.
+  const [deselectedIds, setDeselectedIds] = useState<ReadonlySet<string>>(new Set());
+
+  const searchable = documents.filter(isSearchable);
+  const selected = searchable.filter((document) => !deselectedIds.has(document.id));
 
   useEffect(() => {
     // Also covers workspaces that were deleted or belong to someone else.
@@ -237,6 +242,8 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
                 activeSessionId={activeChatSessionId}
                 onSessionChange={setActiveChatSessionId}
                 onSessionsChanged={() => void refreshChatSessions()}
+                selectedIds={selected.map((document) => document.id)}
+                searchableCount={searchable.length}
               />
             </div>
             <div className="w-72 border-l border-outline-variant/10 overflow-hidden p-4 flex flex-col">
@@ -245,6 +252,8 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
                   workspaceId={workspaceId}
                   documents={documents}
                   onDeleted={loadDocuments}
+                  deselectedIds={deselectedIds}
+                  onDeselectedChange={setDeselectedIds}
                 />
               )}
             </div>

@@ -56,7 +56,7 @@ Trình duyệt ──► Next.js
 
 ## 2. Hiện trạng cần sửa
 
-Đường dẫn trong bảng là của code ban đầu. Đã xử lý: 1 đến 10, 13, 14, 15.
+Đường dẫn trong bảng là của code ban đầu. Đã xử lý: 1 đến 11, 13, 14, 15.
 
 | # | Vấn đề | Vị trí | Sửa ở |
 |---|---|---|---|
@@ -513,7 +513,7 @@ Với database ngoài mạng nội bộ, **bật TLS có kiểm tra chứng ch�
 | `workspaces` | `id`, `owner_id`, `name`, `created_at`; unique (`owner_id`, `name`) |
 | `workspace_members` | `workspace_id`, `user_id`, `role` (owner/editor/viewer) |
 | `documents` | `id`, `workspace_id`, `filename`, `file_type`, `size_bytes`, `parse_status`, `error_code`, `attempts`, `next_check_at`, `raw_text` |
-| `file_deletions` | `prefix`, `created_at` |
+| `deletions` | `id`, `workspace_id`, `document_id`, `created_at` |
 | `chunks` | `id`, `document_id`, `workspace_id`, `chunk_index`, `page_start`, `page_end`, `content`, `token_count` |
 | `chat_sessions` | `id`, `workspace_id`, `user_id`, `title` |
 | `messages` | `id`, `session_id`, `role`, `content`, `status`, `trace_id` |
@@ -521,9 +521,9 @@ Với database ngoài mạng nội bộ, **bật TLS có kiểm tra chứng ch�
 | `study_artifacts` | `id`, `workspace_id`, `kind`, `status`, `input` (JSONB), `output` (JSONB) |
 | `usage_events` | `id`, `user_id`, `workspace_id`, `document_id`, `chat_session_id`, `feature`, `model`, `status`, `input_tokens`, `output_tokens`, `cost_usd`, `latency_ms`, `created_at` |
 
-Đây là thiết kế đích, không cần tạo hết ngay. Phần A đã tạo `workspaces`, `documents`, `chunks`, `chat_sessions`, `messages` với những cột đang dùng. Phần B đã thêm `users`, `refresh_tokens` và cột `workspaces.owner_id`. Giai đoạn 2 đã thêm `file_deletions`, `usage_events` và các cột của `documents`, `chunks`. Bảng `workspace_members` chỉ cần khi có tính năng chia sẻ workspace, nên chưa tạo. Các cột còn lại thêm bằng migration khi tới giai đoạn cần chúng.
+Đây là thiết kế đích, không cần tạo hết ngay. Phần A đã tạo `workspaces`, `documents`, `chunks`, `chat_sessions`, `messages` với những cột đang dùng. Phần B đã thêm `users`, `refresh_tokens` và cột `workspaces.owner_id`. Giai đoạn 2 đã thêm `usage_events`, bảng ghi việc cần xóa và các cột của `documents`, `chunks`. Bảng `workspace_members` chỉ cần khi có tính năng chia sẻ workspace, nên chưa tạo. Các cột còn lại thêm bằng migration khi tới giai đoạn cần chúng.
 
-Vector tạm nằm ở cột `chunks.embedding` (pgvector), từ khóa ở cột `chunks.search_vector` do Postgres tự cập nhật. Giai đoạn 3 chuyển cả hai sang Qdrant.
+Postgres không lưu vector. Vector và từ khóa để tìm kiếm nằm trong Qdrant, dưới cùng ID với chunk.
 
 ### 1.5 Alembic (đã làm)
 
@@ -623,145 +623,18 @@ Mọi URL dữ liệu bắt đầu bằng `/workspaces/{workspace_id}` và đi q
 
 ## Giai đoạn 3: RAG với Qdrant và đo chất lượng
 
-**Mục tiêu:** thay pgvector và BM25 tự viết, có số liệu chứng minh tốt hơn.
+**Mục tiêu:** thay pgvector và BM25 tự viết, có số liệu để so sánh.
 
 **Học:** embedding, sparse và dense vector, RRF, rerank, đánh giá retrieval.
 
-### 3.1 Tạo bộ câu hỏi chuẩn trước
-
-**Làm bước này trước khi đổi retrieval**, để có số liệu của bản cũ mà so sánh.
-
-Tạo `evals/golden.jsonl`, khoảng 50 dòng:
-
-```json
-{"id": "q001", "question": "Học máy là gì?", "document": "ai-intro.pdf", "pages": [3], "type": "fact"}
-{"id": "q002", "question": "So sánh CNN và RNN", "document": "dl.pdf", "pages": [12, 18], "type": "compare"}
-{"id": "q003", "question": "Giá cổ phiếu hôm nay?", "document": null, "pages": [], "type": "unanswerable"}
-```
-
-Nên có câu tiếng Việt, tiếng Anh, câu hỏi Việt trên tài liệu Anh, mã hay tên riêng, và khoảng 10 câu không có đáp án. Gắn nhãn theo **trang** thay vì chunk ID, để đổi cách chia chunk vẫn dùng lại được.
-
-```python
-# evals/metrics.py
-def recall_at_k(retrieved: list[int], relevant: set[int], k: int) -> float:
-    return len(set(retrieved[:k]) & relevant) / len(relevant)
-
-
-def reciprocal_rank(retrieved: list[int], relevant: set[int]) -> float:
-    return next((1 / rank for rank, page in enumerate(retrieved, 1) if page in relevant), 0.0)
-```
-
-### 3.2 Tạo collection
-
-```bash
-uv add qdrant-client fastembed
-```
-
-```python
-# infra/qdrant.py
-from qdrant_client import AsyncQdrantClient, models
-
-COLLECTION = "chunks"
-
-
-async def create_collection(client: AsyncQdrantClient) -> None:
-    await client.create_collection(
-        COLLECTION,
-        vectors_config={
-            "dense": models.VectorParams(size=1024, distance=models.Distance.COSINE)
-        },
-        sparse_vectors_config={
-            "bm25": models.SparseVectorParams(modifier=models.Modifier.IDF)
-        },
-        hnsw_config=models.HnswConfigDiff(m=0, payload_m=16),
-    )
-    await client.create_payload_index(
-        COLLECTION,
-        "workspace_id",
-        models.KeywordIndexParams(type="keyword", is_tenant=True),
-    )
-    await client.create_payload_index(
-        COLLECTION, "document_id", models.PayloadSchemaType.KEYWORD
-    )
-```
-
-- Dùng **một collection cho mọi workspace** và lọc theo `workspace_id`. Không tạo collection cho từng user.
-- `m=0, payload_m=16` xây index riêng trong từng workspace. Đổi lại, truy vấn không có bộ lọc workspace sẽ chậm, và app này không bao giờ cần truy vấn như vậy.
-
-### 3.3 Hybrid search
-
-```python
-# ai/rag/retrieval.py
-from fastembed import SparseTextEmbedding
-from qdrant_client import AsyncQdrantClient, models
-
-bm25 = SparseTextEmbedding("Qdrant/bm25", disable_stemmer=True)
-
-
-def to_sparse(vector) -> models.SparseVector:
-    return models.SparseVector(indices=vector.indices.tolist(), values=vector.values.tolist())
-
-
-async def search_chunks(
-    client: AsyncQdrantClient,
-    *,
-    workspace_id: str,
-    query: str,
-    dense_query: list[float],
-    limit: int = 8,
-) -> list[models.ScoredPoint]:
-    tenant = models.Filter(
-        must=[
-            models.FieldCondition(
-                key="workspace_id", match=models.MatchValue(value=workspace_id)
-            )
-        ]
-    )
-    sparse_query = to_sparse(next(iter(bm25.query_embed(query))))
-    result = await client.query_points(
-        "chunks",
-        prefetch=[
-            models.Prefetch(query=dense_query, using="dense", filter=tenant, limit=30),
-            models.Prefetch(query=sparse_query, using="bm25", filter=tenant, limit=30),
-        ],
-        query=models.FusionQuery(fusion=models.Fusion.RRF),
-        limit=limit,
-        with_payload=True,
-    )
-    return result.points
-```
-
-- Khi ghi, tạo sparse vector bằng `bm25.embed([text])`. Khi tìm, dùng `bm25.query_embed(query)`.
-- `disable_stemmer=True` vì bộ rút gốc từ mặc định dành cho tiếng Anh. Nhờ vậy bỏ được Google Translate.
-- `workspace_id` là tham số bắt buộc, và bộ lọc nằm trong **cả hai** `Prefetch`.
-- Điểm RRF chỉ dùng để xếp hạng. Đừng áp ngưỡng `0.3` của cosine lên nó.
-- Dùng chính `uuid5` của chunk làm ID điểm trong Qdrant, để upsert không tạo bản trùng.
-- `fastembed` cần `onnxruntime`. Nếu chạy trực tiếp trên Windows mà gặp `DLL load failed`, hãy chạy trong container, hoặc cài Microsoft Visual C++ Redistributable rồi thử lại.
-- Tạo sparse vector là việc đồng bộ. Gọi qua `asyncio.to_thread` nếu đo thấy nó làm chậm API.
-
-### 3.4 Thử nghiệm, mỗi lần đổi một thứ
-
-| Phiên bản | Recall@5 | MRR | p95 (ms) |
-|---|---|---|---|
-| Bản cũ: pgvector + BM25 dịch | | | |
-| Qdrant dense | | | |
-| Qdrant BM25 | | | |
-| Qdrant hybrid | | | |
-| Hybrid + reranker (`BAAI/bge-reranker-v2-m3`) | | | |
-| Hybrid + rerank + chunk lớn hơn | | | |
-
-Chỉ giữ reranker nếu mức tăng đáng với độ trễ thêm vào. Ghi kết quả vào `docs/adr/`. Đây là phần rất đáng trình bày khi phỏng vấn.
-
-### 3.5 Lệnh dựng lại index
-
-Viết `python -m backend.cli reindex` đọc chunk từ Postgres và ghi lại Qdrant. Bạn sẽ cần khi đổi model embedding. Hãy ghi sang collection mới rồi chuyển alias, để không gián đoạn tìm kiếm.
+**Tiến độ:** đã làm xong. Cách hoạt động, bảng số liệu và lý do chọn nằm trong [tài liệu Giai đoạn 3](phases/phase-3-qdrant-search.md).
 
 ### Xong khi
 
-- [ ] Xóa hết hàm BM25 trong SQL (`deep-translator` đã bỏ khi làm router).
-- [ ] Có bảng số liệu so với bản cũ.
-- [ ] Test chứng minh tìm trong workspace A không bao giờ ra chunk của B.
-- [ ] Xóa collection Qdrant rồi dựng lại được chỉ từ Postgres.
+- [x] Xóa hết hàm BM25 trong SQL (`deep-translator` đã bỏ khi làm router).
+- [x] Có bảng số liệu so với bản cũ.
+- [x] Test chứng minh tìm trong workspace A không bao giờ ra chunk của B.
+- [x] Xóa collection Qdrant rồi dựng lại được chỉ từ Postgres.
 
 ---
 
@@ -776,6 +649,8 @@ Viết `python -m backend.cli reindex` đọc chunk từ Postgres và ghi lại 
 - Agent tự quyết định khi nào tìm tài liệu: `backend/ai/agents/chat.py`. Vòng lặp trong `run_chat_agent` là phần LangGraph sẽ thay; prompt, mô tả tool và các event giữ nguyên.
 - Streaming bằng SSE từ OpenRouter đến trình duyệt (mục 4.5).
 - Bộ câu hỏi mẫu cho router: `uv run python -m evals.routing`. Chạy lại mỗi khi đổi prompt hoặc model.
+
+`evals/golden.jsonl` có sẵn 10 câu không có đáp án trong tài liệu, dùng để kiểm tra agent có biết nói 'không tìm thấy' hay không.
 
 Còn lại: LangGraph và checkpointer, đọc cả tài liệu, trích dẫn, Langfuse, lưu token.
 
@@ -1114,7 +989,7 @@ Thứ tự nên làm: tóm tắt → flashcard → study guide. Mỗi skill gồ
 | Kiểm tra | Khi nào chạy |
 |---|---|
 | Unit test với LLM giả | Mỗi PR |
-| Recall@5, MRR | PR có sửa `ai/rag/` |
+| Recall@5, MRR (`evals/retrieval.py`) | PR có sửa `ai/rag/` hoặc `infra/qdrant.py` |
 | Độ bám nguồn, chất lượng câu trả lời (LLM chấm) | Hằng đêm hoặc chạy tay |
 
 Đặt ngưỡng theo số liệu thật của bạn, ví dụ chặn PR nếu Recall@5 giảm quá 3 điểm. Đối chiếu điểm LLM chấm với điểm bạn tự chấm trên khoảng 30 mẫu trước khi tin vào nó.
@@ -1203,7 +1078,7 @@ Kiểm tra ngày 29/12/2026, trên bản sao tạm của repo.
 | `uv`, pytest, test RRF | Đã chạy |
 | Giai đoạn 1 (31/12/2026) | Test tích hợp với Postgres thật, và bấm thử giao diện bằng Edge trên cả cụm Compose với LLM và embedding giả; chưa thử API AI thật |
 | Giai đoạn 2 (31/12/2026) | Đã chạy thật trên Compose: upload lên R2 từ trình duyệt Edge, tắt worker giữa chừng, xóa file trên R2; lỗi tạm thời chỉ thử trong test |
-| Qdrant hybrid và lọc workspace | Đã chạy với Qdrant thật, dense vector giả |
+| Giai đoạn 3 (31/12/2026) | Đã đo với embedding thật, nâng cấp database thật, và chạy trên Compose bằng Edge; chưa thử với lượng dữ liệu lớn |
 | Chat agent, checkpointer, graph quiz | Đã chạy với Postgres thật và LLM giả |
 | OpenRouter (31/12/2026) | Đã gọi thật: chat bằng `anthropic/claude-sonnet-5.5`, embedding bằng `BAAI/bge-m3`, và luồng tải file rồi hỏi trên Compose; chưa thử qua LangChain |
 | Streaming và router (31/12/2026) | Đã chạy thật với `anthropic/claude-haiku-5.5` trên Compose và trình duyệt Edge; router đúng 20/20 câu mẫu, chạy một lần |

@@ -282,10 +282,17 @@ export async function* streamChat(
   workspaceId: string,
   sessionId: string | null,
   searchMode: ChatSearchMode,
+  /** Search only these documents. `undefined` means all of them, an empty list means none. */
+  documentIds: string[] | undefined,
   signal: AbortSignal,
 ): AsyncGenerator<ChatEvent> {
   const response = await sendLoggedIn(`/workspaces/${workspaceId}/chat`, {
-    ...json("POST", { question, session_id: sessionId, search_mode: searchMode }),
+    ...json("POST", {
+      question,
+      session_id: sessionId,
+      search_mode: searchMode,
+      document_ids: documentIds,
+    }),
     signal,
   });
   if (!response.ok || !response.body) return parse<never>(response);

@@ -43,6 +43,10 @@ class Settings(BaseSettings):
 
     redis_url: str = "redis://localhost:6379/0"
 
+    # Qdrant holds the search index. Only a server that asks for a key needs one.
+    qdrant_url: str = "http://localhost:6333"
+    qdrant_api_key: SecretStr = SecretStr("")
+
     pdf_parse_api_url: str = ""
 
     chunk_size: int = 1024

@@ -40,6 +40,11 @@ export const INGEST_ERRORS = {
 export const MAX_UPLOAD_MB = 50;
 export const MAX_PDF_PAGES = 1000;
 
+/** Only documents that are fully processed can be searched, and therefore selected. */
+export function isSearchable(document: DocumentPreview): boolean {
+  return document.parse_status === "done";
+}
+
 /** The worker will change this document soon, so the list must be refreshed. */
 export function isInProgress(document: DocumentPreview): boolean {
   return document.parse_status === "pending" || document.parse_status === "processing";

@@ -11,9 +11,9 @@ from fastapi import Depends
 from backend.ai.agents.chat import Answer, Searching, Token, run_chat_agent
 from backend.ai.rag.context import truncate
 from backend.ai.rag.retrieval import (
-    EmbeddingUnavailable,
     RetrievedChunk,
     SearchMode,
+    SearchUnavailable,
     search_chunks,
 )
 from backend.core.db import SessionDep, open_session
@@ -62,15 +62,19 @@ async def stream_answer(
     question: str,
     history: list[dict],
     search_mode: SearchMode,
+    document_ids: list[UUID] | None,
 ) -> AsyncIterator[dict]:
     """Yield the events the browser receives. The answer is saved only when it is complete.
 
     This runs after the request's database session has closed, so it opens its own.
     """
 
+    # The model chooses only the words. Where to search is fixed here.
     async def search(query: str, keywords: str) -> list[RetrievedChunk]:
         async with open_session() as session:
-            return await search_chunks(session, workspace_id, query, keywords, search_mode, _TOP_K)
+            return await search_chunks(
+                session, workspace_id, query, keywords, search_mode, _TOP_K, document_ids
+            )
 
     calls = start_recording()
     started = time.monotonic()
@@ -81,7 +85,7 @@ async def stream_answer(
 
     yield {"type": "session", "session_id": str(session_id)}
     try:
-        async for step in run_chat_agent(question, history, search):
+        async for step in run_chat_agent(question, history, None if document_ids == [] else search):
             match step:
                 case Searching(query):
                     yield {"type": "status", "status": "searching", "query": query}
@@ -98,7 +102,7 @@ async def stream_answer(
                     yield {"type": "sources", "sources": sources}
                     yield {"type": "done"}
         return
-    except EmbeddingUnavailable:
+    except SearchUnavailable:
         logger.exception("Search failed")
         error_code = "search_unavailable"
     except LLMUnavailable:

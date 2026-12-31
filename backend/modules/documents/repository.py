@@ -17,7 +17,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import undefer
 
 from backend.core.db import SessionDep
-from backend.modules.documents.models import Chunk, Document, FileDeletion
+from backend.modules.documents.models import Chunk, Deletion, Document
 
 MAX_ATTEMPTS = 4
 
@@ -29,17 +29,15 @@ _RETRY_DELAY = timedelta(minutes=1)  # Doubles with every attempt
 _DELETION_PERIOD = timedelta(minutes=10)
 
 
-def workspace_folder(workspace_id: UUID) -> str:
-    return f"workspaces/{workspace_id}/"
-
-
-def document_folder(document: Document) -> str:
-    return f"{workspace_folder(document.workspace_id)}documents/{document.id}/"
+def storage_folder(workspace_id: UUID, document_id: UUID | None = None) -> str:
+    """The folder of one document in the file storage, or of the whole workspace."""
+    # Built from IDs only. The file name comes from the user and is not safe in a path.
+    folder = f"workspaces/{workspace_id}/"
+    return folder if document_id is None else f"{folder}documents/{document_id}/"
 
 
 def file_key(document: Document) -> str:
-    # Built from IDs only. The file name comes from the user and is not safe in a path.
-    return f"{document_folder(document)}original"
+    return f"{storage_folder(document.workspace_id, document.id)}original"
 
 
 class DocumentRepository:
@@ -82,7 +80,7 @@ class DocumentRepository:
         )
 
     async def delete(self, document: Document) -> None:
-        await self.delete_files_later(document_folder(document))
+        await self.clean_up_later(document.workspace_id, document.id)
         await self.session.execute(delete(Document).where(Document.id == document.id))
 
     async def list_chunks(self, document_id: UUID) -> Sequence[Chunk]:
@@ -192,21 +190,24 @@ class DocumentRepository:
         )
         return changed is not None
 
-    # Stored files
+    # Files and vectors of deleted documents
 
-    async def delete_files_later(self, prefix: str) -> None:
-        """Note which files to delete, in the same transaction that deletes their documents."""
+    async def clean_up_later(self, workspace_id: UUID, document_id: UUID | None = None) -> None:
+        """Note what to delete elsewhere, in the same transaction that deletes it here."""
         await self.session.execute(
-            insert(FileDeletion).values(prefix=prefix).on_conflict_do_nothing()
+            insert(Deletion)
+            .values(
+                id=document_id or workspace_id, workspace_id=workspace_id, document_id=document_id
+            )
+            .on_conflict_do_nothing()
         )
 
-    async def list_file_deletions(self) -> Sequence[str]:
-        return (await self.session.scalars(select(FileDeletion.prefix))).all()
+    async def list_deletions(self) -> Sequence[Deletion]:
+        return (await self.session.scalars(select(Deletion))).all()
 
-    async def forget_old_file_deletion(self, prefix: str) -> None:
+    async def forget_old_deletion(self, deletion: Deletion) -> None:
         await self.session.execute(
-            delete(FileDeletion).where(
-                FileDeletion.prefix == prefix,
-                FileDeletion.created_at < func.now() - _DELETION_PERIOD,
+            delete(Deletion).where(
+                Deletion.id == deletion.id, Deletion.created_at < func.now() - _DELETION_PERIOD
             )
         )

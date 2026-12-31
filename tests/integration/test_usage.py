@@ -46,7 +46,7 @@ def test_questions_and_documents_are_counted(client, workspace, llm_calls):
 
 def test_failures_are_counted(client, workspace, llm_calls, embedding_is_down):
     upload(client, workspace, ("a.txt", "Cats sleep."))
-    ask(client, workspace, "Cats?")
+    ask(client, workspace, "Cats?", search_mode="vector")
 
     # The first model call was already paid for when the search failed.
     assert runs(client) == [

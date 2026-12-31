@@ -10,14 +10,19 @@ import {
   getDocumentContent,
   renameDocument,
 } from "@/lib/api";
-import { INGEST_ERRORS, STATUS_STYLES } from "@/lib/documents";
+import { INGEST_ERRORS, isSearchable, STATUS_STYLES } from "@/lib/documents";
 import { useUi } from "@/lib/ui";
 
 type KnowledgeListProps = {
   workspaceId: string;
   documents: DocumentPreview[];
   onDeleted: () => void;
+  /** The documents that the chat must not search. */
+  deselectedIds: ReadonlySet<string>;
+  onDeselectedChange: (ids: ReadonlySet<string>) => void;
 };
+
+const CHECKBOX = "h-4 w-4 shrink-0 cursor-pointer accent-primary";
 
 const FILE_ICONS: Record<string, string> = {
   pdf: "picture_as_pdf",
@@ -31,7 +36,13 @@ const BADGE_COLORS: Record<string, string> = {
   md: "bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-400",
 };
 
-export default function KnowledgeList({ workspaceId, documents, onDeleted }: KnowledgeListProps) {
+export default function KnowledgeList({
+  workspaceId,
+  documents,
+  onDeleted,
+  deselectedIds,
+  onDeselectedChange,
+}: KnowledgeListProps) {
   const { language, t } = useUi();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
@@ -45,6 +56,19 @@ export default function KnowledgeList({ workspaceId, documents, onDeleted }: Kno
     chunks: DocumentChunk[];
     loading: boolean;
   } | null>(null);
+
+  const searchable = documents.filter(isSearchable);
+  const selectedCount = searchable.filter((doc) => !deselectedIds.has(doc.id)).length;
+  const allSelected = selectedCount === searchable.length;
+
+  const toggleAll = () =>
+    onDeselectedChange(new Set(allSelected ? searchable.map((doc) => doc.id) : []));
+
+  const toggle = (id: string) => {
+    const next = new Set(deselectedIds);
+    if (!next.delete(id)) next.add(id);
+    onDeselectedChange(next);
+  };
 
   const formatDate = (iso: string) => {
     const d = new Date(iso);
@@ -130,6 +154,22 @@ export default function KnowledgeList({ workspaceId, documents, onDeleted }: Kno
           {documents.length}
         </span>
       </div>
+
+      {searchable.length > 0 && (
+        <label className="mb-2 flex shrink-0 cursor-pointer items-center justify-end gap-3 pr-3.5 text-xs font-medium text-on-surface">
+          {t("selectAll")}
+          <input
+            type="checkbox"
+            checked={allSelected}
+            // Some but not all: the browser shows a dash. This state cannot be set in HTML.
+            ref={(input) => {
+              if (input) input.indeterminate = selectedCount > 0 && !allSelected;
+            }}
+            onChange={toggleAll}
+            className={CHECKBOX}
+          />
+        </label>
+      )}
 
       {/* List */}
       <div className="flex-1 overflow-y-auto space-y-2 pr-0.5">
@@ -260,6 +300,16 @@ export default function KnowledgeList({ workspaceId, documents, onDeleted }: Kno
                     </>
                   )}
                 </div>
+
+                {isSearchable(doc) && (
+                  <input
+                    type="checkbox"
+                    checked={!deselectedIds.has(doc.id)}
+                    onChange={() => toggle(doc.id)}
+                    aria-label={`${t("searchThisDocument")} ${doc.filename}`}
+                    className={`${CHECKBOX} mt-1`}
+                  />
+                )}
               </div>
             </article>
           ))

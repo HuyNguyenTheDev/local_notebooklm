@@ -49,7 +49,9 @@ async def ask_question(
     except ChatSessionNotFound as exc:
         raise HTTPException(status_code=404, detail="Chat session not found") from exc
 
-    events = stream_answer(workspace.id, session_id, body.question, history, body.search_mode)
+    events = stream_answer(
+        workspace.id, session_id, body.question, history, body.search_mode, body.document_ids
+    )
     return StreamingResponse(
         (f"data: {json.dumps(event, ensure_ascii=False)}\n\n" async for event in events),
         media_type="text/event-stream",

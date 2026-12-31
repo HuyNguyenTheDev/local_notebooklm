@@ -64,4 +64,7 @@ docker compose exec -T web npx tsc --noEmit --incremental false     # cần app 
 docker compose -f compose.yaml build                                # bản production
 ```
 
-Lệnh `uv run python -m evals.routing` gọi model thật và tốn một ít tiền. Chỉ chạy khi sửa prompt, model hoặc phần quyết định khi nào tìm tài liệu.
+Hai lệnh sau gọi model thật và tốn một ít tiền, nên chỉ chạy khi cần:
+
+- `uv run python -m evals.routing`: khi sửa prompt, model hoặc phần quyết định khi nào tìm tài liệu.
+- `uv run python -m evals.retrieval`: khi sửa cách chia chunk, model embedding hoặc cách tìm. Ghi kết quả mới vào `docs/phases/phase-3-qdrant-search.md`.

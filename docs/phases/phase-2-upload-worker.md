@@ -47,7 +47,7 @@ Idempotent nghĩa là chạy một lần hay nhiều lần đều ra cùng kết
 2. Tải file từ R2 vào thư mục tạm.
 3. Đọc chữ **từng trang**, rồi chia chunk và giữ `page_start`, `page_end`.
 4. Tạo embedding theo lô.
-5. Trong một transaction: xóa chunk cũ, ghi chunk mới, đổi sang `done`. ID chunk cố định là `uuid5(document_id, chunk_index)`, nên tin nhắn cũ vẫn trỏ đúng nguồn.
+5. Trong một transaction: xóa chunk cũ, ghi chunk mới, đổi sang `done`, rồi ghi vector vào Qdrant trước khi commit ([Giai đoạn 3](phase-3-qdrant-search.md#khi-xử-lý-một-file)). ID chunk cố định là `uuid5(document_id, chunk_index)`, nên tin nhắn cũ vẫn trỏ đúng nguồn.
 
 | Loại lỗi | Ví dụ | Xử lý |
 |---|---|---|
@@ -74,9 +74,9 @@ Job `documents.clean_up` chạy mỗi phút:
 
 - Document quá `next_check_at`: gửi lại job. Gửi thừa cũng không sao, vì job đã idempotent.
 - `uploading` quá 1 giờ: user bỏ dở, xóa bản ghi và file nếu có.
-- Xóa file trên R2 của những document và workspace đã bị xóa.
+- Xóa file trên R2 và vector trong Qdrant của những document và workspace đã bị xóa.
 
-Việc xóa file dùng bảng `file_deletions`: xóa document và ghi "cần xóa file này" nằm trong cùng một transaction. R2 có lỗi đúng lúc đó thì lần dọn sau vẫn còn việc để làm. Kiểu này gọi là **outbox pattern**. Dòng ghi được giữ 10 phút, vì link upload còn hạn thì file vẫn có thể tới sau khi document đã bị xóa.
+Việc này dùng bảng `deletions`: xóa document và ghi "cần dọn document này" nằm trong cùng một transaction. R2 hoặc Qdrant có lỗi đúng lúc đó thì lần dọn sau vẫn còn việc để làm. Kiểu này gọi là **outbox pattern**. Dòng ghi được giữ 10 phút, vì link upload còn hạn thì file vẫn có thể tới sau khi document đã bị xóa.
 
 ### Theo dõi token và chi phí
 

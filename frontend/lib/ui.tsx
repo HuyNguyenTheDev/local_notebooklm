@@ -128,6 +128,8 @@ const translations: Record<Language, Dict> = {
     // Knowledge
     knowledgeTitle: "Knowledge Base",
     noDocs: "No documents yet.",
+    selectAll: "Select all",
+    searchThisDocument: "Search in",
     noDocsHint: "Upload PDFs, text files, or markdown to build your knowledge base.",
     uploadedAt: "Uploaded",
     delete: "Delete",
@@ -259,6 +261,8 @@ const translations: Record<Language, Dict> = {
     // Knowledge
     knowledgeTitle: "Kho tri thức",
     noDocs: "Chưa có tài liệu nào.",
+    selectAll: "Chọn tất cả",
+    searchThisDocument: "Tìm trong",
     noDocsHint: "Tải lên PDF, văn bản hoặc Markdown để xây dựng kho tri thức.",
     uploadedAt: "Thời gian tải",
     delete: "Xóa",

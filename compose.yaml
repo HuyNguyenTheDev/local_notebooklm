@@ -11,17 +11,20 @@ x-backend: &backend
     POSTGRES_USER: notebook
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_dev_only}
     REDIS_URL: redis://redis:6379/0
+    QDRANT_URL: http://qdrant:6333
     # The API refuses to start with this secret when COOKIE_SECURE is true.
     JWT_SECRET: ${JWT_SECRET:-local_dev_only_not_a_real_secret_000}
     COOKIE_SECURE: ${COOKIE_SECURE:-false}
 
 services:
-  # Applies database migrations, then exits. The API starts only if this succeeds.
+  # Applies database migrations and creates the search index if there is none, then exits. The API
+  # starts only if this succeeds.
   migrate:
     <<: *backend
-    command: ["alembic", "upgrade", "head"]
+    command: ["sh", "-c", "alembic upgrade head && python -m backend.cli reindex --if-missing"]
     depends_on:
       postgres: { condition: service_healthy }
+      qdrant: { condition: service_healthy }
 
   api:
     <<: *backend
@@ -56,7 +59,7 @@ services:
       api: { condition: service_healthy }
 
   postgres:
-    image: pgvector/pgvector:0.8.7-pg17
+    image: postgres:17-bookworm
     environment:
       POSTGRES_DB: notebook
       POSTGRES_USER: notebook
@@ -78,11 +81,15 @@ services:
       interval: 5s
       retries: 10
 
-  # Started only with `--profile infra`; the app does not use Qdrant yet.
+  # Search index. It can be rebuilt from PostgreSQL, so it needs no backup.
   qdrant:
     image: qdrant/qdrant:v1.21.0
-    profiles: [infra]
-    ports: ["127.0.0.1:6333:6333"]
+    environment: { QDRANT__TELEMETRY_DISABLED: "true" }
+    ports: ["127.0.0.1:${QDRANT_PORT:-6333}:6333"]
     volumes: ["qdrant_data:/qdrant/storage"]
+    healthcheck: # The image has no curl.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/6333 && printf 'GET /readyz HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
+      interval: 5s
+      retries: 10
 
 volumes: { pg_data: {}, redis_data: {}, qdrant_data: {} }

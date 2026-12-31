@@ -19,9 +19,8 @@ async def split_everywhere(text):
         yield bytes([byte])
 
 
-async def read(**options):
-    options = {"allow_tools": True} | options
-    return [part async for part in llm.stream_message([], [], **options)]
+async def read(tools=(), *, allow_tools=True):
+    return [part async for part in llm.stream_message([], list(tools), allow_tools=allow_tools)]
 
 
 async def test_text_arrives_in_pieces_and_then_as_a_whole(openrouter_api):
@@ -61,8 +60,9 @@ async def test_tool_calls_and_reasoning_are_put_back_together(openrouter_api):
 async def test_tools_can_be_forbidden(openrouter_api):
     sent = openrouter_api(text=sse({"content": "Hi"}))
 
-    await read(allow_tools=False)
+    await read([{"type": "function"}], allow_tools=False)
 
+    assert sent[0]["tools"] == [{"type": "function"}]
     assert sent[0]["tool_choice"] == "none"
 
 
@@ -80,3 +80,12 @@ async def test_failures_raise(openrouter_api, status, body):
 
     with pytest.raises(llm.LLMUnavailable):
         await read()
+
+
+async def test_a_request_without_tools_does_not_mention_them(openrouter_api):
+    # Some providers reject an empty tool list.
+    sent = openrouter_api(text=sse({"content": "ok"}))
+
+    await read(allow_tools=False)
+
+    assert not {"tools", "tool_choice"} & sent[0].keys()

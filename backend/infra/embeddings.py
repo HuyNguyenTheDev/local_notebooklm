@@ -8,7 +8,7 @@ from backend.infra.usage import record
 
 _BATCH_SIZE = 16
 _PARALLEL_REQUESTS = 4  # Keeps long documents fast without hitting rate limits
-_DIMENSIONS = 1024  # Must match the size of the chunks.embedding column
+DIMENSIONS = 1024  # Output size of BAAI/bge-m3. After a change, rebuild the search index.
 
 
 async def embed_texts(texts: list[str]) -> tuple[list[list[float]], list[int]]:
@@ -38,7 +38,7 @@ async def _call_embed_api(texts: list[str]) -> tuple[list[list[float]], int]:
         "model": get_settings().embed_model,
         "input": texts,
         "encoding_format": "float",
-        "dimensions": _DIMENSIONS,
+        "dimensions": DIMENSIONS,
     }
     data = await openrouter.post("/embeddings", payload)
     usage = data.get("usage", {})
