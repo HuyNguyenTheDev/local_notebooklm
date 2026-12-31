@@ -10,6 +10,9 @@ x-backend: &backend
     POSTGRES_DB: notebook
     POSTGRES_USER: notebook
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_dev_only}
+    # The API refuses to start with this secret when COOKIE_SECURE is true.
+    JWT_SECRET: ${JWT_SECRET:-local_dev_only_not_a_real_secret_000}
+    COOKIE_SECURE: ${COOKIE_SECURE:-false}
 
 services:
   # Applies database migrations, then exits. The API starts only if this succeeds.

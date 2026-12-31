@@ -4,11 +4,13 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.core.config import get_settings
+from backend.core.csrf import check_origin
 from backend.core.db import get_engine
+from backend.modules.auth.router import router as auth_router
 from backend.modules.chat.router import router as chat_router
 from backend.modules.documents.router import router as documents_router
 from backend.modules.workspaces.router import router as workspaces_router
@@ -22,7 +24,12 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     await get_engine().dispose()
 
 
-app = FastAPI(title="Local NotebookLM Backend", version="3.0.0", lifespan=lifespan)
+app = FastAPI(
+    title="Local NotebookLM Backend",
+    version="3.0.0",
+    lifespan=lifespan,
+    dependencies=[Depends(check_origin)],
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -32,7 +39,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Before documents: "/documents/workspaces" must not be read as "/documents/{file_id}".
+app.include_router(auth_router)
 app.include_router(workspaces_router)
 app.include_router(documents_router)
 app.include_router(chat_router)

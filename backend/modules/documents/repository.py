@@ -18,11 +18,11 @@ class DocumentRepository:
         await self.session.flush()
         return document
 
-    async def get(self, document_id: UUID) -> Document | None:
+    async def get(self, document_id: UUID, workspace_id: UUID) -> Document | None:
         """Load a document together with its full text."""
         return await self.session.scalar(
             select(Document)
-            .where(Document.id == document_id)
+            .where(Document.id == document_id, Document.workspace_id == workspace_id)
             .options(undefer(Document.raw_text))
         )
 
@@ -34,27 +34,13 @@ class DocumentRepository:
         )
         return (await self.session.scalars(statement)).all()
 
-    async def update(self, document_id: UUID, **values: str) -> bool:
-        result = await self.session.execute(
+    async def update(self, document_id: UUID, **values: str) -> None:
+        await self.session.execute(
             update(Document).where(Document.id == document_id).values(**values)
         )
-        return result.rowcount > 0
 
-    async def rename(self, document_id: UUID, workspace_id: UUID, filename: str) -> bool:
-        result = await self.session.execute(
-            update(Document)
-            .where(Document.id == document_id, Document.workspace_id == workspace_id)
-            .values(filename=filename)
-        )
-        return result.rowcount > 0
-
-    async def delete(self, document_id: UUID, workspace_id: UUID) -> bool:
-        result = await self.session.execute(
-            delete(Document).where(
-                Document.id == document_id, Document.workspace_id == workspace_id
-            )
-        )
-        return result.rowcount > 0
+    async def delete(self, document: Document) -> None:
+        await self.session.execute(delete(Document).where(Document.id == document.id))
 
     async def list_chunks(self, document_id: UUID) -> Sequence[Chunk]:
         statement = (

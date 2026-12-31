@@ -1,32 +1,41 @@
-from tests.integration.conftest import upload
+from tests.integration.conftest import create_workspace, upload
 
 
-def test_creating_the_same_name_twice_returns_the_same_workspace(client, workspace):
-    again = client.post("/documents/workspaces", json={"name": workspace["name"]})
+def test_names_are_unique_per_user(client, other_client):
+    create_workspace(client, "Notes")
 
-    assert again.json()["id"] == workspace["id"]
+    assert client.post("/workspaces", json={"name": " Notes "}).status_code == 409
+    assert other_client.post("/workspaces", json={"name": "Notes"}).status_code == 201
 
 
-def test_search_finds_part_of_a_name_and_treats_percent_literally(client, workspace):
-    part = workspace["name"][5:15]
+def test_blank_name_is_rejected(client):
+    assert client.post("/workspaces", json={"name": "  "}).status_code == 422
 
-    found = client.get("/documents/workspaces/search", params={"q": part.upper()}).json()
-    none = client.get("/documents/workspaces/search", params={"q": "%"}).json()
 
-    assert [item["id"] for item in found] == [workspace["id"]]
-    assert none == []
+def test_list_shows_only_my_workspaces_newest_first(client, other_client):
+    create_workspace(client, "First")
+    create_workspace(client, "Second")
+    create_workspace(other_client, "Not mine")
+
+    assert [item["name"] for item in client.get("/workspaces").json()] == ["Second", "First"]
+
+
+def test_search_finds_part_of_a_name_and_treats_percent_literally(client):
+    create_workspace(client, "Machine Learning")
+    create_workspace(client, "Cooking")
+
+    def search(query):
+        return [item["name"] for item in client.get("/workspaces", params={"q": query}).json()]
+
+    assert search("learn") == ["Machine Learning"]
+    assert search("%") == []
 
 
 def test_deleting_a_workspace_deletes_everything_in_it(client, workspace, llm_calls):
-    document = upload(client, workspace, ("a.txt", "Postgres stores rows.")).json()[0]
-    chat = client.post(
-        "/chat", json={"question": "Postgres rows?", "workspace_id": workspace["id"]}
-    ).json()
+    upload(client, workspace, ("a.txt", "Postgres stores rows."))
+    client.post(f"{workspace}/chat", json={"question": "Postgres rows?"})
 
-    response = client.delete(f"/documents/workspace/{workspace['id']}")
+    assert client.delete(workspace).status_code == 204
 
-    assert response.json()["deleted_files"] == 1
-    assert client.get(f"/documents/{document['id']}").status_code == 404
-    assert client.get(f"/chat/sessions/{chat['session_id']}/messages").status_code == 404
-    listed = client.get("/documents", params={"workspace_id": workspace["id"]})
-    assert listed.status_code == 404
+    assert client.get(workspace).status_code == 404
+    assert client.get("/workspaces").json() == []

@@ -54,7 +54,7 @@ Trình duyệt ──► Next.js
 
 ## 2. Hiện trạng cần sửa
 
-Đường dẫn trong bảng là của code ban đầu. Đã xử lý: 1, 3, 4, 8, 14, 15.
+Đường dẫn trong bảng là của code ban đầu. Đã xử lý: 1, 2, 3, 4, 5, 8, 14, 15.
 
 | # | Vấn đề | Vị trí | Sửa ở |
 |---|---|---|---|
@@ -471,7 +471,7 @@ Bật branch protection cho `main`: chỉ merge khi CI xanh.
 
 **Học:** phân tầng, dependency injection, transaction, migration, xác thực, phân quyền.
 
-**Tiến độ:** phần A (mục 1.1 đến 1.6: Postgres, Alembic, chia module) đã làm xong. Phần B (mục 1.7 đến 1.10: đăng nhập và phân quyền) làm tiếp theo.
+**Tiến độ:** đã làm xong cả phần A (mục 1.1 đến 1.6: Postgres, Alembic, chia module) và phần B (mục 1.7 đến 1.10: đăng nhập và phân quyền).
 
 ### 1.1 Chia code theo tính năng (đã làm)
 
@@ -488,7 +488,7 @@ Bật branch protection cho `main`: chỉ merge khi CI xanh.
 
 Xem `backend/core/config.py`. Thiếu biến bắt buộc như `POSTGRES_PASSWORD` thì app dừng ngay lúc khởi động, thay vì lỗi giữa chừng khi có request. Kiểu `SecretStr` che mật khẩu khi in ra log.
 
-Phần B thêm biến `jwt_secret: SecretStr`, tạo giá trị bằng `openssl rand -hex 32`.
+`JWT_SECRET` ký token đăng nhập: ai biết nó thì đăng nhập được thành bất kỳ ai. Khi chạy thật, tạo giá trị bằng `openssl rand -hex 32`. App từ chối chạy nếu bật `COOKIE_SECURE` mà vẫn dùng giá trị mẫu.
 
 ### 1.3 SQLAlchemy async (đã làm)
 
@@ -518,7 +518,7 @@ Với database ngoài mạng nội bộ, **bật TLS có kiểm tra chứng ch�
 | `study_artifacts` | `id`, `workspace_id`, `kind`, `status`, `input` (JSONB), `output` (JSONB) |
 | `usage_events` | `id`, `user_id`, `workspace_id`, `feature`, `model`, `input_tokens`, `output_tokens`, `cost_usd`, `created_at` |
 
-Đây là thiết kế đích, không cần tạo hết ngay. Phần A đã tạo `workspaces`, `documents`, `chunks`, `chat_sessions`, `messages` với những cột đang dùng. Phần B thêm `users`, `refresh_tokens`, `workspace_members` và cột `owner_id`. Các cột còn lại thêm bằng migration khi tới giai đoạn cần chúng.
+Đây là thiết kế đích, không cần tạo hết ngay. Phần A đã tạo `workspaces`, `documents`, `chunks`, `chat_sessions`, `messages` với những cột đang dùng. Phần B đã thêm `users`, `refresh_tokens` và cột `workspaces.owner_id`. Bảng `workspace_members` chỉ cần khi có tính năng chia sẻ workspace, nên chưa tạo. Các cột còn lại thêm bằng migration khi tới giai đoạn cần chúng.
 
 Vector tạm nằm ở cột `chunks.embedding` (pgvector), từ khóa ở cột `chunks.search_vector` do Postgres tự cập nhật. Giai đoạn 3 chuyển cả hai sang Qdrant.
 
@@ -541,60 +541,22 @@ Trong Compose, service `migrate` chạy `alembic upgrade head` một lần rồi
 
 Không chuyển dữ liệu cũ, database bắt đầu từ trống.
 
-### 1.7 Mật khẩu và token
+### 1.7 Mật khẩu và token (đã làm)
 
-```bash
-uv add "pwdlib[argon2]" pyjwt
-```
+Xem `backend/core/security.py`.
 
-```python
-# core/security.py
-import hashlib
-import secrets
-from datetime import UTC, datetime, timedelta
-from uuid import UUID
+| | Access token | Refresh token |
+|---|---|---|
+| Dùng để | Chứng minh "tôi là ai" ở mỗi request | Xin access token mới |
+| Sống | 15 phút | 30 ngày |
+| Dạng | JWT có chữ ký, không lưu trong database | Chuỗi ngẫu nhiên, database chỉ lưu bản hash |
+| Thu hồi được không | Không, chờ hết hạn | Có |
 
-import jwt
-from pwdlib import PasswordHash
+Argon2 cố ý chạy chậm, nên được gọi qua `asyncio.to_thread` để không chặn event loop. Khi email không tồn tại, app vẫn kiểm tra với một hash giả, để thời gian phản hồi không làm lộ email nào đã đăng ký.
 
-_password_hash = PasswordHash.recommended()  # Argon2id
-_AUDIENCE = "notebook-api"
+### 1.8 Luồng đăng nhập (đã làm)
 
-
-def hash_password(password: str) -> str:
-    return _password_hash.hash(password)
-
-
-def verify_password(password: str, hashed: str) -> bool:
-    return _password_hash.verify(password, hashed)
-
-
-def create_access_token(user_id: UUID, secret: str) -> str:
-    now = datetime.now(UTC)
-    claims = {"sub": str(user_id), "iat": now, "exp": now + timedelta(minutes=15), "aud": _AUDIENCE}
-    return jwt.encode(claims, secret, algorithm="HS256")
-
-
-def decode_access_token(token: str, secret: str) -> UUID:
-    claims = jwt.decode(
-        token,
-        secret,
-        algorithms=["HS256"],
-        audience=_AUDIENCE,
-        options={"require": ["exp", "sub"]},
-    )
-    return UUID(claims["sub"])
-
-
-def new_refresh_token() -> tuple[str, str]:
-    """Return (raw token for the cookie, hash for the database)."""
-    raw = secrets.token_urlsafe(48)
-    return raw, hashlib.sha256(raw.encode()).hexdigest()
-```
-
-Argon2 cố ý chạy chậm. Trong hàm `async`, gọi nó qua `asyncio.to_thread` để không chặn event loop.
-
-### 1.8 Luồng đăng nhập
+Xem `backend/modules/auth/`.
 
 | Endpoint | Việc cần làm |
 |---|---|
@@ -608,62 +570,34 @@ Argon2 cố ý chạy chậm. Trong hàm `async`, gọi nó qua `asyncio.to_thre
 
 1. Hash token nhận được, tìm trong database bằng `SELECT ... FOR UPDATE`.
 2. Không có hoặc hết hạn: trả 401.
-3. Đã có `used_at`: token bị dùng lại, có thể đã bị đánh cắp. Thu hồi cả `family_id`, trả 401.
-4. Hợp lệ: đặt `used_at`, tạo token mới cùng `family_id`.
+3. Đã có `used_at` quá 10 giây: token bị dùng lại, có thể đã bị đánh cắp. Thu hồi cả `family_id`, trả 401.
+4. Còn lại là hợp lệ: đặt `used_at`, tạo token mới cùng `family_id`.
+
+10 giây ân hạn ở bước 3 là cần thiết. Khi thử bằng trình duyệt thật, bấm F5 đúng lúc đang gia hạn làm người dùng bị đăng xuất oan 2 trên 25 lần, vì trang bị tải lại trước khi nhận được token mới. Có ân hạn thì còn 0 trên 25.
 
 **Cookie:** cả hai token đặt `HttpOnly`, `SameSite=Lax`, `Secure` (trừ khi chạy local). Không lưu token trong `localStorage`. Với request ghi dữ liệu, kiểm tra header `Origin` nằm trong danh sách cho phép để chống CSRF.
 
 Google OAuth thêm sau, khi luồng email và mật khẩu đã có test đầy đủ.
 
-### 1.9 Phân quyền theo workspace
+### 1.9 Phân quyền theo workspace (đã làm)
 
-```python
-# modules/workspaces/dependencies.py
-from typing import Annotated
-from uuid import UUID
-
-from fastapi import Depends, HTTPException
-
-
-async def get_workspace_access(
-    workspace_id: UUID,
-    user: CurrentUser,
-    repository: Annotated[WorkspaceRepository, Depends()],
-) -> WorkspaceAccess:
-    membership = await repository.get_membership(workspace_id, user.id)
-    if membership is None:
-        raise HTTPException(status_code=404, detail="Workspace not found")
-    return WorkspaceAccess(workspace_id=workspace_id, user_id=user.id, role=membership.role)
-```
+Mọi URL dữ liệu bắt đầu bằng `/workspaces/{workspace_id}` và đi qua một dependency duy nhất: `get_current_workspace` trong `backend/modules/workspaces/dependencies.py`.
 
 - Trả **404 thay vì 403**, để người ngoài không biết workspace có tồn tại hay không.
-- Đặt `workspace_id` trong mọi URL: `/workspaces/{workspace_id}/documents/{document_id}`.
 - Repository luôn lọc theo **cả** `document_id` và `workspace_id`.
-- Frontend chuyển URL từ tên workspace sang ID, và bỏ danh sách workspace trong `localStorage`.
+- Việc chuyển trang ở frontend (`AuthGate`) chỉ để tiện dùng. API mới là nơi bảo vệ dữ liệu.
 
-### 1.10 Test quan trọng nhất
+### 1.10 Test quan trọng nhất (đã làm)
 
-```python
-async def test_user_cannot_read_another_users_document(client_a, client_b):
-    workspace = await client_a.create_workspace("Private")
-    document = await client_a.create_document(workspace["id"])
-
-    response = await client_b.get(
-        f"/workspaces/{workspace['id']}/documents/{document['id']}"
-    )
-
-    assert response.status_code == 404
-```
-
-Viết test này cho **từng** endpoint đọc, sửa, xóa. Dùng Testcontainers để test với Postgres thật thay vì SQLite.
+`tests/integration/test_authorization.py` tự duyệt mọi endpoint của app và kiểm tra: chưa đăng nhập thì 401, workspace của người khác thì 404, tài liệu hoặc cuộc chat của workspace khác thì 404. Endpoint thêm sau này cũng được kiểm tra, không cần viết thêm test.
 
 ### Xong khi
 
 - [x] Không còn import `supabase`.
 - [x] `alembic upgrade head` dựng được database từ trống.
-- [ ] Mọi endpoint, trừ đăng ký, đăng nhập và health check, đều yêu cầu đăng nhập.
-- [ ] Test chứng minh user B không đọc, sửa, xóa được dữ liệu của user A.
-- [ ] Có test cho trường hợp dùng lại refresh token.
+- [x] Mọi endpoint, trừ đăng ký, đăng nhập và health check, đều yêu cầu đăng nhập.
+- [x] Test chứng minh user B không đọc, sửa, xóa được dữ liệu của user A.
+- [x] Có test cho trường hợp dùng lại refresh token.
 
 ---
 
@@ -1383,7 +1317,7 @@ Dùng file Compose chính thức của Langfuse, chạy riêng với app. Tài l
 - [ ] LLM không điền được `user_id` hay `workspace_id`.
 - [ ] Tool của agent chỉ đọc. Hành động ghi hoặc xóa phải có user xác nhận.
 - [ ] Nội dung LLM trả về được hiển thị an toàn, không dùng `dangerouslySetInnerHTML`.
-- [ ] Mật khẩu dùng Argon2id, refresh token chỉ lưu dạng hash.
+- [x] Mật khẩu dùng Argon2id, refresh token chỉ lưu dạng hash.
 - [ ] Cookie `HttpOnly`, `Secure`, `SameSite`; CORS chỉ cho phép đúng tên miền.
 - [ ] Bucket riêng tư, presigned URL ngắn hạn.
 - [ ] Giới hạn dung lượng, số trang và thời gian parse.
@@ -1417,8 +1351,8 @@ Kiểm tra ngày 29/12/2026, trên bản sao tạm của repo.
 | Next 15.5.31 + React 19.1.10 | Đã build và mở được trang chủ, chưa bấm thử từng tính năng |
 | `compose.yaml` ở mục 0.7 | Đã kiểm tra cú pháp, chưa chạy cả cụm cùng lúc |
 | `uv`, pytest, test RRF | Đã chạy |
-| Giai đoạn 1, phần A (31/12/2026) | Test tích hợp với Postgres thật, và chạy cả cụm Compose với LLM và embedding giả; chưa thử API AI thật |
-| Hash mật khẩu, JWT, presigned URL | Đã chạy; chưa upload lên R2 thật |
+| Giai đoạn 1 (31/12/2026) | Test tích hợp với Postgres thật, và bấm thử giao diện bằng Edge trên cả cụm Compose với LLM và embedding giả; chưa thử API AI thật |
+| Presigned URL | Đã chạy; chưa upload lên R2 thật |
 | Taskiq: worker chết, retry, job định kỳ | Đã chạy với Redis thật |
 | Qdrant hybrid và lọc workspace | Đã chạy với Qdrant thật, dense vector giả |
 | Chat agent, checkpointer, graph quiz | Đã chạy với Postgres thật và LLM giả |

@@ -1,24 +1,22 @@
+export type User = {
+  id: string;
+  email: string;
+};
+
 export type DocumentPreview = {
   id: string;
-  workspace_id: string;
   filename: string;
   file_type: string;
   parse_status: string;
   created_at: string;
 };
 
-export type DocumentContent = {
-  id: string;
-  filename: string;
-  file_type?: string;
-  parse_status?: string;
-  raw_text: string;
+export type DocumentContent = DocumentPreview & {
+  raw_text: string | null;
 };
 
 export type DocumentChunk = {
   id: string;
-  file_id: string;
-  workspace_id: string;
   chunk_index: number;
   content: string;
   token_count?: number | null;
@@ -38,7 +36,6 @@ export type ChatMessage = {
 
 export type ChatSession = {
   id: string;
-  workspace_id: string;
   title: string;
   created_at: string;
 };
@@ -58,222 +55,158 @@ export type WorkspacePreview = {
   created_at: string;
 };
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://127.0.0.1:8000";
+// Use "localhost", not "127.0.0.1": browsers treat them as different sites and would not
+// send the login cookies from http://localhost:3000.
+const API_BASE_URL = process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:8000";
 
-export async function uploadFile(files: File[], workspaceId: string): Promise<DocumentPreview[]> {
-  const formData = new FormData();
-  files.forEach((file) => formData.append("files", file));
-  formData.append("workspace_id", workspaceId);
+/** Fired on `window` when the login has ended and the user must log in again. */
+export const LOGGED_OUT_EVENT = "logged-out";
 
-  const response = await fetch(`${API_BASE_URL}/upload`, {
-    method: "POST",
-    body: formData,
-  });
-
-  if (!response.ok) {
-    const detail = await response.text();
-    throw new Error(`Upload failed: ${detail}`);
-  }
-
-  return response.json();
-}
-
-export async function getDocuments(workspaceId: string): Promise<DocumentPreview[]> {
-  const query = new URLSearchParams({ workspace_id: workspaceId }).toString();
-  const response = await fetch(`${API_BASE_URL}/documents?${query}`, { cache: "no-store" });
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch documents");
-  }
-
-  return response.json();
-}
-
-export async function getDocumentContent(fileId: string): Promise<DocumentContent> {
-  const response = await fetch(`${API_BASE_URL}/documents/${fileId}`, { cache: "no-store" });
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch document content");
-  }
-
-  return response.json();
-}
-
-export async function getDocumentChunks(fileId: string): Promise<DocumentChunk[]> {
-  const response = await fetch(`${API_BASE_URL}/documents/${fileId}/chunks`, { cache: "no-store" });
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch document chunks");
-  }
-
-  return response.json();
-}
-
-export async function rechunkDocument(fileId: string): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/documents/${fileId}/rechunk`, {
-    method: "POST",
-  });
-
-  if (!response.ok) {
-    const detail = await response.text();
-    throw new Error(`Failed to rechunk document: ${detail}`);
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
   }
 }
 
-export async function createWorkspace(name: string): Promise<WorkspacePreview> {
-  const response = await fetch(`${API_BASE_URL}/documents/workspaces`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name }),
-  });
-
-  if (!response.ok) {
-    throw new Error("Failed to create workspace");
-  }
-
-  return response.json();
+function send(path: string, init?: RequestInit): Promise<Response> {
+  return fetch(`${API_BASE_URL}${path}`, { cache: "no-store", credentials: "include", ...init });
 }
 
-export async function searchWorkspaces(query: string): Promise<WorkspacePreview[]> {
-  const q = new URLSearchParams({ q: query }).toString();
-  const response = await fetch(`${API_BASE_URL}/documents/workspaces/search?${q}`, { cache: "no-store" });
-
+async function parse<T>(response: Response): Promise<T> {
+  const data = response.status === 204 ? undefined : await response.json().catch(() => undefined);
   if (!response.ok) {
-    throw new Error("Failed to search workspaces");
+    const detail = typeof data?.detail === "string" ? data.detail : `Request failed (${response.status})`;
+    throw new ApiError(response.status, detail);
   }
-
-  return response.json();
+  return data as T;
 }
 
-export async function getWorkspaces(): Promise<WorkspacePreview[]> {
-  const response = await fetch(`${API_BASE_URL}/documents/workspaces`, { cache: "no-store" });
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch workspaces");
+/** Call the API. If the access token has expired, renew it once and try again. */
+async function request<T = void>(path: string, init?: RequestInit): Promise<T> {
+  let response = await send(path, init);
+  if (response.status === 401) {
+    if (await refreshLogin()) {
+      response = await send(path, init);
+    } else {
+      window.dispatchEvent(new Event(LOGGED_OUT_EVENT));
+    }
   }
-
-  return response.json();
+  return parse<T>(response);
 }
 
-export async function deleteDocument(id: string, workspaceId: string): Promise<void> {
-  const query = new URLSearchParams({ workspace_id: workspaceId }).toString();
-  const response = await fetch(`${API_BASE_URL}/documents/${id}?${query}`, {
-    method: "DELETE",
-  });
-
-  if (!response.ok) {
-    throw new Error("Failed to delete document");
-  }
+function json(method: string, body: unknown): RequestInit {
+  return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
 }
 
-export async function deleteWorkspace(workspaceId: string): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/documents/workspace/${encodeURIComponent(workspaceId)}`, {
-    method: "DELETE",
-  });
+let refreshing: Promise<boolean> | null = null;
 
-  if (!response.ok) {
-    throw new Error("Failed to delete workspace");
-  }
+/** Requests that fail at the same time share one refresh. */
+function refreshLogin(): Promise<boolean> {
+  refreshing ??= send("/auth/refresh", { method: "POST" })
+    .then((response) => response.ok)
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
 }
 
-export async function renameDocument(id: string, newFilename: string, workspaceId: string): Promise<void> {
-  const query = new URLSearchParams({ workspace_id: workspaceId, new_filename: newFilename }).toString();
-  const response = await fetch(`${API_BASE_URL}/documents/${id}?${query}`, {
-    method: "PATCH",
-  });
+// Auth. Login and register skip `request`, because their 401 does not mean "token expired".
 
-  if (!response.ok) {
-    throw new Error("Failed to rename document");
-  }
+export async function login(email: string, password: string): Promise<User> {
+  return parse(await send("/auth/login", json("POST", { email, password })));
 }
 
-export async function getChatSessions(workspaceId: string): Promise<ChatSession[]> {
-  const query = new URLSearchParams({ workspace_id: workspaceId }).toString();
-  const response = await fetch(`${API_BASE_URL}/chat/sessions?${query}`, { cache: "no-store" });
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch chat sessions");
-  }
-
-  return response.json();
+export async function register(email: string, password: string): Promise<User> {
+  return parse(await send("/auth/register", json("POST", { email, password })));
 }
 
-export async function createChatSession(workspaceId: string, title = "New chat"): Promise<ChatSession> {
-  const response = await fetch(`${API_BASE_URL}/chat/sessions`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ workspace_id: workspaceId, title }),
-  });
-
-  if (!response.ok) {
-    throw new Error("Failed to create chat session");
-  }
-
-  return response.json();
+export async function logout(): Promise<void> {
+  return parse(await send("/auth/logout", { method: "POST" }));
 }
 
-export async function renameChatSession(sessionId: string, workspaceId: string, title: string): Promise<ChatSession> {
-  const response = await fetch(`${API_BASE_URL}/chat/sessions/${sessionId}`, {
-    method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ workspace_id: workspaceId, title }),
-  });
-
-  if (!response.ok) {
-    throw new Error("Failed to rename chat session");
-  }
-
-  return response.json();
+export function getCurrentUser(): Promise<User> {
+  return request("/auth/me");
 }
 
-export async function getChatMessages(sessionId: string): Promise<ChatMessage[]> {
-  const response = await fetch(`${API_BASE_URL}/chat/sessions/${sessionId}/messages`, { cache: "no-store" });
+// Workspaces
 
-  if (!response.ok) {
-    throw new Error("Failed to fetch chat messages");
-  }
-
-  return response.json();
+export function getWorkspaces(query = ""): Promise<WorkspacePreview[]> {
+  return request(`/workspaces?${new URLSearchParams({ q: query })}`);
 }
 
-export async function deleteChatSession(sessionId: string, workspaceId: string): Promise<void> {
-  const query = new URLSearchParams({ workspace_id: workspaceId }).toString();
-  const response = await fetch(`${API_BASE_URL}/chat/sessions/${sessionId}?${query}`, {
-    method: "DELETE",
-  });
-
-  if (!response.ok) {
-    throw new Error("Failed to delete chat session");
-  }
+export function getWorkspace(workspaceId: string): Promise<WorkspacePreview> {
+  return request(`/workspaces/${workspaceId}`);
 }
 
-export async function sendChat(
+export function createWorkspace(name: string): Promise<WorkspacePreview> {
+  return request("/workspaces", json("POST", { name }));
+}
+
+export function deleteWorkspace(workspaceId: string): Promise<void> {
+  return request(`/workspaces/${workspaceId}`, { method: "DELETE" });
+}
+
+// Documents
+
+export function uploadFile(files: File[], workspaceId: string): Promise<DocumentPreview[]> {
+  const body = new FormData();
+  files.forEach((file) => body.append("files", file));
+  return request(`/workspaces/${workspaceId}/documents`, { method: "POST", body });
+}
+
+export function getDocuments(workspaceId: string): Promise<DocumentPreview[]> {
+  return request(`/workspaces/${workspaceId}/documents`);
+}
+
+export function getDocumentContent(id: string, workspaceId: string): Promise<DocumentContent> {
+  return request(`/workspaces/${workspaceId}/documents/${id}`);
+}
+
+export function getDocumentChunks(id: string, workspaceId: string): Promise<DocumentChunk[]> {
+  return request(`/workspaces/${workspaceId}/documents/${id}/chunks`);
+}
+
+export function rechunkDocument(id: string, workspaceId: string): Promise<void> {
+  return request(`/workspaces/${workspaceId}/documents/${id}/rechunk`, { method: "POST" });
+}
+
+export function renameDocument(id: string, filename: string, workspaceId: string): Promise<DocumentPreview> {
+  return request(`/workspaces/${workspaceId}/documents/${id}`, json("PATCH", { filename }));
+}
+
+export function deleteDocument(id: string, workspaceId: string): Promise<void> {
+  return request(`/workspaces/${workspaceId}/documents/${id}`, { method: "DELETE" });
+}
+
+// Chat
+
+export function getChatSessions(workspaceId: string): Promise<ChatSession[]> {
+  return request(`/workspaces/${workspaceId}/chat/sessions`);
+}
+
+export function getChatMessages(sessionId: string, workspaceId: string): Promise<ChatMessage[]> {
+  return request(`/workspaces/${workspaceId}/chat/sessions/${sessionId}/messages`);
+}
+
+export function renameChatSession(sessionId: string, workspaceId: string, title: string): Promise<ChatSession> {
+  return request(`/workspaces/${workspaceId}/chat/sessions/${sessionId}`, json("PATCH", { title }));
+}
+
+export function deleteChatSession(sessionId: string, workspaceId: string): Promise<void> {
+  return request(`/workspaces/${workspaceId}/chat/sessions/${sessionId}`, { method: "DELETE" });
+}
+
+export function sendChat(
   question: string,
   workspaceId: string,
   sessionId?: string | null,
   searchMode: ChatSearchMode = "vector",
 ): Promise<ChatResponse> {
-  const response = await fetch(`${API_BASE_URL}/chat`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      question,
-      workspace_id: workspaceId,
-      session_id: sessionId ?? undefined,
-      search_mode: searchMode,
-    }),
-  });
-
-  if (!response.ok) {
-    const detail = await response.text();
-    throw new Error(`Chat failed: ${detail}`);
-  }
-
-  return response.json();
+  return request(
+    `/workspaces/${workspaceId}/chat`,
+    json("POST", { question, session_id: sessionId, search_mode: searchMode }),
+  );
 }

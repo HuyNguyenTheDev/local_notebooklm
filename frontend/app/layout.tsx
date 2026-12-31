@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import Sidebar from "@/components/Sidebar";
 import TopBar from "@/components/TopBar";
+import { AuthGate, AuthProvider } from "@/lib/auth";
 import { UiProvider } from "@/lib/ui";
 
 import "../styles/globals.css";
@@ -25,15 +26,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body className="bg-surface text-on-surface dark:bg-slate-950 dark:text-slate-100 overflow-hidden">
         <UiProvider>
-          <div className="flex h-screen w-full overflow-hidden">
-            <Sidebar />
-            <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-              <TopBar />
-              <main className="flex-1 overflow-y-auto">
-                {children}
-              </main>
+          <AuthProvider>
+            <div className="flex h-screen w-full overflow-hidden">
+              <Sidebar />
+              <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+                <TopBar />
+                <main className="flex-1 overflow-y-auto">
+                  <AuthGate>{children}</AuthGate>
+                </main>
+              </div>
             </div>
-          </div>
+          </AuthProvider>
         </UiProvider>
       </body>
     </html>

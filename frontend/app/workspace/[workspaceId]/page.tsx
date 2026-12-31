@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { use, useCallback, useEffect, useState } from "react";
 
 import ChatBox from "@/components/ChatBox";
@@ -13,6 +14,7 @@ import {
   DocumentPreview,
   getChatSessions,
   getDocuments,
+  getWorkspace,
   renameChatSession,
 } from "@/lib/api";
 import { useUi } from "@/lib/ui";
@@ -27,9 +29,10 @@ const FINAL_PARSE_STATUSES = new Set(["done", "failed"]);
 
 export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) {
   const { t } = useUi();
-  const { workspaceId: rawWorkspaceId } = use(params);
-  const workspaceId = decodeURIComponent(rawWorkspaceId);
+  const router = useRouter();
+  const { workspaceId } = use(params);
 
+  const [workspaceName, setWorkspaceName] = useState("");
   const [documents, setDocuments] = useState<DocumentPreview[]>([]);
   const [loading, setLoading] = useState(true);
   const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
@@ -38,11 +41,21 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
   const [activeView, setActiveView] = useState<ActiveView>("chat");
   const [showUploadModal, setShowUploadModal] = useState(false);
 
+  useEffect(() => {
+    // Also covers workspaces that were deleted or belong to someone else.
+    getWorkspace(workspaceId).then(
+      (workspace) => setWorkspaceName(workspace.name),
+      () => router.replace("/"),
+    );
+  }, [workspaceId, router]);
+
   const loadDocuments = useCallback(async (showLoading = true) => {
     if (showLoading) setLoading(true);
     try {
       const data = await getDocuments(workspaceId);
       setDocuments(data);
+    } catch (err) {
+      console.error(err);
     } finally {
       if (showLoading) setLoading(false);
     }
@@ -131,7 +144,7 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5">
           <div>
             <h1 className="text-3xl font-extrabold text-on-surface tracking-tight font-headline mb-1">
-              {workspaceId}
+              {workspaceName}
             </h1>
             <p className="text-on-surface-variant text-sm">
               {documents.length} source{documents.length !== 1 ? "s" : ""} indexed • {t("workspaceHint")}
@@ -373,7 +386,7 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
     setOpenMenuId(null);
     setViewing({ id: doc.id, filename: doc.filename, mode: "content", content: "", chunks: [], loading: true });
     try {
-      const data = await getDocumentContent(doc.id);
+      const data = await getDocumentContent(doc.id, workspaceId);
       setViewing({
         id: doc.id,
         filename: data.filename || doc.filename,
@@ -392,7 +405,7 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
     setOpenMenuId(null);
     setViewing({ id: doc.id, filename: doc.filename, mode: "chunks", content: "", chunks: [], loading: true });
     try {
-      const chunks = await getDocumentChunks(doc.id);
+      const chunks = await getDocumentChunks(doc.id, workspaceId);
       setViewing({
         id: doc.id,
         filename: doc.filename,
@@ -411,7 +424,7 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
     setOpenMenuId(null);
     setRechunkingIds((prev) => new Set(prev).add(doc.id));
     try {
-      await rechunkDocument(doc.id);
+      await rechunkDocument(doc.id, workspaceId);
       onDeleted();
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to rechunk document";

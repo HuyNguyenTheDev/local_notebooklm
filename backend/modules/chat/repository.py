@@ -17,13 +17,12 @@ class ChatRepository:
         await self.session.flush()
         return chat_session
 
-    async def get_session(
-        self, session_id: UUID, workspace_id: UUID | None = None
-    ) -> ChatSession | None:
-        statement = select(ChatSession).where(ChatSession.id == session_id)
-        if workspace_id is not None:
-            statement = statement.where(ChatSession.workspace_id == workspace_id)
-        return await self.session.scalar(statement)
+    async def get_session(self, session_id: UUID, workspace_id: UUID) -> ChatSession | None:
+        return await self.session.scalar(
+            select(ChatSession).where(
+                ChatSession.id == session_id, ChatSession.workspace_id == workspace_id
+            )
+        )
 
     async def list_sessions(self, workspace_id: UUID) -> Sequence[ChatSession]:
         statement = (
@@ -33,13 +32,8 @@ class ChatRepository:
         )
         return (await self.session.scalars(statement)).all()
 
-    async def delete_session(self, session_id: UUID, workspace_id: UUID) -> bool:
-        result = await self.session.execute(
-            delete(ChatSession).where(
-                ChatSession.id == session_id, ChatSession.workspace_id == workspace_id
-            )
-        )
-        return result.rowcount > 0
+    async def delete_session(self, chat_session: ChatSession) -> None:
+        await self.session.execute(delete(ChatSession).where(ChatSession.id == chat_session.id))
 
     async def add_message(
         self,

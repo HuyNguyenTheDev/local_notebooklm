@@ -6,6 +6,7 @@ Local NotebookLM is a self-hosted document Q&A app inspired by NotebookLM. It le
 
 ## Highlights
 
+- User accounts: each user sees only their own workspaces.
 - Workspace-based knowledge management.
 - Multi-file upload for `.pdf`, `.txt`, and `.md`.
 - Background ingest pipeline with parse status: `pending`, `processing`, `done`, `failed`.
@@ -62,6 +63,7 @@ Ask questions against uploaded sources and review answers with retrieved context
 | Frontend | Next.js `15.5.31`, React `19.1.10`, TypeScript `5.8.2`, Tailwind CSS `3.4.17` |
 | Backend API | FastAPI `0.116.1`, Uvicorn `0.35.0`, Pydantic `2.11.7` |
 | Database | PostgreSQL 17, `pgvector`, SQLAlchemy (async), `asyncpg`, Alembic |
+| Login | Argon2id password hashes (`pwdlib`), JWT access tokens (`PyJWT`), rotating refresh tokens in HttpOnly cookies |
 | Document parsing | `pypdf`, TXT/Markdown parser, optional external PDF parser API |
 | Chunking | `langchain-text-splitters` |
 | Retrieval | pgvector cosine similarity, BM25 lexical search, hybrid search |
@@ -80,12 +82,12 @@ Next.js Frontend
   |
   v
 FastAPI Backend
-  - /upload: receive files and start ingest
-  - /documents: workspaces, files, content, chunks
-  - /chat: sessions, messages, RAG answers
+  - /auth: register, log in, refresh, log out
+  - /workspaces: workspaces, documents, chat
   |
   v
 PostgreSQL + pgvector
+  - users, refresh_tokens
   - workspaces, documents, chunks
   - chat_sessions, messages
   |
@@ -101,9 +103,10 @@ External AI Services
 local_notebooklm/
 ├── backend/
 │   ├── main.py                  # FastAPI entry point
-│   ├── core/                    # Settings and database connection
+│   ├── core/                    # Settings, database connection, password and token helpers
 │   ├── modules/                 # One folder per feature: router, schemas, models, queries
-│   │   ├── workspaces/
+│   │   ├── auth/                # Accounts and login
+│   │   ├── workspaces/          # Also the permission check for everything inside
 │   │   ├── documents/           # Upload and background ingest
 │   │   └── chat/
 │   ├── ai/rag/                  # Parsing, chunking, retrieval
@@ -142,15 +145,17 @@ With Docker, you only need Docker and the AI endpoints. To run the code outside 
 
 Create a root `.env` from `.env.example`.
 
-The file explains each value. The API does not start without `POSTGRES_PASSWORD`; `EMBEDDING_API_URL` and `LLM_API_URL` are needed to upload and chat.
+The file explains each value. The API does not start without `POSTGRES_PASSWORD` and `JWT_SECRET`; `EMBEDDING_API_URL` and `LLM_API_URL` are needed to upload and chat.
 
 For the frontend, create `frontend/.env.local`:
 
 ```env
-NEXT_PUBLIC_BACKEND_URL=http://127.0.0.1:8000
+NEXT_PUBLIC_BACKEND_URL=http://localhost:8000
 ```
 
-Never commit `.env`, `.env.local`, API keys, or database passwords.
+Use `localhost`, not `127.0.0.1`, here and in the browser. Browsers treat them as different sites, so the login cookies would not be sent.
+
+Never commit `.env`, `.env.local`, API keys, database passwords, or `JWT_SECRET`.
 
 ## Database
 
@@ -212,36 +217,43 @@ http://localhost:3000
 Backend docs:
 
 ```txt
-http://127.0.0.1:8000/docs
-http://127.0.0.1:8000/redoc
+http://localhost:8000/docs
+http://localhost:8000/redoc
 ```
 
 ## Main API
 
+Every endpoint except the health check, register, login, refresh and logout requires a login. A workspace that belongs to another user returns 404.
+
 | Endpoint | Method | Purpose |
 | --- | --- | --- |
 | `/` | GET | Health check |
-| `/upload` | POST | Upload one or more files and start background ingest |
-| `/documents/workspaces` | GET | List workspaces |
-| `/documents/workspaces` | POST | Create workspace |
-| `/documents/workspaces/search` | GET | Search workspaces |
-| `/documents/workspace/{workspace_id}` | DELETE | Delete workspace |
-| `/documents?workspace_id=...` | GET | List workspace documents |
-| `/documents/{file_id}` | GET | Read parsed document content |
-| `/documents/{file_id}/chunks` | GET | List generated chunks |
-| `/documents/{file_id}/rechunk` | POST | Retry chunking/embedding |
-| `/documents/{file_id}` | PATCH | Rename document |
-| `/documents/{file_id}` | DELETE | Delete document |
-| `/chat/sessions` | GET | List chat sessions |
-| `/chat/sessions` | POST | Create chat session |
-| `/chat/sessions/{session_id}/messages` | GET | Read chat messages |
-| `/chat/sessions/{session_id}` | PATCH | Rename chat session |
-| `/chat/sessions/{session_id}` | DELETE | Delete chat session |
+| `/auth/register` | POST | Create an account and log in |
+| `/auth/login` | POST | Log in |
+| `/auth/refresh` | POST | Renew an expired login |
+| `/auth/logout` | POST | Log out |
+| `/auth/me` | GET | Current user |
+| `/workspaces?q=...` | GET | List or search my workspaces |
+| `/workspaces` | POST | Create workspace |
+| `/workspaces/{workspace_id}` | GET, DELETE | Read or delete workspace |
+
+These paths start with `/workspaces/{workspace_id}`:
+
+| Endpoint | Method | Purpose |
+| --- | --- | --- |
+| `/documents` | GET | List documents |
+| `/documents` | POST | Upload one or more files and start background ingest |
+| `/documents/{document_id}` | GET, PATCH, DELETE | Read parsed text, rename, delete |
+| `/documents/{document_id}/chunks` | GET | List generated chunks |
+| `/documents/{document_id}/rechunk` | POST | Retry chunking/embedding |
 | `/chat` | POST | Ask a RAG question |
+| `/chat/sessions` | GET | List chat sessions |
+| `/chat/sessions/{session_id}` | PATCH, DELETE | Rename or delete chat session |
+| `/chat/sessions/{session_id}/messages` | GET | Read chat messages |
 
 ## Usage Flow
 
-1. Create a workspace from the home page.
+1. Create an account, then create a workspace from the home page.
 2. Open the workspace and click `Add Source`.
 3. Upload PDF/TXT/MD files.
 4. Wait for the source status to become `Indexed`.
@@ -298,6 +310,8 @@ frontend/public/
 
 If the API does not start, run `docker compose logs migrate postgres`. A "password authentication failed" error means `POSTGRES_PASSWORD` changed after the database volume was created.
 
+If you are sent back to the login page after logging in, open the app at `http://localhost:3000`, not `127.0.0.1`. When serving over plain HTTP, `COOKIE_SECURE` must be `false`.
+
 If a port is already in use, change `API_PORT` or `POSTGRES_PORT` in `.env`. After changing `API_PORT`, rebuild with `docker compose up --build`.
 
 If chat fails, verify that `LLM_API_URL` is reachable and that the external LLM server is running.
@@ -310,4 +324,4 @@ If PDF parsing returns empty text, use PDFs with a text layer or configure `PDF_
 
 Version: `3.0.0`
 
-This project is currently designed for local development and educational RAG experiments. For production, add authentication, stricter CORS, request rate limits, observability, backup jobs, and secret rotation procedures.
+This project is currently designed for local development and educational RAG experiments. For production, generate a `JWT_SECRET`, serve over HTTPS with `COOKIE_SECURE=true`, and add request rate limits (especially on login), email verification, password reset, observability, backup jobs, and secret rotation procedures.

@@ -80,7 +80,7 @@ export default function KnowledgeList({ workspaceId, documents, onDeleted }: Kno
     setOpenMenuId(null);
     setViewing({ id: doc.id, filename: doc.filename, mode: "content", content: "", chunks: [], loading: true });
     try {
-      const data = await getDocumentContent(doc.id);
+      const data = await getDocumentContent(doc.id, workspaceId);
       setViewing({
         id: doc.id,
         filename: data.filename || doc.filename,
@@ -99,7 +99,7 @@ export default function KnowledgeList({ workspaceId, documents, onDeleted }: Kno
     setOpenMenuId(null);
     setViewing({ id: doc.id, filename: doc.filename, mode: "chunks", content: "", chunks: [], loading: true });
     try {
-      const chunks = await getDocumentChunks(doc.id);
+      const chunks = await getDocumentChunks(doc.id, workspaceId);
       setViewing({
         id: doc.id,
         filename: doc.filename,

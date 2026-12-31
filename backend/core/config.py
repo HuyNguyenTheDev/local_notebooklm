@@ -1,8 +1,9 @@
 """Application settings, read from environment variables or the root .env file."""
 
 from functools import lru_cache
+from typing import Self
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -11,7 +12,13 @@ class Settings(BaseSettings):
     # Real environment variables take priority over .env.
     model_config = SettingsConfigDict(env_file=".env", env_ignore_empty=True, extra="ignore")
 
-    cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+    # Browsers may call the API only from these addresses.
+    cors_origins: list[str] = ["http://localhost:3000"]
+
+    # Signs access tokens. Anyone who knows it can log in as any user.
+    jwt_secret: SecretStr = Field(min_length=32)
+    # Send login cookies over HTTPS only. Turn off for local development over plain HTTP.
+    cookie_secure: bool = True
 
     postgres_host: str = "localhost"
     postgres_port: int = 5432
@@ -32,6 +39,12 @@ class Settings(BaseSettings):
 
     chunk_size: int = 1024
     chunk_overlap: int = 128
+
+    @model_validator(mode="after")
+    def _reject_development_secret(self) -> Self:
+        if self.cookie_secure and self.jwt_secret.get_secret_value().startswith("local_dev_only"):
+            raise ValueError("JWT_SECRET is the public development value. Generate your own.")
+        return self
 
     @property
     def database_url(self) -> URL:

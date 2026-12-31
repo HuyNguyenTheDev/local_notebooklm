@@ -1,4 +1,6 @@
 import os
 
-# The app refuses to start without a password. Unit tests never connect to a database.
-os.environ.setdefault("POSTGRES_PASSWORD", "unused")
+# The app refuses to start without these. Unit tests never connect to a database.
+os.environ["POSTGRES_PASSWORD"] = "unused"
+os.environ["JWT_SECRET"] = "test-secret-that-is-long-enough-0000"
+os.environ["COOKIE_SECURE"] = "false"  # The test client talks plain HTTP

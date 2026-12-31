@@ -45,7 +45,7 @@ export default function ChatBox({
 
       setIsLoadingHistory(true);
       try {
-        const history = await getChatMessages(activeSessionId);
+        const history = await getChatMessages(activeSessionId, workspaceId);
         if (cancelled) return;
         setMessages(history);
       } catch (err) {
@@ -62,7 +62,7 @@ export default function ChatBox({
     return () => {
       cancelled = true;
     };
-  }, [activeSessionId]);
+  }, [activeSessionId, workspaceId]);
 
   const handleNewChat = () => {
     setQuestion("");

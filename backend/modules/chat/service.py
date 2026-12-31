@@ -12,9 +12,8 @@ from backend.modules.chat.models import ChatSession
 from backend.modules.chat.repository import ChatRepository
 from backend.modules.chat.schemas import ChatResponse
 
-DEFAULT_TITLE = "New chat"
-
 _TOP_K = 5
+_MAX_TITLE_CHARS = 80
 _MAX_CONTEXT_CHARS = 12000
 _MAX_CHUNK_CHARS = 2500
 _MAX_SOURCE_CHARS = 1200
@@ -44,9 +43,8 @@ class ChatService:
         chunks = await search_chunks(self.session, workspace_id, question, search_mode, _TOP_K)
 
         if chat_session is None:
-            chat_session = await self.chats.add_session(workspace_id, clean_title(question))
-        elif not history and chat_session.title == DEFAULT_TITLE:
-            chat_session.title = clean_title(question)
+            title = question[:_MAX_TITLE_CHARS]
+            chat_session = await self.chats.add_session(workspace_id, title)
         await self.chats.add_message(chat_session.id, "user", question)
         await self.session.commit()
 
@@ -75,10 +73,6 @@ class ChatService:
             raise ChatSessionNotFound
         messages = await self.chats.list_messages(session_id)
         return chat_session, [{"role": m.role, "content": m.content} for m in messages]
-
-
-def clean_title(title: str | None) -> str:
-    return (title or "").strip()[:80] or DEFAULT_TITLE
 
 
 def build_context(chunks: list[str]) -> str:

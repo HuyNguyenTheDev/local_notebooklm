@@ -3,20 +3,18 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
-import { WorkspacePreview, createWorkspace as createWorkspaceApi, deleteWorkspace as deleteWorkspaceApi, getWorkspaces } from "@/lib/api";
+import {
+  ApiError,
+  WorkspacePreview,
+  createWorkspace as createWorkspaceApi,
+  deleteWorkspace as deleteWorkspaceApi,
+  getWorkspaces,
+} from "@/lib/api";
 import { useUi } from "@/lib/ui";
-
-type WorkspaceItem = {
-  id?: string;
-  name: string;
-  createdAt: string;
-  icon: string;
-};
 
 const WORKSPACE_ICONS = ["📘", "📗", "📙", "📕", "📓", "🧠", "🗂️", "📝"];
 
-function pickIcon(seed?: string) {
-  if (!seed) return WORKSPACE_ICONS[Math.floor(Math.random() * WORKSPACE_ICONS.length)];
+function pickIcon(seed: string) {
   let hash = 0;
   for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
   return WORKSPACE_ICONS[hash % WORKSPACE_ICONS.length];
@@ -36,68 +34,16 @@ export default function HomePage() {
   const router = useRouter();
   const { t } = useUi();
   const [workspaceName, setWorkspaceName] = useState("");
-  const [workspaces, setWorkspaces] = useState<WorkspaceItem[]>([]);
+  const [workspaces, setWorkspaces] = useState<WorkspacePreview[]>([]);
   const [workspaceAlert, setWorkspaceAlert] = useState<string | null>(null);
   const [menuWorkspace, setMenuWorkspace] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const mergeWorkspaceSources = (localItems: WorkspaceItem[], remoteItems: WorkspacePreview[]) => {
-    const merged = new Map<string, WorkspaceItem>();
-    localItems.forEach((item) => merged.set(item.name, item));
-    remoteItems.forEach((item) => {
-      const existing = merged.get(item.name);
-      if (!existing || !existing.id) {
-        merged.set(item.name, {
-          id: item.id,
-          name: item.name,
-          createdAt: existing?.createdAt ?? item.created_at,
-          icon: existing?.icon ?? pickIcon(item.name),
-        });
-      }
-    });
-    return Array.from(merged.values());
-  };
-
   useEffect(() => {
-    const load = async () => {
-      let localItems: WorkspaceItem[] = [];
-      const raw = window.localStorage.getItem("workspaces");
-      if (raw) {
-        try {
-          const parsed = JSON.parse(raw) as unknown;
-          if (
-            Array.isArray(parsed) &&
-            parsed.every(
-              (i) => typeof i === "object" && i !== null && "name" in i && "createdAt" in i && "icon" in i,
-            )
-          ) {
-            localItems = parsed as WorkspaceItem[];
-          } else if (Array.isArray(parsed) && parsed.every((i) => typeof i === "string")) {
-            localItems = (parsed as string[]).map((name) => ({
-              name,
-              createdAt: new Date().toISOString(),
-              icon: pickIcon(),
-            }));
-            window.localStorage.setItem("workspaces", JSON.stringify(localItems));
-          }
-        } catch {
-          localItems = [];
-        }
-      }
-      setWorkspaces(localItems);
-      try {
-        const remote = await getWorkspaces();
-        const merged = mergeWorkspaceSources(localItems, remote);
-        setWorkspaces(merged);
-        window.localStorage.setItem("workspaces", JSON.stringify(merged));
-      } catch {
-        // keep local
-      }
-    };
-    void load();
-  }, []);
+    getWorkspaces().then(setWorkspaces, () => setWorkspaceAlert(t("serverUnavailable")));
+  }, [t]);
 
   const formatDate = (iso: string) => {
     const d = new Date(iso);
@@ -107,67 +53,31 @@ export default function HomePage() {
 
   const createWorkspace = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const cleaned = workspaceName.trim();
-    if (!cleaned) return;
+    const name = workspaceName.trim();
+    if (!name) return;
 
-    const normalize = (value: string) => value.trim().toLocaleLowerCase();
-    const normalizedCleaned = normalize(cleaned);
     setWorkspaceAlert(null);
-
     try {
-      const remote = await getWorkspaces();
-      const merged = mergeWorkspaceSources(workspaces, remote);
-      setWorkspaces(merged);
-      window.localStorage.setItem("workspaces", JSON.stringify(merged));
-
-      const existsInBackend = remote.some((w) => normalize(w.name) === normalizedCleaned);
-      const existsInLocal = merged.some((w) => normalize(w.name) === normalizedCleaned);
-
-      if (existsInBackend || existsInLocal) {
-        setWorkspaceAlert(t("workspaceExistsBackendAlert"));
-        return;
-      }
-    } catch {
-      if (workspaces.some((w) => normalize(w.name) === normalizedCleaned)) {
-        setWorkspaceAlert(t("workspaceExistsBackendAlert"));
-        return;
-      }
-    }
-
-    setWorkspaceName("");
-    try {
-      const created = await createWorkspaceApi(cleaned);
-      const nw: WorkspaceItem = {
-        id: created.id,
-        name: created.name,
-        createdAt: created.created_at,
-        icon: pickIcon(created.name),
-      };
-      const updated = [nw, ...workspaces];
-      setWorkspaces(updated);
-      window.localStorage.setItem("workspaces", JSON.stringify(updated));
-      router.push(`/workspace/${encodeURIComponent(created.name)}`);
-    } catch {
-      const nw: WorkspaceItem = { name: cleaned, createdAt: new Date().toISOString(), icon: pickIcon() };
-      const updated = [nw, ...workspaces];
-      setWorkspaces(updated);
-      window.localStorage.setItem("workspaces", JSON.stringify(updated));
-      router.push(`/workspace/${encodeURIComponent(cleaned)}`);
+      const created = await createWorkspaceApi(name);
+      openWorkspace(created);
+    } catch (err) {
+      const isDuplicate = err instanceof ApiError && err.status === 409;
+      setWorkspaceAlert(isDuplicate ? t("workspaceExistsAlert") : t("serverUnavailable"));
     }
   };
 
-  const openWorkspace = (workspace: WorkspaceItem) => {
-    router.push(`/workspace/${encodeURIComponent(workspace.name)}`);
+  const openWorkspace = (workspace: WorkspacePreview) => {
+    router.push(`/workspace/${workspace.id}`);
   };
 
-  const deleteWorkspace = async (workspace: WorkspaceItem) => {
-    if (workspace.id) {
-      await deleteWorkspaceApi(workspace.id);
-    }
-    const updated = workspaces.filter((w) => w.name !== workspace.name);
-    setWorkspaces(updated);
-    window.localStorage.setItem("workspaces", JSON.stringify(updated));
+  const deleteWorkspace = async (workspace: WorkspacePreview) => {
     setMenuWorkspace(null);
+    try {
+      await deleteWorkspaceApi(workspace.id);
+      setWorkspaces((current) => current.filter((item) => item.id !== workspace.id));
+    } catch {
+      setWorkspaceAlert(t("serverUnavailable"));
+    }
   };
 
   const hasWorkspaces = workspaces.length > 0;
@@ -287,7 +197,7 @@ export default function HomePage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
               {workspaces.map((workspace, index) => (
                 <article
-                  key={workspace.name}
+                  key={workspace.id}
                   className="group relative bg-surface-container-lowest dark:bg-slate-900 rounded-3xl p-5 hover:shadow-xl transition-all duration-200 flex flex-col justify-between min-h-[160px] cursor-pointer border border-transparent hover:border-primary/20 animate-rise"
                   style={{ animationDelay: `${index * 60}ms` }}
                   onClick={() => openWorkspace(workspace)}
@@ -297,7 +207,7 @@ export default function HomePage() {
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      setMenuWorkspace((cur) => (cur === workspace.name ? null : workspace.name));
+                      setMenuWorkspace((cur) => (cur === workspace.id ? null : workspace.id));
                     }}
                     className="absolute top-4 right-4 z-10 w-7 h-7 rounded-lg text-on-surface-variant opacity-0 group-hover:opacity-100 hover:bg-surface-container-high flex items-center justify-center transition-all"
                     aria-label="Menu"
@@ -308,7 +218,7 @@ export default function HomePage() {
                   </button>
 
                   {/* Dropdown */}
-                  {menuWorkspace === workspace.name && (
+                  {menuWorkspace === workspace.id && (
                     <div className="absolute right-4 top-12 z-20 min-w-[160px] overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900 shadow-xl animate-slideIn">
                       <button
                         type="button"
@@ -324,7 +234,7 @@ export default function HomePage() {
                   {/* Content */}
                   <div className="flex items-center gap-3 mb-4">
                     <div className="w-12 h-12 rounded-2xl bg-surface-container dark:bg-slate-800 flex items-center justify-center text-2xl group-hover:scale-110 transition-transform">
-                      {workspace.icon}
+                      {pickIcon(workspace.name)}
                     </div>
                     <div className="flex-1 min-w-0 pr-7">
                       <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-0.5">
@@ -338,7 +248,7 @@ export default function HomePage() {
 
                   <div className="flex items-center justify-between mt-auto pt-3 border-t border-outline-variant/10">
                     <p className="text-[11px] text-on-surface-variant">
-                      {t("workspaceCreatedAt")}: {formatDate(workspace.createdAt)}
+                      {t("workspaceCreatedAt")}: {formatDate(workspace.created_at)}
                     </p>
                     <span className="material-symbols-outlined text-[16px] text-on-surface-variant group-hover:text-primary transition-colors">
                       arrow_forward
@@ -403,10 +313,7 @@ export default function HomePage() {
                 <p className="text-on-surface-variant text-sm mb-6">{t("enterNameHint")}</p>
 
                 <form
-                  onSubmit={(event) => {
-                    void createWorkspace(event);
-                    setShowCreateModal(false);
-                  }}
+                  onSubmit={createWorkspace}
                   className="flex gap-3 w-full max-w-md"
                 >
                   <input

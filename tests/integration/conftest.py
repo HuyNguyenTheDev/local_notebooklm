@@ -16,6 +16,7 @@ from backend.core.db import get_engine
 from backend.main import app
 
 ROOT = Path(__file__).parents[2]
+PASSWORD = "correct horse battery"
 
 
 @pytest.fixture(scope="session")
@@ -46,14 +47,41 @@ def app_client(alembic_config):
 
 
 @pytest.fixture
-def client(app_client, monkeypatch, tmp_path):
+def new_browser(app_client):
+    """Return a function that opens a browser with its own cookies, logged out."""
+
+    def open_browser():
+        browser = TestClient(app)
+        browser.portal = app_client.portal  # Share the event loop that owns the database pool
+        return browser
+
+    return open_browser
+
+
+@pytest.fixture
+def client(new_browser, fake_services):
+    """A browser logged in as a new user."""
+    browser = new_browser()
+    register(browser)
+    return browser
+
+
+@pytest.fixture
+def other_client(new_browser, fake_services):
+    """A browser logged in as a different user."""
+    browser = new_browser()
+    register(browser)
+    return browser
+
+
+@pytest.fixture
+def fake_services(monkeypatch, tmp_path):
     async def translate(question):
         return question
 
     monkeypatch.setattr("backend.infra.embeddings._call_embed_api", fake_embed_api)
     monkeypatch.setattr("backend.ai.rag.retrieval._translate_to_english", translate)
     monkeypatch.setattr("backend.modules.documents.router.UPLOADS_DIR", tmp_path)
-    return app_client
 
 
 @pytest.fixture
@@ -82,16 +110,23 @@ def workspace(client):
     return create_workspace(client)
 
 
-def create_workspace(client):
-    response = client.post("/documents/workspaces", json={"name": f"ws-{uuid4()}"})
+def register(client, email=None, password=PASSWORD):
+    email = email or f"{uuid4()}@example.com"
+    response = client.post("/auth/register", json={"email": email, "password": password})
     assert response.status_code == 201
     return response.json()
 
 
+def create_workspace(client, name=None):
+    """Create a workspace and return its URL."""
+    response = client.post("/workspaces", json={"name": name or f"ws-{uuid4()}"})
+    assert response.status_code == 201
+    return f"/workspaces/{response.json()['id']}"
+
+
 def upload(client, workspace, *files):
     return client.post(
-        "/upload",
-        data={"workspace_id": workspace["name"]},
+        f"{workspace}/documents",
         files=[("files", (name, text.encode(), "text/plain")) for name, text in files],
     )
 

@@ -1,24 +1,27 @@
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import Depends, HTTPException, Query
+from fastapi import Depends, HTTPException
 
+from backend.modules.auth.dependencies import CurrentUser
 from backend.modules.workspaces.models import Workspace
 from backend.modules.workspaces.repository import WorkspaceRepository
 
 WorkspaceRepositoryDep = Annotated[WorkspaceRepository, Depends()]
 
 
-async def require_workspace(key: str, workspaces: WorkspaceRepository) -> Workspace:
-    workspace = await workspaces.resolve(key)
+async def get_current_workspace(
+    workspace_id: UUID, user: CurrentUser, workspaces: WorkspaceRepositoryDep
+) -> Workspace:
+    """Load the workspace in the URL and check that the user owns it.
+
+    Every endpoint under /workspaces/{workspace_id} goes through here.
+    """
+    workspace = await workspaces.get(workspace_id, user.id)
     if workspace is None:
+        # 404 instead of 403, so outsiders cannot learn which workspaces exist.
         raise HTTPException(status_code=404, detail="Workspace not found")
     return workspace
 
 
-async def workspace_from_query(
-    workspace_id: Annotated[str, Query()], workspaces: WorkspaceRepositoryDep
-) -> Workspace:
-    return await require_workspace(workspace_id, workspaces)
-
-
-QueryWorkspace = Annotated[Workspace, Depends(workspace_from_query)]
+CurrentWorkspace = Annotated[Workspace, Depends(get_current_workspace)]

@@ -7,8 +7,7 @@ CATS = "Cats sleep most of the day."
 
 
 def ask(client, workspace, question, **extra):
-    body = {"question": question, "workspace_id": workspace["id"], **extra}
-    return client.post("/chat", json=body)
+    return client.post(f"{workspace}/chat", json={"question": question, **extra})
 
 
 @pytest.fixture
@@ -56,7 +55,7 @@ def test_conversation_is_saved_and_sent_as_history(client, workspace, documents,
     session_id = ask(client, workspace, "First question?").json()["session_id"]
     ask(client, workspace, "Second question?", session_id=session_id)
 
-    messages = client.get(f"/chat/sessions/{session_id}/messages").json()
+    messages = client.get(f"{workspace}/chat/sessions/{session_id}/messages").json()
     assert [(m["role"], m["content"]) for m in messages] == [
         ("user", "First question?"),
         ("assistant", "fake answer"),
@@ -68,20 +67,22 @@ def test_conversation_is_saved_and_sent_as_history(client, workspace, documents,
 
 
 def test_new_chat_is_named_after_its_first_question(client, workspace, llm_calls):
-    created = client.post("/chat/sessions", json={"workspace_id": workspace["id"]}).json()
-    assert created["title"] == "New chat"
+    ask(client, workspace, f"  {'x' * 100}")
 
-    ask(client, workspace, "What is RAG?", session_id=created["id"])
+    listed = client.get(f"{workspace}/chat/sessions").json()
+    assert [item["title"] for item in listed] == ["x" * 80]
 
-    listed = client.get("/chat/sessions", params={"workspace_id": workspace["id"]}).json()
-    assert [item["title"] for item in listed] == ["What is RAG?"]
+
+def test_blank_question_is_rejected(client, workspace, llm_calls):
+    assert ask(client, workspace, "  ").status_code == 422
+    assert llm_calls == []
 
 
 def test_vector_search_reports_an_embedding_outage_and_saves_nothing(
     client, workspace, llm_calls, embedding_is_down
 ):
     assert ask(client, workspace, "hello", search_mode="vector").status_code == 503
-    assert client.get("/chat/sessions", params={"workspace_id": workspace["id"]}).json() == []
+    assert client.get(f"{workspace}/chat/sessions").json() == []
 
 
 def test_hybrid_search_falls_back_to_bm25(
@@ -92,13 +93,10 @@ def test_hybrid_search_falls_back_to_bm25(
     assert response.json()["sources"] == [POSTGRES]
 
 
-def test_chat_session_belongs_to_one_workspace(client, workspace, llm_calls):
+def test_rename_and_delete_a_chat(client, workspace, llm_calls):
     session_id = ask(client, workspace, "hello").json()["session_id"]
-    other = create_workspace(client)
+    url = f"{workspace}/chat/sessions/{session_id}"
 
-    assert ask(client, other, "hello", session_id=session_id).status_code == 404
-    url = f"/chat/sessions/{session_id}"
-    assert client.delete(url, params={"workspace_id": other["id"]}).status_code == 404
-    renamed = client.patch(url, json={"workspace_id": workspace["id"], "title": " Notes "})
-    assert renamed.json()["title"] == "Notes"
-    assert client.delete(url, params={"workspace_id": workspace["id"]}).status_code == 200
+    assert client.patch(url, json={"title": " Notes "}).json()["title"] == "Notes"
+    assert client.delete(url).status_code == 204
+    assert client.get(f"{url}/messages").status_code == 404
