@@ -26,12 +26,10 @@ class Settings(BaseSettings):
     postgres_user: str = "notebook"
     postgres_password: SecretStr  # Required: the app refuses to start without it.
 
-    llm_api_url: str = "http://127.0.0.1:8001"
-    llm_api_key: str = ""
-
-    embedding_api_url: str = ""
-    embed_model: str = "BAAI/bge-m3"
+    # OpenRouter serves both the chat and the embedding model.
     openrouter_api_key: str = ""
+    chat_model: str = "anthropic/claude-sonnet-5.5"
+    embed_model: str = "BAAI/bge-m3"
     openrouter_site_url: str = ""
     openrouter_site_name: str = ""
 

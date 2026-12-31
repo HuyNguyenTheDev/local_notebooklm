@@ -31,7 +31,6 @@ def alembic_config():
         env.setenv("POSTGRES_DB", postgres.dbname)
         env.setenv("POSTGRES_USER", postgres.username)
         env.setenv("POSTGRES_PASSWORD", postgres.password)
-        env.setenv("EMBEDDING_API_URL", "http://embeddings.invalid")
         get_settings.cache_clear()
         get_engine.cache_clear()
         yield Config(toml_file=ROOT / "pyproject.toml")

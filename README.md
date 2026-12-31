@@ -67,7 +67,7 @@ Ask questions against uploaded sources and review answers with retrieved context
 | Document parsing | `pypdf`, TXT/Markdown parser, optional external PDF parser API |
 | Chunking | `langchain-text-splitters` |
 | Retrieval | pgvector cosine similarity, BM25 lexical search, hybrid search |
-| External services | LLM API endpoint, embedding API endpoint, optional OpenRouter embedding settings |
+| AI models | [OpenRouter](https://openrouter.ai) for chat and embeddings |
 
 ## Architecture
 
@@ -93,8 +93,7 @@ PostgreSQL + pgvector
   |
   v
 External AI Services
-  - embedding API
-  - LLM API
+  - OpenRouter, for the chat and embedding models
 ```
 
 ## Repository Structure
@@ -110,7 +109,7 @@ local_notebooklm/
 │   │   ├── documents/           # Upload and background ingest
 │   │   └── chat/
 │   ├── ai/rag/                  # Parsing, chunking, retrieval
-│   ├── infra/                   # Clients for the embedding and LLM APIs
+│   ├── infra/                   # OpenRouter clients for chat and embeddings
 │   ├── migrations/              # Alembic database migrations
 │   ├── data/uploads/.gitkeep    # Local temporary upload folder
 │   └── Dockerfile
@@ -139,13 +138,13 @@ With Docker, you only need Docker and the AI endpoints. To run the code outside 
 - Node.js 20 LTS or newer.
 - [uv](https://docs.astral.sh/uv/), which installs Python 3.12 if needed.
 - npm.
-- Running LLM API and embedding API endpoints.
+- An [OpenRouter](https://openrouter.ai/settings/keys) API key.
 
 ## Environment Variables
 
 Create a root `.env` from `.env.example`.
 
-The file explains each value. The API does not start without `POSTGRES_PASSWORD` and `JWT_SECRET`; `EMBEDDING_API_URL` and `LLM_API_URL` are needed to upload and chat.
+The file explains each value. The API does not start without `POSTGRES_PASSWORD` and `JWT_SECRET`; `OPENROUTER_API_KEY` is needed to upload and chat. Set `CHAT_MODEL` to change the chat model.
 
 For the frontend, create `frontend/.env.local`:
 
@@ -186,8 +185,6 @@ Only Docker is required:
 ```bash
 docker compose up --build
 ```
-
-If your LLM API runs on your own machine, set `LLM_API_URL=http://host.docker.internal:8001`, because `127.0.0.1` inside a container is the container itself.
 
 ### Option B: Run the code outside Docker
 
@@ -314,9 +311,9 @@ If you are sent back to the login page after logging in, open the app at `http:/
 
 If a port is already in use, change `API_PORT` or `POSTGRES_PORT` in `.env`. After changing `API_PORT`, rebuild with `docker compose up --build`.
 
-If chat fails, verify that `LLM_API_URL` is reachable and that the external LLM server is running.
+If chat fails, run `docker compose logs api`. HTTP 401 means the OpenRouter key is wrong or deleted, 402 means the account needs credits, and 404 means `CHAT_MODEL` does not exist.
 
-If retrieval fails, verify `EMBEDDING_API_URL` and `EMBED_MODEL`. The model must return 1024-dimensional vectors, which is the size of the database column.
+If uploads end as `failed` or chat returns "Embedding service unavailable", check the same log and verify `EMBED_MODEL`. The model must return 1024-dimensional vectors, which is the size of the database column.
 
 If PDF parsing returns empty text, use PDFs with a text layer or configure `PDF_PARSE_API_URL` for OCR/parser fallback.
 

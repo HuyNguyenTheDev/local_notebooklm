@@ -1,108 +1,39 @@
-"""
-Goi Embedding API de tao vector tu text.
-
-Format request (POST EMBEDDING_API_URL):
-  {"texts": ["doan 1", "doan 2", ...]}   <- batch
-
-Format response:
-  {"embeddings": [[0.1, 0.2, ...], ...]}
-  hoac
-  {"data": [{"embedding": [...]}, ...]}   <- OpenAI-compatible
-"""
-
-import httpx
+"""Embedding model client: turns text into vectors through OpenRouter."""
 
 from backend.core.config import get_settings
+from backend.infra import openrouter
 
 _BATCH_SIZE = 16
+_DIMENSIONS = 1024  # Must match the size of the chunks.embedding column
 
 
 async def embed_texts(texts: list[str]) -> tuple[list[list[float]], list[int]]:
-    """
-    Nhan list text -> tra ve tuple (list vector embedding, list so token).
-    Tu dong chia batch neu len(texts) > _BATCH_SIZE.
-    """
-    if not texts:
-        return [], []
-
-    if not get_settings().embedding_api_url:
-        raise RuntimeError(
-            "EMBEDDING_API_URL chua duoc set trong .env. "
-            "Them dong: EMBEDDING_API_URL=https://xxxx.ngrok-free.app/embed"
-        )
-
-    results_vectors: list[list[float]] = []
-    results_tokens: list[int] = []
-
-    for i in range(0, len(texts), _BATCH_SIZE):
-        batch = texts[i : i + _BATCH_SIZE]
-        vectors, batch_tokens = await _call_embed_api(batch)
-        results_vectors.extend(vectors)
-
-        # Phân bổ tổng số token của batch cho từng chunk dựa trên độ dài ký tự
-        total_chars = sum(len(t) for t in batch)
-        if total_chars > 0 and batch_tokens > 0:
-            for t in batch:
-                chunk_tokens = max(1, int(batch_tokens * (len(t) / total_chars)))
-                results_tokens.append(chunk_tokens)
-        else:
-            results_tokens.extend([0] * len(batch))
-
-    return results_vectors, results_tokens
+    """Return one vector and one estimated token count per text."""
+    vectors: list[list[float]] = []
+    token_counts: list[int] = []
+    for start in range(0, len(texts), _BATCH_SIZE):
+        batch = texts[start : start + _BATCH_SIZE]
+        batch_vectors, batch_tokens = await _call_embed_api(batch)
+        vectors.extend(batch_vectors)
+        # The API reports tokens per batch, so share them out by text length.
+        total_chars = sum(len(text) for text in batch) or 1
+        token_counts.extend(batch_tokens * len(text) // total_chars for text in batch)
+    return vectors, token_counts
 
 
 async def embed_query(text: str) -> list[float]:
-    """Embed 1 cau query -> 1 vector."""
     vectors, _ = await embed_texts([text])
     return vectors[0]
 
 
 async def _call_embed_api(texts: list[str]) -> tuple[list[list[float]], int]:
-    """Goi external embedding API va parse ket qua."""
-    settings = get_settings()
-    is_openrouter = "openrouter.ai/api/v1/embeddings" in settings.embedding_api_url
-
-    if is_openrouter:
-        if not settings.openrouter_api_key:
-            raise RuntimeError("OPENROUTER_API_KEY is not set")
-
-        headers = {
-            "Authorization": f"Bearer {settings.openrouter_api_key}",
-            "Content-Type": "application/json",
-        }
-        if settings.openrouter_site_url:
-            headers["HTTP-Referer"] = settings.openrouter_site_url
-        if settings.openrouter_site_name:
-            headers["X-OpenRouter-Title"] = settings.openrouter_site_name
-
-        payload = {
-            "model": settings.embed_model,
-            "input": texts,
-            "encoding_format": "float",
-        }
-        # Thêm dimensions=1024 cho model BAAI/bge-m3 theo yêu cầu
-        if "bge-m3" in settings.embed_model.lower():
-            payload["dimensions"] = 1024
-    else:
-        headers = {"Content-Type": "application/json"}
-        payload = {"texts": texts}
-
-    async with httpx.AsyncClient(timeout=60) as client:
-        response = await client.post(settings.embedding_api_url, json=payload, headers=headers)
-        response.raise_for_status()
-        data = response.json()
-
-    total_tokens = 0
-    if "usage" in data:
-        total_tokens = data["usage"].get("total_tokens", data["usage"].get("prompt_tokens", 0))
-
-    # Format 1: {"embeddings": [[...]]}
-    if "embeddings" in data:
-        return data["embeddings"], total_tokens
-
-    # Format 2: {"data": [{"embedding": [...]}, ...]} (OpenAI-compatible)
-    if "data" in data:
-        vectors = [item["embedding"] for item in data["data"]]
-        return vectors, total_tokens
-
-    raise ValueError(f"Unrecognized embedding API response format: {list(data.keys())}")
+    """Return the vectors, in the order of the texts, and the total number of tokens."""
+    payload = {
+        "model": get_settings().embed_model,
+        "input": texts,
+        "encoding_format": "float",
+        "dimensions": _DIMENSIONS,
+    }
+    data = await openrouter.post("/embeddings", payload, timeout=60)
+    items = sorted(data["data"], key=lambda item: item["index"])
+    return [item["embedding"] for item in items], data.get("usage", {}).get("total_tokens", 0)

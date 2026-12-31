@@ -1,5 +1,6 @@
 import pytest
 
+from backend.infra.llm import LLMUnavailable
 from tests.integration.conftest import create_workspace, upload
 
 POSTGRES = "Postgres stores data in tables and rows."
@@ -83,6 +84,19 @@ def test_vector_search_reports_an_embedding_outage_and_saves_nothing(
 ):
     assert ask(client, workspace, "hello", search_mode="vector").status_code == 503
     assert client.get(f"{workspace}/chat/sessions").json() == []
+
+
+def test_llm_outage_keeps_the_question_but_saves_no_answer(client, workspace, monkeypatch):
+    async def fail(**_kwargs):
+        raise LLMUnavailable
+
+    monkeypatch.setattr("backend.modules.chat.service.ask_llm", fail)
+
+    assert ask(client, workspace, "hello").status_code == 503
+
+    session_id = client.get(f"{workspace}/chat/sessions").json()[0]["id"]
+    messages = client.get(f"{workspace}/chat/sessions/{session_id}/messages").json()
+    assert [message["role"] for message in messages] == ["user"]
 
 
 def test_hybrid_search_falls_back_to_bm25(

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from backend.ai.rag.retrieval import EmbeddingUnavailable
 from backend.core.db import SessionDep
+from backend.infra.llm import LLMUnavailable
 from backend.modules.chat.models import ChatSession, Message
 from backend.modules.chat.repository import ChatRepository
 from backend.modules.chat.schemas import (
@@ -46,6 +47,8 @@ async def ask_question(
         raise HTTPException(status_code=404, detail="Chat session not found") from exc
     except EmbeddingUnavailable as exc:
         raise HTTPException(status_code=503, detail="Embedding service unavailable") from exc
+    except LLMUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Chat model unavailable") from exc
 
 
 @router.get("/sessions", response_model=list[ChatSessionPreview])

@@ -54,7 +54,7 @@ Trình duyệt ──► Next.js
 
 ## 2. Hiện trạng cần sửa
 
-Đường dẫn trong bảng là của code ban đầu. Đã xử lý: 1, 2, 3, 4, 5, 8, 14, 15.
+Đường dẫn trong bảng là của code ban đầu. Đã xử lý: 1, 2, 3, 4, 5, 8, 13, 14, 15.
 
 | # | Vấn đề | Vị trí | Sửa ở |
 |---|---|---|---|
@@ -389,7 +389,7 @@ Trên Windows cần `WATCHFILES_FORCE_POLLING` thì `--reload` mới thấy file
 ### 0.9 Lỗi Docker hay gặp trong repo này
 
 - **Cổng đã bị chiếm** (`ports are not available`): đặt `API_PORT=8010` trong `.env` rồi chạy lại với `--build`.
-- **`127.0.0.1` trong container là chính container đó.** LLM chạy trên máy bạn thì đặt `LLM_API_URL=http://host.docker.internal:8001`.
+- **`127.0.0.1` trong container là chính container đó.** Muốn gọi dịch vụ chạy trên máy bạn, dùng `host.docker.internal`.
 - **Container gọi nhau bằng tên service**, ví dụ `postgres:5432`. Trình duyệt ở ngoài nên vẫn dùng `localhost:8000`.
 - **`NEXT_PUBLIC_BACKEND_URL` được ghim lúc build.** Đổi giá trị thì phải build lại `web`.
 - **Chỉ đặt `.env` ở thư mục gốc.** `config.py` dùng `override=True`, nên `backend/.env` bị mount vào sẽ ghi đè biến của Compose.
@@ -954,7 +954,7 @@ def create_chat_model(settings) -> ChatOpenAI:
     )
 ```
 
-Chọn model **có hỗ trợ tool calling** trên trang model của OpenRouter. Worker API hiện tại chỉ nhận `prompt` nên không dùng được cho agent.
+Chọn model **có hỗ trợ tool calling** trên trang model của OpenRouter. App đã gọi OpenRouter từ trước Giai đoạn 2, qua `CHAT_MODEL` trong `.env`; bước này thay phần gọi trực tiếp bằng LangChain để agent dùng được.
 
 ### 4.2 Tool và ngữ cảnh bảo mật
 
@@ -1356,7 +1356,8 @@ Kiểm tra ngày 29/12/2026, trên bản sao tạm của repo.
 | Taskiq: worker chết, retry, job định kỳ | Đã chạy với Redis thật |
 | Qdrant hybrid và lọc workspace | Đã chạy với Qdrant thật, dense vector giả |
 | Chat agent, checkpointer, graph quiz | Đã chạy với Postgres thật và LLM giả |
-| Langfuse, OpenRouter | Chỉ kiểm tra thư viện và tham số, chưa gọi dịch vụ thật |
+| OpenRouter (31/12/2026) | Đã gọi thật: chat bằng `anthropic/claude-sonnet-5.5`, embedding bằng `BAAI/bge-m3`, và luồng tải file rồi hỏi trên Compose; chưa thử qua LangChain |
+| Langfuse | Chỉ kiểm tra thư viện và tham số, chưa gọi dịch vụ thật |
 | Các đoạn code còn lại | Mẫu, chưa chạy |
 
 Phiên bản đã thử: LangGraph 1.3.6, LangChain 1.7.1, langfuse 5.3.0, qdrant-client 1.21.0, taskiq 0.13.0, taskiq-redis 1.2.4.
