@@ -1,6 +1,6 @@
 import pytest
 
-from backend.services.file_parser import parse_file_async
+from backend.ai.rag.parsing import parse_file_async
 
 
 async def test_text_file_is_read_as_utf8_without_null_characters(tmp_path):

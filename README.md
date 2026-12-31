@@ -1,6 +1,6 @@
 # Local NotebookLM
 
-Local NotebookLM is a self-hosted document Q&A app inspired by NotebookLM. It lets you create workspaces, upload PDF/TXT/MD sources, index document chunks into Supabase Postgres + pgvector, and chat with your own knowledge base through a RAG pipeline.
+Local NotebookLM is a self-hosted document Q&A app inspired by NotebookLM. It lets you create workspaces, upload PDF/TXT/MD sources, index document chunks into PostgreSQL + pgvector, and chat with your own knowledge base through a RAG pipeline.
 
 ![Home workspace](docs/images/features/01-home-workspace.png)
 
@@ -12,7 +12,7 @@ Local NotebookLM is a self-hosted document Q&A app inspired by NotebookLM. It le
 - Document actions: view content, view chunks, rename, delete, and rechunk failed files.
 - Persistent chat sessions and chat history per workspace.
 - RAG search modes: vector similarity, BM25 lexical search, and hybrid search.
-- Supabase Postgres schema with `pgvector`, HNSW index, and BM25 helper tables.
+- PostgreSQL with `pgvector`, versioned with Alembic migrations.
 - Clean split between Next.js frontend and FastAPI backend.
 
 ## Demo
@@ -61,9 +61,9 @@ Ask questions against uploaded sources and review answers with retrieved context
 | --- | --- |
 | Frontend | Next.js `15.5.31`, React `19.1.10`, TypeScript `5.8.2`, Tailwind CSS `3.4.17` |
 | Backend API | FastAPI `0.116.1`, Uvicorn `0.35.0`, Pydantic `2.11.7` |
-| Database | Supabase, PostgreSQL, `asyncpg`, `psycopg`, `pgvector` |
+| Database | PostgreSQL 17, `pgvector`, SQLAlchemy (async), `asyncpg`, Alembic |
 | Document parsing | `pypdf`, TXT/Markdown parser, optional external PDF parser API |
-| Chunking | `langchain-text-splitters`, `tiktoken` |
+| Chunking | `langchain-text-splitters` |
 | Retrieval | pgvector cosine similarity, BM25 lexical search, hybrid search |
 | External services | LLM API endpoint, embedding API endpoint, optional OpenRouter embedding settings |
 
@@ -85,13 +85,9 @@ FastAPI Backend
   - /chat: sessions, messages, RAG answers
   |
   v
-Supabase Postgres + pgvector
-  - workspaces
-  - files
-  - chunks
-  - chat_sessions
-  - chat_messages
-  - vector and lexical indexes
+PostgreSQL + pgvector
+  - workspaces, documents, chunks
+  - chat_sessions, messages
   |
   v
 External AI Services
@@ -105,11 +101,14 @@ External AI Services
 local_notebooklm/
 ├── backend/
 │   ├── main.py                  # FastAPI entry point
-│   ├── config.py                # Environment config loader
-│   ├── database.py              # Database pool/client setup
-│   ├── routers/                 # API route modules
-│   ├── services/                # Ingest, parsing, embeddings, vector store, LLM client
-│   ├── models/                  # Pydantic request/response models
+│   ├── core/                    # Settings and database connection
+│   ├── modules/                 # One folder per feature: router, schemas, models, queries
+│   │   ├── workspaces/
+│   │   ├── documents/           # Upload and background ingest
+│   │   └── chat/
+│   ├── ai/rag/                  # Parsing, chunking, retrieval
+│   ├── infra/                   # Clients for the embedding and LLM APIs
+│   ├── migrations/              # Alembic database migrations
 │   ├── data/uploads/.gitkeep    # Local temporary upload folder
 │   └── Dockerfile
 ├── frontend/
@@ -125,7 +124,6 @@ local_notebooklm/
 ├── compose.yaml                 # Containers for the whole stack
 ├── compose.override.yaml        # Live reload for local development
 ├── pyproject.toml, uv.lock      # Python dependencies and tool settings
-├── supabase_migration.sql       # One-shot Supabase schema migration
 ├── .env.example                 # Backend/root environment template
 ├── .gitignore
 └── README.md
@@ -133,40 +131,18 @@ local_notebooklm/
 
 ## Requirements
 
-With Docker, you only need Docker, a Supabase project, and the AI endpoints. Without Docker, you also need:
+With Docker, you only need Docker and the AI endpoints. To run the code outside Docker, you also need:
 
 - Node.js 20 LTS or newer.
 - [uv](https://docs.astral.sh/uv/), which installs Python 3.12 if needed.
 - npm.
-- Supabase project with Postgres extensions enabled by `supabase_migration.sql`.
 - Running LLM API and embedding API endpoints.
 
 ## Environment Variables
 
 Create a root `.env` from `.env.example`.
 
-```env
-SUPABASE_URL=
-SUPABASE_ANON_KEY=
-SUPABASE_SERVICE_ROLE_KEY=
-DATABASE_URL=
-
-LLM_API_URL=http://127.0.0.1:8001
-LLM_API_KEY=
-
-EMBEDDING_API_URL=
-EMBEDDING_DIM=1024
-EMBED_MODEL=BAAI/bge-m3
-
-OPENROUTER_API_KEY=
-OPENROUTER_SITE_URL=
-OPENROUTER_SITE_NAME=
-
-PDF_PARSE_API_URL=
-
-CHUNK_SIZE=1024
-CHUNK_OVERLAP=128
-```
+The file explains each value. The API does not start without `POSTGRES_PASSWORD`; `EMBEDDING_API_URL` and `LLM_API_URL` are needed to upload and chat.
 
 For the frontend, create `frontend/.env.local`:
 
@@ -174,17 +150,18 @@ For the frontend, create `frontend/.env.local`:
 NEXT_PUBLIC_BACKEND_URL=http://127.0.0.1:8000
 ```
 
-Never commit `.env`, `.env.local`, API keys, database URLs, or Supabase service role keys.
+Never commit `.env`, `.env.local`, API keys, or database passwords.
 
-## Database Setup
+## Database
 
-Run the SQL file once in the Supabase SQL Editor:
+Docker Compose starts PostgreSQL and applies the migrations before the API starts, so there is nothing to set up by hand. Data is kept in the `pg_data` volume; `docker compose down -v` deletes it.
 
-```txt
-supabase_migration.sql
+After changing a model in `backend/modules/*/models.py`, create a migration, read the generated file, then apply it:
+
+```bash
+uv run alembic revision --autogenerate -m "describe the change"
+uv run alembic upgrade head
 ```
-
-The migration creates workspace, file, chunk, BM25 term, and chat tables. It also enables `vector` and `pg_trgm`, then creates vector search functions and indexes.
 
 ## Quick Start
 
@@ -207,12 +184,14 @@ docker compose up --build
 
 If your LLM API runs on your own machine, set `LLM_API_URL=http://host.docker.internal:8001`, because `127.0.0.1` inside a container is the container itself.
 
-### Option B: Without Docker
+### Option B: Run the code outside Docker
 
-Install [uv](https://docs.astral.sh/uv/), then start the backend from the repository root:
+PostgreSQL still runs in Docker. Install [uv](https://docs.astral.sh/uv/), then start the backend from the repository root:
 
 ```bash
+docker compose up -d --wait postgres
 uv sync
+uv run alembic upgrade head
 uv run uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
@@ -289,7 +268,8 @@ Lint and tests:
 
 ```bash
 uv run ruff check backend tests
-uv run pytest
+uv run pytest              # needs Docker: integration tests start their own PostgreSQL
+uv run pytest tests/unit   # no Docker needed
 ```
 
 Production frontend build:
@@ -316,16 +296,18 @@ frontend/public/
 
 ## Troubleshooting
 
-If the backend cannot connect to Supabase, check `DATABASE_URL`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY`.
+If the API does not start, run `docker compose logs migrate postgres`. A "password authentication failed" error means `POSTGRES_PASSWORD` changed after the database volume was created.
+
+If a port is already in use, change `API_PORT` or `POSTGRES_PORT` in `.env`. After changing `API_PORT`, rebuild with `docker compose up --build`.
 
 If chat fails, verify that `LLM_API_URL` is reachable and that the external LLM server is running.
 
-If retrieval fails, verify that `EMBEDDING_API_URL`, `EMBEDDING_DIM`, and `EMBED_MODEL` match your embedding service and database schema.
+If retrieval fails, verify `EMBEDDING_API_URL` and `EMBED_MODEL`. The model must return 1024-dimensional vectors, which is the size of the database column.
 
 If PDF parsing returns empty text, use PDFs with a text layer or configure `PDF_PARSE_API_URL` for OCR/parser fallback.
 
 ## Project Status
 
-Version: `2.0.0`
+Version: `3.0.0`
 
 This project is currently designed for local development and educational RAG experiments. For production, add authentication, stricter CORS, request rate limits, observability, backup jobs, and secret rotation procedures.

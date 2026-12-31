@@ -1,5 +1,5 @@
 """
-services/chunker.py — Chia raw text thành các chunk có kích thước hợp lý.
+Chia raw text thành các chunk có kích thước hợp lý.
 
 Dùng RecursiveCharacterTextSplitter từ langchain-text-splitters:
     - chunk_size   = CHUNK_SIZE env
@@ -10,7 +10,7 @@ import re
 
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-from backend.config import CHUNK_OVERLAP, CHUNK_SIZE
+from backend.core.config import get_settings
 
 _SECTION_HEADING_RE = re.compile(
     r"^("
@@ -35,10 +35,11 @@ _SENTENCE_END_RE = re.compile(r"[.!?:;)\]\}\"']$")
 
 def _get_splitter() -> RecursiveCharacterTextSplitter:
     """Khởi tạo splitter theo số ký tự (phù hợp với snippet chuẩn)."""
-    effective_chunk_size = max(256, CHUNK_SIZE - max(0, CHUNK_OVERLAP))
+    settings = get_settings()
+    effective_chunk_size = max(256, settings.chunk_size - max(0, settings.chunk_overlap))
     return RecursiveCharacterTextSplitter(
         chunk_size=effective_chunk_size,
-        chunk_overlap=CHUNK_OVERLAP,
+        chunk_overlap=settings.chunk_overlap,
         keep_separator="end",
         separators=["\n\n", "\n", ". ", "? ", "! ", "; ", ", ", " ", ""],
     )
@@ -137,13 +138,14 @@ def _clean_chunk(chunk: str) -> str:
 
 
 def _add_missing_overlap(chunks: list[str]) -> list[str]:
-    if CHUNK_OVERLAP <= 0 or len(chunks) <= 1:
+    max_overlap = get_settings().chunk_overlap
+    if max_overlap <= 0 or len(chunks) <= 1:
         return chunks
 
     overlapped = [chunks[0]]
     for current in chunks[1:]:
         previous = overlapped[-1]
-        target_overlap = min(CHUNK_OVERLAP, len(previous))
+        target_overlap = min(max_overlap, len(previous))
         if target_overlap <= 0:
             overlapped.append(current)
             continue

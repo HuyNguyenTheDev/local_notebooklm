@@ -54,6 +54,8 @@ Trình duyệt ──► Next.js
 
 ## 2. Hiện trạng cần sửa
 
+Đường dẫn trong bảng là của code ban đầu. Đã xử lý: 1, 3, 4, 8, 14, 15.
+
 | # | Vấn đề | Vị trí | Sửa ở |
 |---|---|---|---|
 | 1 | Next 15.2.4 và React 19.0.0 dính lỗ hổng chạy mã từ xa (CVE-2025-55182) | `frontend/package.json` | GĐ 0 |
@@ -76,10 +78,12 @@ Trình duyệt ──► Next.js
 
 ## 3. Cấu trúc codebase mục tiêu
 
+Hiện tại repo vẫn dùng `backend/` (ứng với `apps/api/src/notebook/`) và `frontend/` (ứng với `apps/web/`). Phần bên trong đã theo cấu trúc này.
+
 ```txt
 apps/
 ├── api/
-│   ├── pyproject.toml, uv.lock, Dockerfile, alembic.ini
+│   ├── pyproject.toml, uv.lock, Dockerfile
 │   ├── migrations/
 │   ├── src/notebook/
 │   │   ├── main.py               # tạo FastAPI app
@@ -467,70 +471,35 @@ Bật branch protection cho `main`: chỉ merge khi CI xanh.
 
 **Học:** phân tầng, dependency injection, transaction, migration, xác thực, phân quyền.
 
-### 1.1 Chuyển cấu trúc thư mục
+**Tiến độ:** phần A (mục 1.1 đến 1.6: Postgres, Alembic, chia module) đã làm xong. Phần B (mục 1.7 đến 1.10: đăng nhập và phân quyền) làm tiếp theo.
 
-Làm trong một PR **chỉ di chuyển file**, không sửa logic, để dễ review:
+### 1.1 Chia code theo tính năng (đã làm)
 
-```bash
-mkdir -p apps/api/src
-git mv backend apps/api/src/notebook
-git mv frontend apps/web
-git mv pyproject.toml uv.lock tests apps/api/
-```
+| Trước | Sau |
+|---|---|
+| `routers/`, `models/` | `modules/{workspaces,documents,chat}/` |
+| `services/chunker.py`, `file_parser.py`, `vector_store.py` | `ai/rag/{chunking,parsing,retrieval}.py` |
+| `services/embedding.py`, `llm_client.py` | `infra/{embeddings,llm}.py` |
+| `config.py`, `database.py` | `core/{config,db}.py` |
 
-Sau đó đổi import `backend.` thành `notebook.`, và cập nhật đường dẫn trong Dockerfile, Compose, CI. Khi test xanh mới bắt đầu tách `modules/`.
+Địa chỉ API giữ nguyên nên frontend không phải sửa. Việc chuyển `backend/`, `frontend/` thành `apps/api`, `apps/web` được hoãn lại: nó chỉ đổi đường dẫn, chưa mang lại lợi ích gì khi repo mới có hai app.
 
-### 1.2 Cấu hình có kiểm tra kiểu
+### 1.2 Cấu hình có kiểm tra kiểu (đã làm)
 
-```python
-# core/config.py
-from functools import lru_cache
+Xem `backend/core/config.py`. Thiếu biến bắt buộc như `POSTGRES_PASSWORD` thì app dừng ngay lúc khởi động, thay vì lỗi giữa chừng khi có request. Kiểu `SecretStr` che mật khẩu khi in ra log.
 
-from pydantic import PostgresDsn, SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+Phần B thêm biến `jwt_secret: SecretStr`, tạo giá trị bằng `openssl rand -hex 32`.
 
+### 1.3 SQLAlchemy async (đã làm)
 
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+Xem `backend/core/db.py`. Bốn quy tắc khi dùng:
 
-    environment: str = "local"
-    database_url: PostgresDsn
-    jwt_secret: SecretStr
-    cors_origins: list[str] = ["http://localhost:3000"]
+- Mỗi request có một `AsyncSession` riêng, lấy qua `SessionDep`. Một session không chạy được hai query cùng lúc.
+- Gọi `await session.commit()` rõ ràng. Quên commit thì thay đổi bị hủy.
+- Commit trước khi gọi API chậm (LLM, embedding), để trả kết nối về pool trong lúc chờ.
+- Background task tự mở session bằng `open_session()`, vì session của request đã đóng.
 
-
-@lru_cache
-def get_settings() -> Settings:
-    return Settings()
-```
-
-Thiếu biến bắt buộc thì app dừng ngay lúc khởi động, thay vì lỗi giữa chừng khi có request. Tạo `JWT_SECRET` bằng `openssl rand -hex 32`.
-
-### 1.3 SQLAlchemy async
-
-```python
-# core/db.py
-from collections.abc import AsyncIterator
-
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.orm import DeclarativeBase
-
-from notebook.core.config import get_settings
-
-engine = create_async_engine(str(get_settings().database_url), pool_pre_ping=True)
-SessionFactory = async_sessionmaker(engine, expire_on_commit=False)
-
-
-class Base(DeclarativeBase):
-    pass
-
-
-async def get_session() -> AsyncIterator[AsyncSession]:
-    async with SessionFactory() as session:
-        yield session
-```
-
-`DATABASE_URL` có dạng `postgresql+asyncpg://notebook:...@postgres:5432/notebook`. Với database ngoài mạng nội bộ, **bật TLS có kiểm tra chứng chỉ**. Không chép lại đoạn `CERT_NONE` cũ.
+Với database ngoài mạng nội bộ, **bật TLS có kiểm tra chứng chỉ**. Không chép lại đoạn `CERT_NONE` cũ.
 
 ### 1.4 Thiết kế bảng
 
@@ -549,43 +518,28 @@ async def get_session() -> AsyncIterator[AsyncSession]:
 | `study_artifacts` | `id`, `workspace_id`, `kind`, `status`, `input` (JSONB), `output` (JSONB) |
 | `usage_events` | `id`, `user_id`, `workspace_id`, `feature`, `model`, `input_tokens`, `output_tokens`, `cost_usd`, `created_at` |
 
-Không cần tạo hết ngay. Giai đoạn 1 làm bốn bảng đầu, cùng `documents`, `chunks`, `chat_sessions` và `messages`.
+Đây là thiết kế đích, không cần tạo hết ngay. Phần A đã tạo `workspaces`, `documents`, `chunks`, `chat_sessions`, `messages` với những cột đang dùng. Phần B thêm `users`, `refresh_tokens`, `workspace_members` và cột `owner_id`. Các cột còn lại thêm bằng migration khi tới giai đoạn cần chúng.
 
-### 1.5 Alembic
+Vector tạm nằm ở cột `chunks.embedding` (pgvector), từ khóa ở cột `chunks.search_vector` do Postgres tự cập nhật. Giai đoạn 3 chuyển cả hai sang Qdrant.
 
-```bash
-uv add "sqlalchemy[asyncio]" alembic pydantic-settings
-uv run alembic init -t async migrations
-```
+### 1.5 Alembic (đã làm)
 
-Trong `migrations/env.py`, đặt `target_metadata = Base.metadata`, import mọi file `models.py` và lấy URL từ `Settings`. Quy trình mỗi lần đổi bảng:
+Cấu hình nằm ở `[tool.alembic]` trong `pyproject.toml`, migration nằm ở `backend/migrations/versions/`. Quy trình mỗi lần đổi bảng:
 
 ```bash
-uv run alembic revision --autogenerate -m "create users and workspaces"
+docker compose up -d --wait postgres
+uv run alembic revision --autogenerate -m "create users"
 # ĐỌC LẠI file migration vừa sinh trước khi chạy
 uv run alembic upgrade head
 ```
 
-Thêm service chạy migration một lần vào Compose, và bỏ `profiles` của `postgres`:
+Alembic không tự nhận ra mọi thứ: lệnh `CREATE EXTENSION vector` trong migration đầu tiên phải viết tay. Khi tạo file `models.py` mới, nhớ import nó trong `backend/migrations/env.py`. Test `test_models_match_the_migrations` báo lỗi nếu bạn đổi model mà quên tạo migration.
 
-```yaml
-  migrate:
-    build: { context: ./apps/api }
-    command: alembic upgrade head
-    env_file: .env
-    depends_on:
-      postgres: { condition: service_healthy }
-```
+Trong Compose, service `migrate` chạy `alembic upgrade head` một lần rồi thoát. `api` chỉ khởi động khi `migrate` thành công.
 
-`api` khai báo `depends_on: { migrate: { condition: service_completed_successfully } }`.
+### 1.6 Dữ liệu Supabase cũ
 
-### 1.6 Chuyển dữ liệu từ Supabase (nếu cần giữ)
-
-1. Tạo một user cho chính bạn.
-2. Viết script đọc `workspaces`, `files`, `chat_sessions`, `messages` rồi ghi sang bảng mới, gán `owner_id` là user đó.
-3. **Không chép** `chunks`, `chunk_terms`, `bm25_stats`. Chúng sẽ được tạo lại ở Giai đoạn 3.
-
-File gốc cũ đã bị xóa sau khi ingest, nên chỉ còn `raw_text`. Muốn có số trang và trích dẫn thì phải upload lại PDF.
+Không chuyển dữ liệu cũ, database bắt đầu từ trống.
 
 ### 1.7 Mật khẩu và token
 
@@ -705,8 +659,8 @@ Viết test này cho **từng** endpoint đọc, sửa, xóa. Dùng Testcontaine
 
 ### Xong khi
 
-- [ ] Không còn import `supabase`.
-- [ ] `alembic upgrade head` dựng được database từ trống.
+- [x] Không còn import `supabase`.
+- [x] `alembic upgrade head` dựng được database từ trống.
 - [ ] Mọi endpoint, trừ đăng ký, đăng nhập và health check, đều yêu cầu đăng nhập.
 - [ ] Test chứng minh user B không đọc, sửa, xóa được dữ liệu của user A.
 - [ ] Có test cho trường hợp dùng lại refresh token.
@@ -779,7 +733,7 @@ from taskiq import SmartRetryMiddleware, TaskiqScheduler
 from taskiq.schedule_sources import LabelScheduleSource
 from taskiq_redis import ListRedisScheduleSource, RedisAsyncResultBackend, RedisStreamBroker
 
-from notebook.core.config import get_settings
+from backend.core.config import get_settings
 
 settings = get_settings()
 redis_url = str(settings.redis_url)
@@ -821,16 +775,16 @@ Thêm vào Compose:
 
 ```yaml
   worker:
-    build: { context: ./apps/api }
-    command: taskiq worker notebook.worker:broker --workers 1 --fs-discover
+    build: { context: ., dockerfile: backend/Dockerfile }
+    command: taskiq worker backend.worker:broker --workers 1 --fs-discover
     env_file: .env
     depends_on:
       redis: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }
 
   scheduler:                  # chỉ chạy đúng một bản
-    build: { context: ./apps/api }
-    command: taskiq scheduler notebook.worker:scheduler --fs-discover --update-interval 5
+    build: { context: ., dockerfile: backend/Dockerfile }
+    command: taskiq scheduler backend.worker:scheduler --fs-discover --update-interval 5
     env_file: .env
     depends_on:
       redis: { condition: service_healthy }
@@ -1027,7 +981,7 @@ Chỉ giữ reranker nếu mức tăng đáng với độ trễ thêm vào. Ghi 
 
 ### 3.5 Lệnh dựng lại index
 
-Viết `python -m notebook.cli reindex` đọc chunk từ Postgres và ghi lại Qdrant. Bạn sẽ cần khi đổi model embedding. Hãy ghi sang collection mới rồi chuyển alias, để không gián đoạn tìm kiếm.
+Viết `python -m backend.cli reindex` đọc chunk từ Postgres và ghi lại Qdrant. Bạn sẽ cần khi đổi model embedding. Hãy ghi sang collection mới rồi chuyển alias, để không gián đoạn tìm kiếm.
 
 ### Xong khi
 
@@ -1463,12 +1417,13 @@ Kiểm tra ngày 29/12/2026, trên bản sao tạm của repo.
 | Next 15.5.31 + React 19.1.10 | Đã build và mở được trang chủ, chưa bấm thử từng tính năng |
 | `compose.yaml` ở mục 0.7 | Đã kiểm tra cú pháp, chưa chạy cả cụm cùng lúc |
 | `uv`, pytest, test RRF | Đã chạy |
+| Giai đoạn 1, phần A (31/12/2026) | Test tích hợp với Postgres thật, và chạy cả cụm Compose với LLM và embedding giả; chưa thử API AI thật |
 | Hash mật khẩu, JWT, presigned URL | Đã chạy; chưa upload lên R2 thật |
 | Taskiq: worker chết, retry, job định kỳ | Đã chạy với Redis thật |
 | Qdrant hybrid và lọc workspace | Đã chạy với Qdrant thật, dense vector giả |
 | Chat agent, checkpointer, graph quiz | Đã chạy với Postgres thật và LLM giả |
 | Langfuse, OpenRouter | Chỉ kiểm tra thư viện và tham số, chưa gọi dịch vụ thật |
-| CI, Compose từ Giai đoạn 1, các đoạn code còn lại | Mẫu, chưa chạy |
+| Các đoạn code còn lại | Mẫu, chưa chạy |
 
 Phiên bản đã thử: LangGraph 1.3.6, LangChain 1.7.1, langfuse 5.3.0, qdrant-client 1.21.0, taskiq 0.13.0, taskiq-redis 1.2.4.
 

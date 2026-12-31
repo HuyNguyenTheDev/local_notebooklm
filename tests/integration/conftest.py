@@ -1,0 +1,107 @@
+"""Run the real app against a throwaway Postgres. Only external APIs are faked."""
+
+import re
+import zlib
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from testcontainers.community.postgres import PostgresContainer
+
+from backend.core.config import get_settings
+from backend.core.db import get_engine
+from backend.main import app
+
+ROOT = Path(__file__).parents[2]
+
+
+@pytest.fixture(scope="session")
+def alembic_config():
+    """Start an empty database and point the app settings at it."""
+    with (
+        PostgresContainer("pgvector/pgvector:0.8.7-pg17", password="p@ss/word") as postgres,
+        pytest.MonkeyPatch.context() as env,
+    ):
+        env.setenv("POSTGRES_HOST", postgres.get_container_host_ip())
+        env.setenv("POSTGRES_PORT", str(postgres.get_exposed_port(5432)))
+        env.setenv("POSTGRES_DB", postgres.dbname)
+        env.setenv("POSTGRES_USER", postgres.username)
+        env.setenv("POSTGRES_PASSWORD", postgres.password)
+        env.setenv("EMBEDDING_API_URL", "http://embeddings.invalid")
+        get_settings.cache_clear()
+        get_engine.cache_clear()
+        yield Config(toml_file=ROOT / "pyproject.toml")
+    get_settings.cache_clear()
+    get_engine.cache_clear()
+
+
+@pytest.fixture(scope="session")
+def app_client(alembic_config):
+    command.upgrade(alembic_config, "head")
+    with TestClient(app) as client:
+        yield client
+
+
+@pytest.fixture
+def client(app_client, monkeypatch, tmp_path):
+    async def translate(question):
+        return question
+
+    monkeypatch.setattr("backend.infra.embeddings._call_embed_api", fake_embed_api)
+    monkeypatch.setattr("backend.ai.rag.retrieval._translate_to_english", translate)
+    monkeypatch.setattr("backend.modules.documents.router.UPLOADS_DIR", tmp_path)
+    return app_client
+
+
+@pytest.fixture
+def llm_calls(monkeypatch):
+    """Replace the LLM and record what it was asked."""
+    calls = []
+
+    async def ask_llm(**kwargs):
+        calls.append(kwargs)
+        return "fake answer"
+
+    monkeypatch.setattr("backend.modules.chat.service.ask_llm", ask_llm)
+    return calls
+
+
+@pytest.fixture
+def embedding_is_down(monkeypatch):
+    async def fail(_texts):
+        raise RuntimeError("embedding service is down")
+
+    monkeypatch.setattr("backend.infra.embeddings._call_embed_api", fail)
+
+
+@pytest.fixture
+def workspace(client):
+    return create_workspace(client)
+
+
+def create_workspace(client):
+    response = client.post("/documents/workspaces", json={"name": f"ws-{uuid4()}"})
+    assert response.status_code == 201
+    return response.json()
+
+
+def upload(client, workspace, *files):
+    return client.post(
+        "/upload",
+        data={"workspace_id": workspace["name"]},
+        files=[("files", (name, text.encode(), "text/plain")) for name, text in files],
+    )
+
+
+async def fake_embed_api(texts):
+    """Texts that share words get similar vectors."""
+    vectors = []
+    for text in texts:
+        vector = [0.0] * 1024
+        for word in re.findall(r"\w+", text.lower()):
+            vector[zlib.crc32(word.encode()) % 1024] += 1.0
+        vectors.append(vector)
+    return vectors, 10 * len(texts)

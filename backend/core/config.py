@@ -1,0 +1,51 @@
+"""Application settings, read from environment variables or the root .env file."""
+
+from functools import lru_cache
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import URL
+
+
+class Settings(BaseSettings):
+    # Real environment variables take priority over .env.
+    model_config = SettingsConfigDict(env_file=".env", env_ignore_empty=True, extra="ignore")
+
+    cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+
+    postgres_host: str = "localhost"
+    postgres_port: int = 5432
+    postgres_db: str = "notebook"
+    postgres_user: str = "notebook"
+    postgres_password: SecretStr  # Required: the app refuses to start without it.
+
+    llm_api_url: str = "http://127.0.0.1:8001"
+    llm_api_key: str = ""
+
+    embedding_api_url: str = ""
+    embed_model: str = "BAAI/bge-m3"
+    openrouter_api_key: str = ""
+    openrouter_site_url: str = ""
+    openrouter_site_name: str = ""
+
+    pdf_parse_api_url: str = ""
+
+    chunk_size: int = 1024
+    chunk_overlap: int = 128
+
+    @property
+    def database_url(self) -> URL:
+        # URL.create escapes special characters in the password.
+        return URL.create(
+            "postgresql+asyncpg",
+            username=self.postgres_user,
+            password=self.postgres_password.get_secret_value(),
+            host=self.postgres_host,
+            port=self.postgres_port,
+            database=self.postgres_db,
+        )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

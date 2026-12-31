@@ -1,5 +1,5 @@
 """
-services/file_parser.py — Parse file thanh raw text.
+Parse file thanh raw text.
 
 Chien luoc:
     1. PDF: uu tien pypdf local.
@@ -8,12 +8,15 @@ Chien luoc:
 """
 
 import asyncio
+import logging
 from pathlib import Path
 
 import httpx
 from pypdf import PdfReader
 
-from backend.config import PDF_PARSE_API_URL
+from backend.core.config import get_settings
+
+logger = logging.getLogger(__name__)
 
 SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".md"}
 
@@ -38,15 +41,15 @@ async def _parse_pdf_async(file_path: Path) -> str:
         local_text = await asyncio.to_thread(_parse_pdf_local, file_path)
         if local_text.strip():
             return local_text
-    except Exception as exc:
-        print(f"[WARN] pypdf failed ({exc}), fallback to OCR API")
+    except Exception:
+        logger.warning("pypdf failed, falling back to the PDF API", exc_info=True)
 
     # 2) Fallback OCR API neu co
-    if PDF_PARSE_API_URL:
+    if get_settings().pdf_parse_api_url:
         try:
             return await _call_pdf_api(file_path)
-        except Exception as exc:
-            print(f"[WARN] PDF OCR API failed ({exc})")
+        except Exception:
+            logger.warning("PDF API failed", exc_info=True)
 
     return ""
 
@@ -55,7 +58,7 @@ async def _call_pdf_api(file_path: Path) -> str:
     content = await asyncio.to_thread(file_path.read_bytes)
     async with httpx.AsyncClient(timeout=120) as client:
         response = await client.post(
-            PDF_PARSE_API_URL,
+            get_settings().pdf_parse_api_url,
             files={"file": (file_path.name, content, "application/pdf")},
         )
         response.raise_for_status()

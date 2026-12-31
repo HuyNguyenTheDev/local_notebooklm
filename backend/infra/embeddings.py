@@ -1,5 +1,5 @@
 """
-services/embedding.py — Goi Embedding API de tao vector tu text.
+Goi Embedding API de tao vector tu text.
 
 Format request (POST EMBEDDING_API_URL):
   {"texts": ["doan 1", "doan 2", ...]}   <- batch
@@ -12,13 +12,7 @@ Format response:
 
 import httpx
 
-from backend.config import (
-    EMBED_MODEL,
-    EMBEDDING_API_URL,
-    OPENROUTER_API_KEY,
-    OPENROUTER_SITE_NAME,
-    OPENROUTER_SITE_URL,
-)
+from backend.core.config import get_settings
 
 _BATCH_SIZE = 16
 
@@ -31,7 +25,7 @@ async def embed_texts(texts: list[str]) -> tuple[list[list[float]], list[int]]:
     if not texts:
         return [], []
 
-    if not EMBEDDING_API_URL:
+    if not get_settings().embedding_api_url:
         raise RuntimeError(
             "EMBEDDING_API_URL chua duoc set trong .env. "
             "Them dong: EMBEDDING_API_URL=https://xxxx.ngrok-free.app/embed"
@@ -39,12 +33,12 @@ async def embed_texts(texts: list[str]) -> tuple[list[list[float]], list[int]]:
 
     results_vectors: list[list[float]] = []
     results_tokens: list[int] = []
-    
+
     for i in range(0, len(texts), _BATCH_SIZE):
         batch = texts[i : i + _BATCH_SIZE]
         vectors, batch_tokens = await _call_embed_api(batch)
         results_vectors.extend(vectors)
-        
+
         # Phân bổ tổng số token của batch cho từng chunk dựa trên độ dài ký tự
         total_chars = sum(len(t) for t in batch)
         if total_chars > 0 and batch_tokens > 0:
@@ -53,7 +47,7 @@ async def embed_texts(texts: list[str]) -> tuple[list[list[float]], list[int]]:
                 results_tokens.append(chunk_tokens)
         else:
             results_tokens.extend([0] * len(batch))
-            
+
     return results_vectors, results_tokens
 
 
@@ -65,38 +59,36 @@ async def embed_query(text: str) -> list[float]:
 
 async def _call_embed_api(texts: list[str]) -> tuple[list[list[float]], int]:
     """Goi external embedding API va parse ket qua."""
-    if not EMBEDDING_API_URL:
-        raise RuntimeError("EMBEDDING_API_URL is not set")
-
-    is_openrouter = "openrouter.ai/api/v1/embeddings" in EMBEDDING_API_URL
+    settings = get_settings()
+    is_openrouter = "openrouter.ai/api/v1/embeddings" in settings.embedding_api_url
 
     if is_openrouter:
-        if not OPENROUTER_API_KEY:
+        if not settings.openrouter_api_key:
             raise RuntimeError("OPENROUTER_API_KEY is not set")
 
         headers = {
-            "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+            "Authorization": f"Bearer {settings.openrouter_api_key}",
             "Content-Type": "application/json",
         }
-        if OPENROUTER_SITE_URL:
-            headers["HTTP-Referer"] = OPENROUTER_SITE_URL
-        if OPENROUTER_SITE_NAME:
-            headers["X-OpenRouter-Title"] = OPENROUTER_SITE_NAME
+        if settings.openrouter_site_url:
+            headers["HTTP-Referer"] = settings.openrouter_site_url
+        if settings.openrouter_site_name:
+            headers["X-OpenRouter-Title"] = settings.openrouter_site_name
 
         payload = {
-            "model": EMBED_MODEL,
+            "model": settings.embed_model,
             "input": texts,
             "encoding_format": "float",
         }
         # Thêm dimensions=1024 cho model BAAI/bge-m3 theo yêu cầu
-        if "bge-m3" in EMBED_MODEL.lower():
+        if "bge-m3" in settings.embed_model.lower():
             payload["dimensions"] = 1024
     else:
         headers = {"Content-Type": "application/json"}
         payload = {"texts": texts}
 
     async with httpx.AsyncClient(timeout=60) as client:
-        response = await client.post(EMBEDDING_API_URL, json=payload, headers=headers)
+        response = await client.post(settings.embedding_api_url, json=payload, headers=headers)
         response.raise_for_status()
         data = response.json()
 

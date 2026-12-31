@@ -6,7 +6,7 @@ from backend.main import app
 
 @pytest.fixture
 def client():
-    # Not used as a context manager, so the database startup hook does not run.
+    # These requests are rejected before any database query.
     return TestClient(app)
 
 

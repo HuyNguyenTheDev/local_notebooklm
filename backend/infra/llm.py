@@ -1,16 +1,17 @@
 """
-services/llm_client.py - LLM client for RAG chat.
+LLM client for RAG chat.
 
 POST {LLM_API_URL} with JSON: {"prompt": "...", "systemPrompt": "..."}
 """
 
-from __future__ import annotations
-
+import logging
 from collections.abc import Iterable
 
 import httpx
 
-from backend.config import LLM_API_KEY, LLM_API_URL
+from backend.core.config import get_settings
+
+logger = logging.getLogger(__name__)
 
 # ==========================================
 # LLAMA 3.1 SYSTEM PROMPT (OPTIMIZED)
@@ -74,18 +75,19 @@ async def ask_llm(
     history: Iterable[dict] | None = None,
 ) -> str:
     """Send a RAG prompt to the configured Worker LLM API (Cloudflare/OpenRouter)."""
-    if not LLM_API_URL:
+    settings = get_settings()
+    if not settings.llm_api_url:
         return "Chưa cấu hình LLM_API_URL trong .env."
 
     prompt = _build_rag_prompt(question=question, context=context, history=history or [])
     headers = {"Content-Type": "application/json"}
-    if LLM_API_KEY:
-        headers["Authorization"] = f"Bearer {LLM_API_KEY}"
+    if settings.llm_api_key:
+        headers["Authorization"] = f"Bearer {settings.llm_api_key}"
 
     try:
         async with httpx.AsyncClient(timeout=90) as client:
             response = await client.post(
-                LLM_API_URL,
+                settings.llm_api_url,
                 headers=headers,
                 json={
                     "prompt": prompt,
@@ -94,14 +96,11 @@ async def ask_llm(
             )
             response.raise_for_status()
     except httpx.HTTPStatusError as exc:
-        body = exc.response.text[:500] if exc.response is not None else ""
-        print(
-            "[ERROR] ask_llm worker HTTP error: "
-            f"status={exc.response.status_code if exc.response else 'unknown'} body={body}"
-        )
-        return f"Không thể kết nối tới LLM API: HTTP {exc.response.status_code if exc.response else 'unknown'}"
+        status = exc.response.status_code
+        logger.error("LLM API returned HTTP %s: %s", status, exc.response.text[:500])
+        return f"Không thể kết nối tới LLM API: HTTP {status}"
     except Exception as exc:
-        print(f"[ERROR] ask_llm worker request failed: {exc}")
+        logger.exception("LLM API request failed")
         return f"Không thể kết nối tới LLM API: {exc}"
 
     return _extract_response(response)
