@@ -1,22 +1,21 @@
+import json
 from collections.abc import Sequence
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 
-from backend.ai.rag.retrieval import EmbeddingUnavailable
 from backend.core.db import SessionDep
-from backend.infra.llm import LLMUnavailable
 from backend.modules.chat.models import ChatSession, Message
 from backend.modules.chat.repository import ChatRepository
 from backend.modules.chat.schemas import (
     ChatMessageRecord,
     ChatRequest,
-    ChatResponse,
     ChatSessionPreview,
     ChatSessionUpdate,
 )
-from backend.modules.chat.service import ChatService, ChatSessionNotFound
+from backend.modules.chat.service import ChatService, ChatSessionNotFound, stream_answer
 from backend.modules.workspaces.dependencies import CurrentWorkspace
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/chat", tags=["chat"])
@@ -36,19 +35,27 @@ async def get_chat_session(
 ChatSessionDep = Annotated[ChatSession, Depends(get_chat_session)]
 
 
-@router.post("", response_model=ChatResponse)
+@router.post("", response_class=StreamingResponse)
 async def ask_question(
     workspace: CurrentWorkspace, body: ChatRequest, chat: Annotated[ChatService, Depends()]
-) -> ChatResponse:
-    """Answer a question. Without a session ID, this starts a new chat session."""
+) -> StreamingResponse:
+    """Answer a question as a stream of server-sent events.
+
+    Without a session ID, this starts a new chat session. Each event is a JSON object whose
+    `type` is session, status, token, sources, done or error.
+    """
     try:
-        return await chat.ask(workspace.id, body.question, body.session_id, body.search_mode)
+        session_id, history = await chat.save_question(workspace.id, body.session_id, body.question)
     except ChatSessionNotFound as exc:
         raise HTTPException(status_code=404, detail="Chat session not found") from exc
-    except EmbeddingUnavailable as exc:
-        raise HTTPException(status_code=503, detail="Embedding service unavailable") from exc
-    except LLMUnavailable as exc:
-        raise HTTPException(status_code=503, detail="Chat model unavailable") from exc
+
+    events = stream_answer(workspace.id, session_id, body.question, history, body.search_mode)
+    return StreamingResponse(
+        (f"data: {json.dumps(event, ensure_ascii=False)}\n\n" async for event in events),
+        media_type="text/event-stream",
+        # Tell browsers and proxies such as nginx to pass events on immediately.
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.get("/sessions", response_model=list[ChatSessionPreview])

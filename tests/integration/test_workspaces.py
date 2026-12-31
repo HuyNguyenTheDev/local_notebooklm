@@ -1,4 +1,4 @@
-from tests.integration.conftest import create_workspace, upload
+from tests.integration.conftest import ask, create_workspace, upload
 
 
 def test_names_are_unique_per_user(client, other_client):
@@ -33,7 +33,7 @@ def test_search_finds_part_of_a_name_and_treats_percent_literally(client):
 
 def test_deleting_a_workspace_deletes_everything_in_it(client, workspace, llm_calls):
     upload(client, workspace, ("a.txt", "Postgres stores rows."))
-    client.post(f"{workspace}/chat", json={"question": "Postgres rows?"})
+    ask(client, workspace, "Postgres rows?")
 
     assert client.delete(workspace).status_code == 204
 

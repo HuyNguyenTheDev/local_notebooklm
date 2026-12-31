@@ -34,6 +34,6 @@ async def _call_embed_api(texts: list[str]) -> tuple[list[list[float]], int]:
         "encoding_format": "float",
         "dimensions": _DIMENSIONS,
     }
-    data = await openrouter.post("/embeddings", payload, timeout=60)
+    data = await openrouter.post("/embeddings", payload)
     items = sorted(data["data"], key=lambda item: item["index"])
     return [item["embedding"] for item in items], data.get("usage", {}).get("total_tokens", 0)

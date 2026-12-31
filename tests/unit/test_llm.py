@@ -1,62 +1,82 @@
-import json
-from functools import partial
+"""The canned streams copy the format of real OpenRouter answers."""
 
-import httpx
+import json
+
 import pytest
 
 from backend.infra import llm
 
 
-@pytest.fixture
-def openrouter(monkeypatch):
-    """Answer LLM requests with a canned response and record what was sent."""
-    sent = []
-
-    def respond_with(status=200, body=None):
-        def handler(request):
-            sent.append(json.loads(request.content))
-            return httpx.Response(status, json=body)
-
-        client = partial(httpx.AsyncClient, transport=httpx.MockTransport(handler))
-        monkeypatch.setattr(httpx, "AsyncClient", client)
-        return sent
-
-    return respond_with
+def sse(*deltas, done=True):
+    chunks = [{"choices": [{"index": 0, "delta": delta}]} for delta in deltas]
+    lines = [": OPENROUTER PROCESSING", *(f"data: {json.dumps(chunk)}" for chunk in chunks)]
+    return "\n\n".join([*lines, "data: [DONE]"] if done else lines) + "\n\n"
 
 
-def answer(content, finish_reason="stop"):
-    return {"choices": [{"message": {"content": content}, "finish_reason": finish_reason}]}
+async def split_everywhere(text):
+    """The worst case for a parser: one byte per network packet."""
+    for byte in text.encode():
+        yield bytes([byte])
 
 
-async def test_answer_text_is_returned(openrouter):
-    sent = openrouter(body=answer("Hi"))
+async def read(**options):
+    options = {"allow_tools": True} | options
+    return [part async for part in llm.stream_message([], [], **options)]
 
-    assert await llm.ask_llm("Q?", "Some context", []) == "Hi"
-    assert sent[0]["messages"][-1]["content"] == "[Context]\nSome context\n\n[Question]\nQ?"
+
+async def test_text_arrives_in_pieces_and_then_as_a_whole(openrouter_api):
+    openrouter_api(content=split_everywhere(sse({"content": "Xin "}, {"content": "chào\u2028"})))
+
+    assert await read() == [
+        "Xin ",
+        "chào\u2028",
+        {"role": "assistant", "content": "Xin chào\u2028"},
+    ]
+
+
+async def test_tool_calls_and_reasoning_are_put_back_together(openrouter_api):
+    openrouter_api(
+        text=sse(
+            {"reasoning_details": [{"index": 0, "type": "reasoning.text", "text": "I "}]},
+            {"reasoning_details": [{"index": 0, "type": "reasoning.text", "text": "think"}]},
+            {"reasoning_details": [{"index": 0, "type": "reasoning.text", "signature": "s"}]},
+            {"tool_calls": [{"index": 0, "id": "a", "function": {"name": "f", "arguments": ""}}]},
+            {"tool_calls": [{"index": 0, "function": {"arguments": '{"x"'}}]},
+            {"tool_calls": [{"index": 0, "function": {"arguments": ": 1}"}}]},
+            {"tool_calls": [{"index": 1, "id": "b", "function": {"name": "g", "arguments": "{}"}}]},
+        )
+    )
+
+    [message] = await read()
+
+    assert message["reasoning_details"] == [
+        {"index": 0, "type": "reasoning.text", "text": "I think", "signature": "s"}
+    ]
+    assert message["tool_calls"] == [
+        {"id": "a", "type": "function", "function": {"name": "f", "arguments": '{"x": 1}'}},
+        {"id": "b", "type": "function", "function": {"name": "g", "arguments": "{}"}},
+    ]
+
+
+async def test_tools_can_be_forbidden(openrouter_api):
+    sent = openrouter_api(text=sse({"content": "Hi"}))
+
+    await read(allow_tools=False)
+
+    assert sent[0]["tool_choice"] == "none"
 
 
 @pytest.mark.parametrize(
     "status, body",
     [
-        (401, {"error": {"message": "bad key"}}),
-        (200, {"error": {"message": "provider down"}}),
-        (200, answer(None, "content_filter")),
-        (200, answer("", "length")),
+        (401, '{"error": {"message": "bad key"}}'),
+        (200, 'data: {"error": {"code": 502, "message": "provider down"}, "choices": []}\n\n'),
+        (200, sse({"content": "Half an ans"}, done=False)),
     ],
+    ids=["bad key", "error inside the stream", "connection lost"],
 )
-async def test_failures_are_never_returned_as_an_answer(openrouter, status, body):
-    openrouter(status, body)
+async def test_failures_raise(openrouter_api, status, body):
+    openrouter_api(status, text=body)
 
     with pytest.raises(llm.LLMUnavailable):
-        await llm.ask_llm("Q?", "", [])
-
-
-def test_history_is_trimmed_and_starts_with_the_user():
-    roles = ["user", "assistant"] * 5
-    history = [{"role": role, "content": str(i)} for i, role in enumerate(roles)]
-    history.append({"role": "user", "content": "unanswered"})
-
-    messages = llm.build_messages("Q?", "", history)
-
-    assert messages[0]["role"] == "system"
-    assert [message["content"] for message in messages[1:-1]] == [*"23456789", "unanswered"]
+        await read()

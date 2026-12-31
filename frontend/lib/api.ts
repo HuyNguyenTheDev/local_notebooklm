@@ -40,12 +40,17 @@ export type ChatSession = {
   created_at: string;
 };
 
-export type ChatResponse = {
-  answer: string;
-  session_id: string;
-  sources: string[];
-  search_mode: ChatSearchMode;
-};
+export type ChatErrorCode = "search_unavailable" | "model_unavailable" | "internal";
+
+/** What the server sends while it answers a question, in this order. */
+export type ChatEvent =
+  | { type: "session"; session_id: string }
+  // Text received before a status belongs to the search step, not to the answer.
+  | { type: "status"; status: "searching"; query: string }
+  | { type: "token"; text: string }
+  | { type: "sources"; sources: string[] }
+  | { type: "done" }
+  | { type: "error"; code: ChatErrorCode };
 
 export type ChatSearchMode = "vector" | "bm25" | "hybrid";
 
@@ -86,6 +91,10 @@ async function parse<T>(response: Response): Promise<T> {
 
 /** Call the API. If the access token has expired, renew it once and try again. */
 async function request<T = void>(path: string, init?: RequestInit): Promise<T> {
+  return parse<T>(await sendLoggedIn(path, init));
+}
+
+async function sendLoggedIn(path: string, init?: RequestInit): Promise<Response> {
   let response = await send(path, init);
   if (response.status === 401) {
     if (await refreshLogin()) {
@@ -94,7 +103,7 @@ async function request<T = void>(path: string, init?: RequestInit): Promise<T> {
       window.dispatchEvent(new Event(LOGGED_OUT_EVENT));
     }
   }
-  return parse<T>(response);
+  return response;
 }
 
 function json(method: string, body: unknown): RequestInit {
@@ -199,14 +208,28 @@ export function deleteChatSession(sessionId: string, workspaceId: string): Promi
   return request(`/workspaces/${workspaceId}/chat/sessions/${sessionId}`, { method: "DELETE" });
 }
 
-export function sendChat(
+/** Ask a question and receive the answer piece by piece. Aborting the signal stops the model. */
+export async function* streamChat(
   question: string,
   workspaceId: string,
-  sessionId?: string | null,
-  searchMode: ChatSearchMode = "vector",
-): Promise<ChatResponse> {
-  return request(
-    `/workspaces/${workspaceId}/chat`,
-    json("POST", { question, session_id: sessionId, search_mode: searchMode }),
-  );
+  sessionId: string | null,
+  searchMode: ChatSearchMode,
+  signal: AbortSignal,
+): AsyncGenerator<ChatEvent> {
+  const response = await sendLoggedIn(`/workspaces/${workspaceId}/chat`, {
+    ...json("POST", { question, session_id: sessionId, search_mode: searchMode }),
+    signal,
+  });
+  if (!response.ok || !response.body) return parse<never>(response);
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    // One network packet can hold several events, or only part of one.
+    const events = (buffer + value).split("\n\n");
+    buffer = events.pop() ?? "";
+    for (const event of events) yield JSON.parse(event.slice("data: ".length)) as ChatEvent;
+  }
 }

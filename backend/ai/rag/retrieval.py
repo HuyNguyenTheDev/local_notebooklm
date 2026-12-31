@@ -1,12 +1,10 @@
 """Find the chunks that best match a question: vector, BM25, or both combined."""
 
-import asyncio
 import logging
 from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID
 
-from deep_translator import GoogleTranslator
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -76,25 +74,30 @@ class RetrievedChunk:
 
 
 async def search_chunks(
-    session: AsyncSession, workspace_id: UUID, question: str, mode: SearchMode, limit: int
+    session: AsyncSession,
+    workspace_id: UUID,
+    query: str,
+    keywords: str,
+    mode: SearchMode,
+    limit: int,
 ) -> list[RetrievedChunk]:
-    # Finish the network calls first, so no database connection is held while they run.
+    """Vector search uses the query, BM25 uses the keywords."""
+    # Finish the network call first, so no database connection is held while it runs.
     embedding = None
     if mode != "bm25":
         try:
-            embedding = await embed_query(question)
+            embedding = await embed_query(query)
         except Exception as exc:
             if mode == "vector":
                 raise EmbeddingUnavailable from exc
             logger.warning("Embedding failed, using BM25 only", exc_info=True)
-    keywords = None if mode == "vector" else await _translate_to_english(question)
 
     # Hybrid takes extra candidates from each search before merging them.
     candidates = limit * 2 if mode == "hybrid" else limit
     rankings = []
     if embedding is not None:
         rankings.append(await _vector_search(session, workspace_id, embedding, candidates))
-    if keywords is not None:
+    if mode != "vector":
         rankings.append(await _bm25_search(session, workspace_id, keywords, candidates))
     return merge_rankings(rankings, limit)
 
@@ -131,14 +134,3 @@ async def _bm25_search(
         _BM25_QUERY, {"query": keywords, "workspace_id": workspace_id, "limit": limit}
     )
     return [RetrievedChunk(row.id, row.content) for row in rows]
-
-
-async def _translate_to_english(question: str) -> str:
-    try:
-        translated = await asyncio.to_thread(
-            GoogleTranslator(source="vi", target="en").translate, question
-        )
-    except Exception:
-        logger.warning("Query translation failed, using the original question", exc_info=True)
-        return question
-    return translated or question
