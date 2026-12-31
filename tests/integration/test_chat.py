@@ -1,14 +1,19 @@
 import pytest
 
 from backend.infra.llm import LLMUnavailable
-from tests.integration.conftest import create_workspace, upload
+from tests.integration.conftest import ask, create_workspace, upload
 
 POSTGRES = "Postgres stores data in tables and rows."
 CATS = "Cats sleep most of the day."
 
 
-def ask(client, workspace, question, **extra):
-    return client.post(f"{workspace}/chat", json={"question": question, **extra})
+def sources(events):
+    return next(event["sources"] for event in events if event["type"] == "sources")
+
+
+def stored_messages(client, workspace, session_id):
+    messages = client.get(f"{workspace}/chat/sessions/{session_id}/messages").json()
+    return [(message["role"], message["content"]) for message in messages]
 
 
 @pytest.fixture
@@ -16,14 +21,35 @@ def documents(client, workspace):
     return upload(client, workspace, ("db.txt", POSTGRES), ("cats.txt", CATS)).json()
 
 
-@pytest.mark.parametrize("mode", ["vector", "bm25", "hybrid"])
-def test_answer_uses_the_matching_chunk(client, workspace, documents, llm_calls, mode):
-    response = ask(client, workspace, "Postgres tables and rows", search_mode=mode)
+def test_events_arrive_in_order(client, workspace, documents, llm_calls):
+    events = ask(client, workspace, "Postgres tables and rows")
 
-    assert response.status_code == 200
-    assert response.json()["answer"] == "fake answer"
-    assert response.json()["sources"] == [POSTGRES]
-    assert llm_calls[0]["context"] == f"[Chunk 1]: {POSTGRES}"
+    session_id = client.get(f"{workspace}/chat/sessions").json()[0]["id"]
+    assert events == [
+        {"type": "session", "session_id": session_id},
+        {"type": "status", "status": "searching", "query": "Postgres tables and rows"},
+        {"type": "token", "text": "fake "},
+        {"type": "token", "text": "answer"},
+        {"type": "sources", "sources": [POSTGRES]},
+        {"type": "done"},
+    ]
+
+
+@pytest.mark.parametrize("mode", ["vector", "bm25", "hybrid"])
+def test_the_model_gets_the_matching_chunk(client, workspace, documents, llm_calls, mode):
+    events = ask(client, workspace, "Postgres tables and rows", search_mode=mode)
+
+    assert sources(events) == [POSTGRES]
+    assert llm_calls[1][-1]["content"] == f"[Chunk 1]: {POSTGRES}"
+
+
+def test_a_greeting_is_answered_without_a_search(
+    client, workspace, documents, llm_calls, embedding_is_down
+):
+    events = ask(client, workspace, "Hello there")
+
+    assert [event["type"] for event in events] == ["session", "token", "token", "sources", "done"]
+    assert sources(events) == []
 
 
 @pytest.mark.parametrize("mode", ["vector", "bm25", "hybrid"])
@@ -33,8 +59,8 @@ def test_search_never_returns_chunks_from_another_workspace(
     other = create_workspace(client)
 
     # The first check proves there is something to leak.
-    assert ask(client, workspace, POSTGRES, search_mode=mode).json()["sources"] == [POSTGRES]
-    assert ask(client, other, POSTGRES, search_mode=mode).json()["sources"] == []
+    assert sources(ask(client, workspace, POSTGRES, search_mode=mode)) == [POSTGRES]
+    assert sources(ask(client, other, POSTGRES, search_mode=mode)) == []
 
 
 def test_bm25_ranks_a_rare_word_above_a_common_one(client, workspace, llm_calls):
@@ -46,25 +72,29 @@ def test_bm25_ranks_a_rare_word_above_a_common_one(client, workspace, llm_calls)
         ("c.txt", "vacuum manual"),
     )
 
-    sources = ask(client, workspace, "database vacuum", search_mode="bm25").json()["sources"]
+    found = sources(ask(client, workspace, "database vacuum", search_mode="bm25"))
 
-    assert sources[0] == "vacuum manual"
-    assert len(sources) == 3
+    assert found[0] == "vacuum manual"
+    assert len(found) == 3
 
 
 def test_conversation_is_saved_and_sent_as_history(client, workspace, documents, llm_calls):
-    session_id = ask(client, workspace, "First question?").json()["session_id"]
-    ask(client, workspace, "Second question?", session_id=session_id)
+    session_id = ask(client, workspace, "Hello first")[0]["session_id"]
+    ask(client, workspace, "Hello second", session_id=session_id)
 
-    messages = client.get(f"{workspace}/chat/sessions/{session_id}/messages").json()
-    assert [(m["role"], m["content"]) for m in messages] == [
-        ("user", "First question?"),
+    assert stored_messages(client, workspace, session_id) == [
+        ("user", "Hello first"),
         ("assistant", "fake answer"),
-        ("user", "Second question?"),
+        ("user", "Hello second"),
         ("assistant", "fake answer"),
     ]
-    assert llm_calls[0]["history"] == []
-    assert [m["content"] for m in llm_calls[1]["history"]] == ["First question?", "fake answer"]
+    # The first message is the system prompt.
+    assert [m["content"] for m in llm_calls[0][1:]] == ["Hello first"]
+    assert [m["content"] for m in llm_calls[1][1:]] == [
+        "Hello first",
+        "fake answer",
+        "Hello second",
+    ]
 
 
 def test_new_chat_is_named_after_its_first_question(client, workspace, llm_calls):
@@ -75,40 +105,48 @@ def test_new_chat_is_named_after_its_first_question(client, workspace, llm_calls
 
 
 def test_blank_question_is_rejected(client, workspace, llm_calls):
-    assert ask(client, workspace, "  ").status_code == 422
+    assert client.post(f"{workspace}/chat", json={"question": "  "}).status_code == 422
     assert llm_calls == []
 
 
-def test_vector_search_reports_an_embedding_outage_and_saves_nothing(
-    client, workspace, llm_calls, embedding_is_down
+def test_vector_search_reports_an_embedding_outage(client, workspace, llm_calls, embedding_is_down):
+    events = ask(client, workspace, "question", search_mode="vector")
+
+    assert events[-1] == {"type": "error", "code": "search_unavailable"}
+    assert stored_messages(client, workspace, events[0]["session_id"]) == [("user", "question")]
+
+
+@pytest.mark.parametrize(
+    "error, code", [(LLMUnavailable(), "model_unavailable"), (RuntimeError("bug"), "internal")]
+)
+def test_a_failure_halfway_keeps_the_question_but_saves_no_answer(
+    client, workspace, monkeypatch, error, code
 ):
-    assert ask(client, workspace, "hello", search_mode="vector").status_code == 503
-    assert client.get(f"{workspace}/chat/sessions").json() == []
+    async def fail(*_args, **_kwargs):
+        yield "Half an ans"
+        raise error
 
+    monkeypatch.setattr("backend.ai.agents.chat.stream_message", fail)
 
-def test_llm_outage_keeps_the_question_but_saves_no_answer(client, workspace, monkeypatch):
-    async def fail(**_kwargs):
-        raise LLMUnavailable
+    events = ask(client, workspace, "question")
 
-    monkeypatch.setattr("backend.modules.chat.service.ask_llm", fail)
-
-    assert ask(client, workspace, "hello").status_code == 503
-
-    session_id = client.get(f"{workspace}/chat/sessions").json()[0]["id"]
-    messages = client.get(f"{workspace}/chat/sessions/{session_id}/messages").json()
-    assert [message["role"] for message in messages] == ["user"]
+    assert events[-2:] == [
+        {"type": "token", "text": "Half an ans"},
+        {"type": "error", "code": code},
+    ]
+    assert stored_messages(client, workspace, events[0]["session_id"]) == [("user", "question")]
 
 
 def test_hybrid_search_falls_back_to_bm25(
     client, workspace, documents, llm_calls, embedding_is_down
 ):
-    response = ask(client, workspace, "Postgres tables", search_mode="hybrid")
+    events = ask(client, workspace, "Postgres tables", search_mode="hybrid")
 
-    assert response.json()["sources"] == [POSTGRES]
+    assert sources(events) == [POSTGRES]
 
 
 def test_rename_and_delete_a_chat(client, workspace, llm_calls):
-    session_id = ask(client, workspace, "hello").json()["session_id"]
+    session_id = ask(client, workspace, "question")[0]["session_id"]
     url = f"{workspace}/chat/sessions/{session_id}"
 
     assert client.patch(url, json={"title": " Notes "}).json()["title"] == "Notes"

@@ -15,13 +15,6 @@ class ChatRequest(BaseModel):
     search_mode: SearchMode = "vector"
 
 
-class ChatResponse(BaseModel):
-    answer: str
-    session_id: UUID
-    sources: list[str] = []
-    search_mode: SearchMode = "vector"
-
-
 class ChatSessionUpdate(BaseModel):
     title: Annotated[NonBlank, StringConstraints(max_length=80)]
 

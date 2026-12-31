@@ -374,17 +374,18 @@ docker compose down                    # thêm -v sẽ XÓA dữ liệu trong vo
 
 ### 0.8 Hot reload khi viết code
 
-Compose tự nạp thêm `compose.override.yaml`:
+Compose tự nạp thêm `compose.override.yaml`. File này nối thư mục code trên máy vào container, nên lưu file là app tự cập nhật:
 
-```yaml
-services:
-  api:
-    command: uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
-    environment: { WATCHFILES_FORCE_POLLING: "true" }
-    volumes: ["./backend:/app/backend"]
-```
+- **API** chạy `uvicorn --reload`. Trên Windows cần `WATCHFILES_FORCE_POLLING` thì mới thấy file thay đổi.
+- **Web** chạy `next dev`, từ bước `dev` trong `frontend/Dockerfile`. Trên Windows cần `WATCHPACK_POLLING`.
 
-Trên Windows cần `WATCHFILES_FORCE_POLLING` thì `--reload` mới thấy file thay đổi. Với frontend, chạy `npm run dev` trực tiếp trên máy sẽ nhanh hơn chạy trong container.
+| Bạn sửa | Việc cần làm |
+|---|---|
+| Code trong `backend/` hoặc `frontend/` | Chỉ cần lưu file |
+| `.env` | `docker compose up -d` |
+| Thư viện, file config của frontend, migration | `docker compose up -d --build` |
+
+Muốn chạy thử bản production, bỏ qua file override: `docker compose -f compose.yaml up -d --build`. CI cũng chạy theo cách này.
 
 ### 0.9 Lỗi Docker hay gặp trong repo này
 
@@ -919,7 +920,7 @@ Viết `python -m backend.cli reindex` đọc chunk từ Postgres và ghi lại 
 
 ### Xong khi
 
-- [ ] Xóa hết hàm BM25 trong SQL và `deep-translator`.
+- [ ] Xóa hết hàm BM25 trong SQL (`deep-translator` đã bỏ khi làm router).
 - [ ] Có bảng số liệu so với bản cũ.
 - [ ] Test chứng minh tìm trong workspace A không bao giờ ra chunk của B.
 - [ ] Xóa collection Qdrant rồi dựng lại được chỉ từ Postgres.
@@ -931,6 +932,14 @@ Viết `python -m backend.cli reindex` đọc chunk từ Postgres và ghi lại 
 **Mục tiêu:** agent tự quyết định khi nào cần tìm tài liệu, trả lời từng chữ, có trích dẫn, đo được token.
 
 **Học:** tool calling, state, checkpoint, SSE, tracing.
+
+**Đã làm trước Giai đoạn 2** (chưa dùng LangGraph):
+
+- Agent tự quyết định khi nào tìm tài liệu: `backend/ai/agents/chat.py`. Vòng lặp trong `run_chat_agent` là phần LangGraph sẽ thay; prompt, mô tả tool và các event giữ nguyên.
+- Streaming bằng SSE từ OpenRouter đến trình duyệt (mục 4.5).
+- Bộ câu hỏi mẫu cho router: `uv run python -m evals.routing`. Chạy lại mỗi khi đổi prompt hoặc model.
+
+Còn lại: LangGraph và checkpointer, đọc cả tài liệu, trích dẫn, Langfuse, lưu token.
 
 ### 4.1 Kết nối LLM
 
@@ -1044,9 +1053,10 @@ Các loại event gửi cho frontend:
 
 | Event | Khi nào |
 |---|---|
-| `status` | Đang tìm tài liệu |
+| `session` | Đầu tiên, kèm `session_id` |
+| `status` | Đang tìm tài liệu. Chữ nhận được trước đó không thuộc câu trả lời, giao diện phải bỏ đi |
 | `token` | Có thêm chữ |
-| `citations` | Danh sách nguồn: tên file, trang, đoạn trích |
+| `citations` | Danh sách nguồn: tên file, trang, đoạn trích. Hiện tại là `sources`, chỉ có đoạn trích |
 | `done` | Hoàn tất, kèm `message_id` |
 | `error` | Lỗi, kèm mã lỗi |
 
@@ -1357,6 +1367,7 @@ Kiểm tra ngày 29/12/2026, trên bản sao tạm của repo.
 | Qdrant hybrid và lọc workspace | Đã chạy với Qdrant thật, dense vector giả |
 | Chat agent, checkpointer, graph quiz | Đã chạy với Postgres thật và LLM giả |
 | OpenRouter (31/12/2026) | Đã gọi thật: chat bằng `anthropic/claude-sonnet-5.5`, embedding bằng `BAAI/bge-m3`, và luồng tải file rồi hỏi trên Compose; chưa thử qua LangChain |
+| Streaming và router (31/12/2026) | Đã chạy thật với `anthropic/claude-haiku-5.5` trên Compose và trình duyệt Edge; router đúng 20/20 câu mẫu, chạy một lần |
 | Langfuse | Chỉ kiểm tra thư viện và tham số, chưa gọi dịch vụ thật |
 | Các đoạn code còn lại | Mẫu, chưa chạy |
 

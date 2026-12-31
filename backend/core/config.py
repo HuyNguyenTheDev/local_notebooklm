@@ -28,7 +28,7 @@ class Settings(BaseSettings):
 
     # OpenRouter serves both the chat and the embedding model.
     openrouter_api_key: str = ""
-    chat_model: str = "anthropic/claude-sonnet-5.5"
+    chat_model: str = "anthropic/claude-haiku-5.5"
     embed_model: str = "BAAI/bge-m3"
     openrouter_site_url: str = ""
     openrouter_site_name: str = ""

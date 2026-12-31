@@ -108,7 +108,9 @@ local_notebooklm/
 │   │   ├── workspaces/          # Also the permission check for everything inside
 │   │   ├── documents/           # Upload and background ingest
 │   │   └── chat/
-│   ├── ai/rag/                  # Parsing, chunking, retrieval
+│   ├── ai/
+│   │   ├── agents/              # Chat agent: decides when to search the documents
+│   │   └── rag/                 # Parsing, chunking, retrieval
 │   ├── infra/                   # OpenRouter clients for chat and embeddings
 │   ├── migrations/              # Alembic database migrations
 │   ├── data/uploads/.gitkeep    # Local temporary upload folder
@@ -121,6 +123,7 @@ local_notebooklm/
 │   ├── Dockerfile
 │   └── package.json
 ├── tests/                       # Backend tests (pytest)
+├── evals/                       # Quality checks that call the real AI model
 ├── docs/
 │   └── images/features/         # README demo screenshots
 ├── compose.yaml                 # Containers for the whole stack
@@ -186,6 +189,8 @@ Only Docker is required:
 docker compose up --build
 ```
 
+Saved changes in `backend/` and `frontend/` apply automatically. Run `docker compose up -d` after changing `.env`, and add `--build` after changing dependencies, frontend config files or migrations. To run the production build instead, use `docker compose -f compose.yaml up --build`.
+
 ### Option B: Run the code outside Docker
 
 PostgreSQL still runs in Docker. Install [uv](https://docs.astral.sh/uv/), then start the backend from the repository root:
@@ -243,7 +248,7 @@ These paths start with `/workspaces/{workspace_id}`:
 | `/documents/{document_id}` | GET, PATCH, DELETE | Read parsed text, rename, delete |
 | `/documents/{document_id}/chunks` | GET | List generated chunks |
 | `/documents/{document_id}/rechunk` | POST | Retry chunking/embedding |
-| `/chat` | POST | Ask a RAG question |
+| `/chat` | POST | Ask a question; the answer is streamed as server-sent events |
 | `/chat/sessions` | GET | List chat sessions |
 | `/chat/sessions/{session_id}` | PATCH, DELETE | Rename or delete chat session |
 | `/chat/sessions/{session_id}/messages` | GET | Read chat messages |
@@ -276,9 +281,15 @@ npm run dev
 Lint and tests:
 
 ```bash
-uv run ruff check backend tests
+uv run ruff check backend tests evals
 uv run pytest              # needs Docker: integration tests start their own PostgreSQL
 uv run pytest tests/unit   # no Docker needed
+```
+
+Check that the chat model searches the documents only when it should. This calls the real `CHAT_MODEL` and costs a little:
+
+```bash
+uv run python -m evals.routing
 ```
 
 Production frontend build:
@@ -313,7 +324,7 @@ If a port is already in use, change `API_PORT` or `POSTGRES_PORT` in `.env`. Aft
 
 If chat fails, run `docker compose logs api`. HTTP 401 means the OpenRouter key is wrong or deleted, 402 means the account needs credits, and 404 means `CHAT_MODEL` does not exist.
 
-If uploads end as `failed` or chat returns "Embedding service unavailable", check the same log and verify `EMBED_MODEL`. The model must return 1024-dimensional vectors, which is the size of the database column.
+If uploads end as `failed` or chat says that document search is not working, check the same log and verify `EMBED_MODEL`. The model must return 1024-dimensional vectors, which is the size of the database column.
 
 If PDF parsing returns empty text, use PDFs with a text layer or configure `PDF_PARSE_API_URL` for OCR/parser fallback.
 

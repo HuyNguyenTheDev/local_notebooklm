@@ -1,5 +1,6 @@
 """Run the real app against a throwaway Postgres. Only external APIs are faked."""
 
+import json
 import re
 import zlib
 from pathlib import Path
@@ -75,24 +76,31 @@ def other_client(new_browser, fake_services):
 
 @pytest.fixture
 def fake_services(monkeypatch, tmp_path):
-    async def translate(question):
-        return question
-
     monkeypatch.setattr("backend.infra.embeddings._call_embed_api", fake_embed_api)
-    monkeypatch.setattr("backend.ai.rag.retrieval._translate_to_english", translate)
     monkeypatch.setattr("backend.modules.documents.router.UPLOADS_DIR", tmp_path)
 
 
 @pytest.fixture
 def llm_calls(monkeypatch):
-    """Replace the LLM and record what it was asked."""
+    """Replace the model with one that searches for the question, then gives a fixed answer.
+
+    Records the messages of every call. A question that starts with "Hello" is not searched.
+    """
     calls = []
 
-    async def ask_llm(**kwargs):
-        calls.append(kwargs)
-        return "fake answer"
+    async def stream_message(messages, _tools, *, allow_tools):
+        calls.append(messages.copy())
+        question = messages[-1]["content"]
+        if messages[-1]["role"] == "user" and not question.startswith("Hello"):
+            arguments = json.dumps({"query": question, "keywords": question})
+            function = {"name": "search_documents", "arguments": arguments}
+            yield {"role": "assistant", "tool_calls": [{"id": "call", "function": function}]}
+            return
+        yield "fake "
+        yield "answer"
+        yield {"role": "assistant", "content": "fake answer"}
 
-    monkeypatch.setattr("backend.modules.chat.service.ask_llm", ask_llm)
+    monkeypatch.setattr("backend.ai.agents.chat.stream_message", stream_message)
     return calls
 
 
@@ -128,6 +136,14 @@ def upload(client, workspace, *files):
         f"{workspace}/documents",
         files=[("files", (name, text.encode(), "text/plain")) for name, text in files],
     )
+
+
+def ask(client, workspace, question, **extra):
+    """Ask a question and return the events of the streamed answer."""
+    response = client.post(f"{workspace}/chat", json={"question": question, **extra})
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    return [json.loads(event.removeprefix("data: ")) for event in response.text.split("\n\n")[:-1]]
 
 
 async def fake_embed_api(texts):
