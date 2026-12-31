@@ -1,6 +1,7 @@
 """Answer a question from the documents in a workspace."""
 
 import logging
+import time
 from collections.abc import AsyncIterator
 from typing import Annotated
 from uuid import UUID
@@ -17,7 +18,9 @@ from backend.ai.rag.retrieval import (
 )
 from backend.core.db import SessionDep, open_session
 from backend.infra.llm import LLMUnavailable
+from backend.infra.usage import start_recording
 from backend.modules.chat.repository import ChatRepository
+from backend.modules.usage.service import save_chat_usage
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +72,13 @@ async def stream_answer(
         async with open_session() as session:
             return await search_chunks(session, workspace_id, query, keywords, search_mode, _TOP_K)
 
+    calls = start_recording()
+    started = time.monotonic()
+
+    async def save_usage(status: str) -> None:
+        latency_ms = round((time.monotonic() - started) * 1000)
+        await save_chat_usage(workspace_id, session_id, calls, latency_ms, status)
+
     yield {"type": "session", "session_id": str(session_id)}
     try:
         async for step in run_chat_agent(question, history, search):
@@ -82,15 +92,20 @@ async def stream_answer(
                         await ChatRepository(session).add_message(
                             session_id, "assistant", text, [chunk.id for chunk in chunks]
                         )
+                    # Before the last events, because the browser may leave once it has them.
+                    await save_usage("completed")
                     sources = [truncate(chunk.content, _MAX_SOURCE_CHARS) for chunk in chunks]
                     yield {"type": "sources", "sources": sources}
                     yield {"type": "done"}
+        return
     except EmbeddingUnavailable:
         logger.exception("Search failed")
-        yield {"type": "error", "code": "search_unavailable"}
+        error_code = "search_unavailable"
     except LLMUnavailable:
-        yield {"type": "error", "code": "model_unavailable"}
+        error_code = "model_unavailable"
     except Exception:
         # The response has already started, so an HTTP error status is no longer possible.
         logger.exception("Chat failed")
-        yield {"type": "error", "code": "internal"}
+        error_code = "internal"
+    await save_usage("failed")
+    yield {"type": "error", "code": error_code}

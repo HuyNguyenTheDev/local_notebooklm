@@ -181,6 +181,16 @@ export default function TopBar() {
         {/* Account */}
         {user && (
           <div className="flex items-center gap-2 border-l border-slate-200 dark:border-slate-700 pl-2">
+            <Link
+              href="/usage"
+              className={`flex hover:text-primary transition-colors p-1.5 rounded-lg hover:bg-surface-container-low ${
+                pathname === "/usage" ? "text-primary" : "text-on-surface-variant"
+              }`}
+              aria-label={t("usageTitle")}
+              title={t("usageTitle")}
+            >
+              <span className="material-symbols-outlined text-[20px]">bar_chart</span>
+            </Link>
             <button
               type="button"
               className="flex text-on-surface-variant hover:text-primary transition-colors p-1.5 rounded-lg hover:bg-surface-container-low"

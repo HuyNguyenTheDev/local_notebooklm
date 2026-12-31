@@ -18,7 +18,7 @@ def stored_messages(client, workspace, session_id):
 
 @pytest.fixture
 def documents(client, workspace):
-    return upload(client, workspace, ("db.txt", POSTGRES), ("cats.txt", CATS)).json()
+    return upload(client, workspace, ("db.txt", POSTGRES), ("cats.txt", CATS))
 
 
 def test_events_arrive_in_order(client, workspace, documents, llm_calls):

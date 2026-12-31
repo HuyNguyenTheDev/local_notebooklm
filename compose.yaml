@@ -10,6 +10,7 @@ x-backend: &backend
     POSTGRES_DB: notebook
     POSTGRES_USER: notebook
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_dev_only}
+    REDIS_URL: redis://redis:6379/0
     # The API refuses to start with this secret when COOKIE_SECURE is true.
     JWT_SECRET: ${JWT_SECRET:-local_dev_only_not_a_real_secret_000}
     COOKIE_SECURE: ${COOKIE_SECURE:-false}
@@ -24,14 +25,27 @@ services:
 
   api:
     <<: *backend
-    depends_on:
+    depends_on: &after-setup
       migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
     ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/')"]
       interval: 10s
       retries: 5
       start_period: 20s
+
+  # Processes uploaded documents. Start more with `--scale worker=2`.
+  worker:
+    <<: *backend
+    command: ["taskiq", "worker", "backend.worker:broker", "--workers", "1", "--max-async-tasks", "2"]
+    depends_on: *after-setup
+
+  # Adds the jobs that run on a schedule. Run exactly one of these.
+  scheduler:
+    <<: *backend
+    command: ["taskiq", "scheduler", "backend.worker:scheduler"]
+    depends_on: *after-setup
 
   web:
     build:
@@ -54,18 +68,17 @@ services:
       interval: 5s
       retries: 10
 
-  # Started only with `--profile infra`; the app does not use Redis or Qdrant yet.
   redis:
     image: redis:8-alpine
-    profiles: [infra]
     command: ["redis-server", "--appendonly", "yes"]
-    ports: ["127.0.0.1:6379:6379"]
+    ports: ["127.0.0.1:${REDIS_PORT:-6379}:6379"]
     volumes: ["redis_data:/data"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       retries: 10
 
+  # Started only with `--profile infra`; the app does not use Qdrant yet.
   qdrant:
     image: qdrant/qdrant:v1.21.0
     profiles: [infra]

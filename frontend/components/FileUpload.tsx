@@ -3,11 +3,12 @@
 import { useMemo, useState } from "react";
 
 import { uploadFile } from "@/lib/api";
+import { MAX_PDF_PAGES, MAX_UPLOAD_MB } from "@/lib/documents";
 import { useUi } from "@/lib/ui";
 
 type FileUploadProps = {
   workspaceId: string;
-  onUploaded: () => void;
+  onUploaded: (allSucceeded: boolean) => void;
 };
 
 const ACCEPTED = [".pdf", ".txt", ".md"];
@@ -27,7 +28,7 @@ export default function FileUpload({ workspaceId, onUploaded }: FileUploadProps)
   const { t } = useUi();
   const [files, setFiles] = useState<File[]>([]);
   const [isUploading, setIsUploading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<string[]>([]);
   const [isDragging, setIsDragging] = useState(false);
 
   const fileSummary = useMemo(() => {
@@ -37,17 +38,26 @@ export default function FileUpload({ workspaceId, onUploaded }: FileUploadProps)
 
   const handleUpload = async () => {
     if (files.length === 0) return;
-    try {
-      setError(null);
-      setIsUploading(true);
-      await uploadFile(files, workspaceId);
-      setFiles([]);
-      onUploaded();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Upload error");
-    } finally {
-      setIsUploading(false);
+    setErrors([]);
+    setIsUploading(true);
+    // One bad file does not stop the others. Files that failed stay in the list.
+    const failed: File[] = [];
+    const messages: string[] = [];
+    for (const file of files) {
+      try {
+        if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
+          throw new Error(`${t("errorTooLarge")} ${MAX_UPLOAD_MB} MB.`);
+        }
+        await uploadFile(file, workspaceId);
+      } catch (err) {
+        failed.push(file);
+        messages.push(`${file.name}: ${err instanceof Error ? err.message : "Upload error"}`);
+      }
     }
+    setIsUploading(false);
+    setFiles(failed);
+    setErrors(messages);
+    onUploaded(failed.length === 0);
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -87,6 +97,9 @@ export default function FileUpload({ workspaceId, onUploaded }: FileUploadProps)
             <p className="font-bold text-on-surface text-sm">{t("uploadTitle")}</p>
             <p className="text-xs text-on-surface-variant mt-1">
               {t("acceptedTypes")}: {ACCEPTED.join(", ")}
+            </p>
+            <p className="text-xs text-on-surface-variant mt-1">
+              {t("upTo")} {MAX_UPLOAD_MB} MB, {MAX_PDF_PAGES} {t("pagesPerPdf")}
             </p>
           </div>
           <span className="px-5 py-2 bg-primary text-on-primary rounded-xl text-xs font-bold hover:bg-primary-dim transition-colors shadow-md shadow-primary/20">
@@ -152,12 +165,12 @@ export default function FileUpload({ workspaceId, onUploaded }: FileUploadProps)
       </button>
 
       {/* Error */}
-      {error && (
-        <div className="flex items-center gap-2 rounded-xl bg-error/10 border border-error/20 px-3 py-2.5">
+      {errors.map((error) => (
+        <div key={error} className="flex items-center gap-2 rounded-xl bg-error/10 border border-error/20 px-3 py-2.5">
           <span className="material-symbols-outlined text-error text-[18px]">error_outline</span>
-          <p className="text-xs font-medium text-error">{error}</p>
+          <p className="min-w-0 break-words text-xs font-medium text-error">{error}</p>
         </div>
-      )}
+      ))}
     </div>
   );
 }

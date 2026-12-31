@@ -8,10 +8,7 @@ from sqlalchemy import Connection, pool
 from sqlalchemy.ext.asyncio import create_async_engine
 
 # Importing the models registers their tables on Base.metadata.
-import backend.modules.auth.models
-import backend.modules.chat.models
-import backend.modules.documents.models
-import backend.modules.workspaces.models  # noqa: F401
+import backend.models  # noqa: F401
 from backend.core.config import get_settings
 from backend.core.db import Base
 

@@ -14,7 +14,9 @@ from testcontainers.community.postgres import PostgresContainer
 
 from backend.core.config import get_settings
 from backend.core.db import get_engine
+from backend.infra.usage import record
 from backend.main import app
+from backend.modules.documents.ingest import ingest_document
 
 ROOT = Path(__file__).parents[2]
 PASSWORD = "correct horse battery"
@@ -59,9 +61,10 @@ def new_browser(app_client):
 
 
 @pytest.fixture
-def client(new_browser, fake_services):
+def client(new_browser, fake_services, stored_files):
     """A browser logged in as a new user."""
     browser = new_browser()
+    browser.stored_files = stored_files
     register(browser)
     return browser
 
@@ -75,9 +78,30 @@ def other_client(new_browser, fake_services):
 
 
 @pytest.fixture
-def fake_services(monkeypatch, tmp_path):
+def stored_files():
+    """The content of the fake file storage. An upload URL is simply the key of the file."""
+    return {}
+
+
+@pytest.fixture
+def fake_services(monkeypatch, stored_files):
+    async def get_size(key):
+        return len(stored_files[key]) if key in stored_files else None
+
+    async def download(key, path):
+        path.write_bytes(stored_files[key])
+
+    async def delete_folder(prefix):
+        for key in [key for key in stored_files if key.startswith(prefix)]:
+            del stored_files[key]
+
+    monkeypatch.setattr("backend.infra.storage.create_upload_url", lambda key, *_: key)
+    monkeypatch.setattr("backend.infra.storage.get_size", get_size)
+    monkeypatch.setattr("backend.infra.storage.download", download)
+    monkeypatch.setattr("backend.infra.storage.delete_folder", delete_folder)
     monkeypatch.setattr("backend.infra.embeddings._call_embed_api", fake_embed_api)
-    monkeypatch.setattr("backend.modules.documents.router.UPLOADS_DIR", tmp_path)
+    # Without a worker, run each job at once.
+    monkeypatch.setattr("backend.modules.documents.tasks.enqueue_ingest", ingest_document)
 
 
 @pytest.fixture
@@ -90,6 +114,7 @@ def llm_calls(monkeypatch):
 
     async def stream_message(messages, _tools, *, allow_tools):
         calls.append(messages.copy())
+        record("chat", {"prompt_tokens": 100, "completion_tokens": 20, "cost": 0.001})
         question = messages[-1]["content"]
         if messages[-1]["role"] == "user" and not question.startswith("Hello"):
             arguments = json.dumps({"query": question, "keywords": question})
@@ -131,11 +156,21 @@ def create_workspace(client, name=None):
     return f"/workspaces/{response.json()['id']}"
 
 
+def start_upload(client, workspace, filename, size):
+    return client.post(f"{workspace}/documents", json={"filename": filename, "size_bytes": size})
+
+
 def upload(client, workspace, *files):
-    return client.post(
-        f"{workspace}/documents",
-        files=[("files", (name, text.encode(), "text/plain")) for name, text in files],
-    )
+    """Upload files like the browser does. The worker has finished when this returns."""
+    documents = []
+    for name, content in files:
+        content = content if isinstance(content, bytes) else content.encode()
+        ticket = start_upload(client, workspace, name, len(content)).json()
+        client.stored_files[ticket["upload_url"]] = content
+        documents.append(ticket["document"])
+        document = f"{workspace}/documents/{ticket['document']['id']}"
+        assert client.post(f"{document}/complete").status_code == 202
+    return documents
 
 
 def ask(client, workspace, question, **extra):
@@ -154,4 +189,5 @@ async def fake_embed_api(texts):
         for word in re.findall(r"\w+", text.lower()):
             vector[zlib.crc32(word.encode()) % 1024] += 1.0
         vectors.append(vector)
+    record("embedding", {"prompt_tokens": 10 * len(texts), "cost": 0.0000001})
     return vectors, 10 * len(texts)

@@ -20,7 +20,7 @@ NESTED = [param for param in IN_WORKSPACE if param.values[1].count("{") > 1]
 @pytest.fixture
 def ids(client, workspace, llm_calls):
     """Real IDs, so a 404 can only come from the permission check."""
-    document = upload(client, workspace, ("secret.txt", "Secret text.")).json()[0]
+    document = upload(client, workspace, ("secret.txt", "Secret text."))[0]
     chat = ask(client, workspace, "Secret?")[0]
     return {
         "workspace_id": workspace.rsplit("/", 1)[1],

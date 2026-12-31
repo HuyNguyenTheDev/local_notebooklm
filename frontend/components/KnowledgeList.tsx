@@ -10,6 +10,7 @@ import {
   getDocumentContent,
   renameDocument,
 } from "@/lib/api";
+import { INGEST_ERRORS, STATUS_STYLES } from "@/lib/documents";
 import { useUi } from "@/lib/ui";
 
 type KnowledgeListProps = {
@@ -29,22 +30,6 @@ const BADGE_COLORS: Record<string, string> = {
   txt: "bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400",
   md: "bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-400",
 };
-
-const STATUS_COLORS: Record<string, string> = {
-  pending: "bg-yellow-100 text-yellow-700 dark:bg-yellow-950/40 dark:text-yellow-400",
-  processing: "bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400",
-  done: "bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-400",
-  failed: "bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-400",
-};
-
-const STATUS_LABELS: Record<string, string> = {
-  pending: "Pending",
-  processing: "Processing",
-  done: "Indexed",
-  failed: "Failed",
-};
-
-const FINAL_PARSE_STATUSES = new Set(["done", "failed"]);
 
 export default function KnowledgeList({ workspaceId, documents, onDeleted }: KnowledgeListProps) {
   const { language, t } = useUi();
@@ -73,7 +58,7 @@ export default function KnowledgeList({ workspaceId, documents, onDeleted }: Kno
     onDeleted();
   };
 
-  const canViewContent = (doc: DocumentPreview) => FINAL_PARSE_STATUSES.has(doc.parse_status);
+  const canViewContent = (doc: DocumentPreview) => doc.parse_status === "done";
   const canViewChunks = (doc: DocumentPreview) => doc.parse_status === "done";
 
   const handleViewContent = async (doc: DocumentPreview) => {
@@ -192,11 +177,14 @@ export default function KnowledgeList({ workspaceId, documents, onDeleted }: Kno
                     <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${BADGE_COLORS[doc.file_type.toLowerCase()] ?? "bg-surface-container text-on-surface-variant"}`}>
                       {doc.file_type.toUpperCase()}
                     </span>
-                    <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${STATUS_COLORS[doc.parse_status] ?? "bg-surface-container text-on-surface-variant"}`}>
-                      {STATUS_LABELS[doc.parse_status] ?? doc.parse_status}
+                    <span className={`whitespace-nowrap text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${STATUS_STYLES[doc.parse_status].color}`}>
+                      {t(STATUS_STYLES[doc.parse_status].label)}
                     </span>
                     <span className="text-[10px] text-on-surface-variant">{formatDate(doc.created_at)}</span>
                   </div>
+                  {doc.error_code && (
+                    <p className="mt-1 text-[11px] text-error">{t(INGEST_ERRORS[doc.error_code])}</p>
+                  )}
                 </div>
 
                 {/* Actions */}
@@ -322,6 +310,8 @@ export default function KnowledgeList({ workspaceId, documents, onDeleted }: Kno
                       <div className="flex items-center justify-between gap-3 mb-2">
                         <span className="text-xs font-bold text-primary">
                           Chunk #{chunk.chunk_index + 1}
+                          {chunk.page_start !== null && ` · ${t("page")} ${chunk.page_start}`}
+                          {chunk.page_end !== chunk.page_start && `–${chunk.page_end}`}
                         </span>
                         <span className="text-[11px] text-on-surface-variant shrink-0">
                           {chunk.token_count ?? 0} tokens

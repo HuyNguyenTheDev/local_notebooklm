@@ -9,10 +9,8 @@ RUN uv sync --locked --no-dev --no-cache
 
 COPY backend backend
 
-# Run as an unprivileged user that can only write to the upload folder.
-RUN useradd --create-home app \
-    && mkdir -p backend/data/uploads \
-    && chown -R app:app backend/data
+# Run as an unprivileged user that cannot change the code.
+RUN useradd --create-home app
 USER app
 
 CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -33,6 +33,16 @@ class Settings(BaseSettings):
     openrouter_site_url: str = ""
     openrouter_site_name: str = ""
 
+    # Cloudflare R2 keeps the uploaded files.
+    r2_account_id: str = ""
+    r2_bucket: str = ""
+    r2_access_key_id: str = ""
+    r2_secret_access_key: SecretStr = SecretStr("")
+    max_upload_mb: int = 50
+    max_pdf_pages: int = 1000
+
+    redis_url: str = "redis://localhost:6379/0"
+
     pdf_parse_api_url: str = ""
 
     chunk_size: int = 1024

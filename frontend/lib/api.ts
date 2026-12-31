@@ -3,11 +3,22 @@ export type User = {
   email: string;
 };
 
+export type ParseStatus = "uploading" | "pending" | "processing" | "done" | "failed";
+
+export type IngestErrorCode =
+  | "unreadable"
+  | "encrypted"
+  | "no_text"
+  | "too_long"
+  | "file_missing"
+  | "processing_failed";
+
 export type DocumentPreview = {
   id: string;
   filename: string;
   file_type: string;
-  parse_status: string;
+  parse_status: ParseStatus;
+  error_code: IngestErrorCode | null;
   created_at: string;
 };
 
@@ -19,6 +30,8 @@ export type DocumentChunk = {
   id: string;
   chunk_index: number;
   content: string;
+  page_start: number | null;
+  page_end: number | null;
   token_count?: number | null;
   embed_model?: string | null;
 };
@@ -57,6 +70,41 @@ export type ChatSearchMode = "vector" | "bm25" | "hybrid";
 export type WorkspacePreview = {
   id: string;
   name: string;
+  created_at: string;
+};
+
+type UsageTotals = {
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+  runs: number;
+  failed_runs: number;
+  workspaces: number;
+  chat_latency_ms: number | null;
+};
+
+export type DailyUsage = { day: string; input_tokens: number; output_tokens: number };
+
+type UsageFeature = "chat" | "search" | "ingest";
+
+export type UsageReport = {
+  chat_model: string;
+  totals: UsageTotals;
+  previous: UsageTotals;
+  daily: DailyUsage[];
+  by_model: { feature: UsageFeature; model: string; tokens: number; cost_usd: number }[];
+};
+
+export type UsageRun = {
+  id: string;
+  feature: UsageFeature;
+  title: string | null;
+  model: string;
+  status: "completed" | "failed";
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+  latency_ms: number;
   created_at: string;
 };
 
@@ -160,10 +208,29 @@ export function deleteWorkspace(workspaceId: string): Promise<void> {
 
 // Documents
 
-export function uploadFile(files: File[], workspaceId: string): Promise<DocumentPreview[]> {
-  const body = new FormData();
-  files.forEach((file) => body.append("files", file));
-  return request(`/workspaces/${workspaceId}/documents`, { method: "POST", body });
+type UploadTicket = { document: DocumentPreview; upload_url: string; content_type: string };
+
+/** Send a file straight to storage with a temporary URL, then let the server process it. */
+export async function uploadFile(file: File, workspaceId: string): Promise<void> {
+  const ticket = await request<UploadTicket>(
+    `/workspaces/${workspaceId}/documents`,
+    json("POST", { filename: file.name, size_bytes: file.size }),
+  );
+  const id = ticket.document.id;
+  try {
+    // This goes to another server, so it must not carry our login cookies.
+    const response = await fetch(ticket.upload_url, {
+      method: "PUT",
+      headers: { "Content-Type": ticket.content_type },
+      body: file,
+    });
+    if (!response.ok) throw new Error(`Upload failed (${response.status})`);
+    await request(`/workspaces/${workspaceId}/documents/${id}/complete`, { method: "POST" });
+  } catch (err) {
+    // Remove the empty entry. If this fails too, the server cleans it up later.
+    await deleteDocument(id, workspaceId).catch(() => undefined);
+    throw err;
+  }
 }
 
 export function getDocuments(workspaceId: string): Promise<DocumentPreview[]> {
@@ -178,8 +245,9 @@ export function getDocumentChunks(id: string, workspaceId: string): Promise<Docu
   return request(`/workspaces/${workspaceId}/documents/${id}/chunks`);
 }
 
-export function rechunkDocument(id: string, workspaceId: string): Promise<void> {
-  return request(`/workspaces/${workspaceId}/documents/${id}/rechunk`, { method: "POST" });
+/** Process the original file again. */
+export function retryDocument(id: string, workspaceId: string): Promise<void> {
+  return request(`/workspaces/${workspaceId}/documents/${id}/retry`, { method: "POST" });
 }
 
 export function renameDocument(id: string, filename: string, workspaceId: string): Promise<DocumentPreview> {
@@ -232,4 +300,19 @@ export async function* streamChat(
     buffer = events.pop() ?? "";
     for (const event of events) yield JSON.parse(event.slice("data: ".length)) as ChatEvent;
   }
+}
+
+// Usage
+
+/** The server groups by calendar day, so it needs to know when the user's day starts. */
+function usagePeriod(days: number): Record<string, string> {
+  return { days: String(days), utc_offset: String(-new Date().getTimezoneOffset()) };
+}
+
+export function getUsage(days: number): Promise<UsageReport> {
+  return request(`/usage?${new URLSearchParams(usagePeriod(days))}`);
+}
+
+export function getUsageRuns(days: number, limit: number): Promise<UsageRun[]> {
+  return request(`/usage/runs?${new URLSearchParams({ ...usagePeriod(days), limit: String(limit) })}`);
 }

@@ -13,10 +13,12 @@ dependencies = [
     "pydantic[email]==2.11.7",
     "pydantic-settings>=2.15.0",
     "pyjwt>=2.15.1",
-    "pypdf==5.9.0",
-    "python-multipart==0.0.20",
+    "pypdf[crypto]==5.9.0",
     "sqlalchemy[asyncio]>=2.1.10",
     "uvicorn[standard]==0.35.0",
+    "boto3>=1.40",
+    "taskiq>=0.11",
+    "taskiq-redis>=1.0",
 ]
 
 [dependency-groups]

@@ -1,0 +1,56 @@
+from datetime import date, datetime
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict
+
+
+class Totals(BaseModel):
+    """Runs are answered questions and processed documents."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float
+    runs: int
+    failed_runs: int
+    workspaces: int
+    chat_latency_ms: float | None
+
+
+class DailyUsage(BaseModel):
+    day: date
+    input_tokens: int
+    output_tokens: int
+
+
+class ModelUsage(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    feature: str
+    model: str
+    tokens: int
+    cost_usd: float
+
+
+class UsageReport(BaseModel):
+    chat_model: str
+    totals: Totals
+    previous: Totals  # The same number of days just before
+    daily: list[DailyUsage]
+    by_model: list[ModelUsage]
+
+
+class UsageRun(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    feature: str
+    title: str | None  # Empty if the document or chat was deleted
+    model: str
+    status: str
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float
+    latency_ms: int
+    created_at: datetime

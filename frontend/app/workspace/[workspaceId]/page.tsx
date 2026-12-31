@@ -17,6 +17,7 @@ import {
   getWorkspace,
   renameChatSession,
 } from "@/lib/api";
+import { INGEST_ERRORS, isInProgress, STATUS_STYLES } from "@/lib/documents";
 import { useUi } from "@/lib/ui";
 
 type WorkspaceEntryPageProps = {
@@ -24,8 +25,6 @@ type WorkspaceEntryPageProps = {
 };
 
 type ActiveView = "sources" | "chat";
-
-const FINAL_PARSE_STATUSES = new Set(["done", "failed"]);
 
 export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) {
   const { t } = useUi();
@@ -99,8 +98,7 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
   }, [workspaceId]);
 
   useEffect(() => {
-    const hasActiveIngest = documents.some((doc) => !FINAL_PARSE_STATUSES.has(doc.parse_status));
-    if (!hasActiveIngest) return;
+    if (!documents.some(isInProgress)) return;
 
     const timerId = window.setInterval(() => {
       void loadDocuments(false);
@@ -109,8 +107,8 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
     return () => window.clearInterval(timerId);
   }, [documents, loadDocuments]);
 
-  const handleUploaded = () => {
-    setShowUploadModal(false);
+  const handleUploaded = (allSucceeded: boolean) => {
+    if (allSucceeded) setShowUploadModal(false);
     void loadDocuments();
   };
 
@@ -312,7 +310,7 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
-  const [rechunkingIds, setRechunkingIds] = useState<Set<string>>(new Set());
+  const [retryingIds, setRetryingIds] = useState<Set<string>>(new Set());
   const [viewing, setViewing] = useState<{
     id: string;
     filename: string;
@@ -323,7 +321,7 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
   } | null>(null);
 
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { deleteDocument, renameDocument, getDocumentContent, getDocumentChunks, rechunkDocument } = require("@/lib/api") as typeof import("@/lib/api");
+  const { deleteDocument, renameDocument, getDocumentContent, getDocumentChunks, retryDocument } = require("@/lib/api") as typeof import("@/lib/api");
 
   const formatDate = (iso: string) => {
     const d = new Date(iso);
@@ -345,29 +343,9 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
     return map[type.toLowerCase()] ?? "bg-surface-container text-on-surface-variant";
   };
 
-  const getStatusColors = (status: string) => {
-    const map: Record<string, string> = {
-      pending: "bg-yellow-100 text-yellow-700 dark:bg-yellow-950/40 dark:text-yellow-400",
-      processing: "bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400",
-      done: "bg-green-100 text-green-700 dark:bg-green-950/40 dark:text-green-400",
-      failed: "bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-400",
-    };
-    return map[status.toLowerCase()] ?? "bg-surface-container text-on-surface-variant";
-  };
-
-  const getStatusLabel = (status: string) => {
-    const map: Record<string, string> = {
-      pending: "Pending",
-      processing: "Processing",
-      done: "Indexed",
-      failed: "Failed",
-    };
-    return map[status.toLowerCase()] ?? status;
-  };
-
-  const canViewContent = (doc: DocumentPreview) => FINAL_PARSE_STATUSES.has(doc.parse_status);
+  const canViewContent = (doc: DocumentPreview) => doc.parse_status === "done";
   const canViewChunks = (doc: DocumentPreview) => doc.parse_status === "done";
-  const canRechunk = (doc: DocumentPreview) => doc.parse_status === "failed";
+  const canRetry = (doc: DocumentPreview) => doc.parse_status === "failed";
 
   const handleDelete = async (id: string) => {
     await deleteDocument(id, workspaceId);
@@ -420,17 +398,17 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
     }
   };
 
-  const handleRechunk = async (doc: DocumentPreview) => {
+  const handleRetry = async (doc: DocumentPreview) => {
     setOpenMenuId(null);
-    setRechunkingIds((prev) => new Set(prev).add(doc.id));
+    setRetryingIds((prev) => new Set(prev).add(doc.id));
     try {
-      await rechunkDocument(doc.id, workspaceId);
+      await retryDocument(doc.id, workspaceId);
       onDeleted();
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to rechunk document";
+      const message = err instanceof Error ? err.message : "Failed to process the document again";
       window.alert(message);
     } finally {
-      setRechunkingIds((prev) => {
+      setRetryingIds((prev) => {
         const next = new Set(prev);
         next.delete(doc.id);
         return next;
@@ -506,12 +484,12 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleRechunk(doc)}
-                  disabled={!canRechunk(doc) || rechunkingIds.has(doc.id)}
+                  onClick={() => void handleRetry(doc)}
+                  disabled={!canRetry(doc) || retryingIds.has(doc.id)}
                   className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm transition-colors text-on-surface hover:bg-surface-container-low disabled:text-on-surface-variant/60 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                 >
                   <span className="material-symbols-outlined text-[16px]">refresh</span>
-                  {rechunkingIds.has(doc.id) ? "Rechunking..." : "Rechunk"}
+                  {retryingIds.has(doc.id) ? t("statusPending") : t("retry")}
                 </button>
                 <button
                   type="button"
@@ -560,10 +538,13 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
                   <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${getBadgeColors(doc.file_type)}`}>
                     {doc.file_type.toUpperCase()}
                   </span>
-                  <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${getStatusColors(doc.parse_status)}`}>
-                    {getStatusLabel(doc.parse_status)}
+                  <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${STATUS_STYLES[doc.parse_status].color}`}>
+                    {t(STATUS_STYLES[doc.parse_status].label)}
                   </span>
                 </div>
+                {doc.error_code && (
+                  <p className="mt-2 text-xs text-error">{t(INGEST_ERRORS[doc.error_code])}</p>
+                )}
               </div>
             </div>
           </div>
@@ -573,15 +554,15 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
             <div className="text-[11px] text-on-surface-variant">
               <p className="font-semibold">{formatDate(doc.created_at)}</p>
             </div>
-            {canRechunk(doc) && editingId !== doc.id && (
+            {canRetry(doc) && editingId !== doc.id && (
               <button
                 type="button"
-                onClick={() => void handleRechunk(doc)}
-                disabled={rechunkingIds.has(doc.id)}
+                onClick={() => void handleRetry(doc)}
+                disabled={retryingIds.has(doc.id)}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-primary text-on-primary rounded-lg text-xs font-bold hover:bg-primary-dim disabled:opacity-60 disabled:cursor-wait transition-colors"
               >
                 <span className="material-symbols-outlined text-[14px]">refresh</span>
-                {rechunkingIds.has(doc.id) ? "Running" : "Rechunk"}
+                {retryingIds.has(doc.id) ? t("statusPending") : t("retry")}
               </button>
             )}
             {editingId === doc.id && (
