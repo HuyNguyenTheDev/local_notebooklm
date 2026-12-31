@@ -59,4 +59,4 @@ def test_history_is_trimmed_and_starts_with_the_user():
     messages = llm.build_messages("Q?", "", history)
 
     assert messages[0]["role"] == "system"
-    assert [message["content"] for message in messages[1:-1]] == ["6", "7", "8", "9", "unanswered"]
+    assert [message["content"] for message in messages[1:-1]] == [*"23456789", "unanswered"]
