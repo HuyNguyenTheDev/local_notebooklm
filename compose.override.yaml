@@ -1,8 +1,13 @@
 # Loaded automatically for local development: saved code changes apply without a rebuild.
-# Windows does not report file changes to containers, so both servers check for them regularly.
+# Windows does not report file changes to containers, so the containers check for them regularly.
 services:
   api:
     command: uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+    environment: { WATCHFILES_FORCE_POLLING: "true" }
+    volumes: ["./backend:/app/backend"]
+
+  worker:
+    command: watchfiles --filter python "taskiq worker backend.worker:broker --workers 1 --max-async-tasks 2" backend
     environment: { WATCHFILES_FORCE_POLLING: "true" }
     volumes: ["./backend:/app/backend"]
 

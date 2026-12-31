@@ -1,0 +1,71 @@
+"""Save what an AI run used."""
+
+import logging
+from uuid import UUID
+
+from sqlalchemy import select
+
+from backend.core.config import get_settings
+from backend.core.db import open_session
+from backend.infra.usage import ModelCall
+from backend.modules.chat.models import ChatSession
+from backend.modules.documents.models import Document
+from backend.modules.usage.models import UsageEvent
+from backend.modules.workspaces.models import Workspace
+
+logger = logging.getLogger(__name__)
+
+
+async def save_chat_usage(
+    workspace_id: UUID, session_id: UUID, calls: list[ModelCall], latency_ms: int, status: str
+) -> None:
+    settings = get_settings()
+    source = {"chat_session_id": select(ChatSession.id).where(ChatSession.id == session_id)}
+    answers = [call for call in calls if call.kind == "chat"]
+    searches = [call for call in calls if call.kind == "embedding"]
+    events = [_event("chat", settings.chat_model, answers, latency_ms, status)]
+    if searches:
+        events.append(_event("search", settings.embed_model, searches, latency_ms, status))
+    await _save(workspace_id, events, source)
+
+
+async def save_ingest_usage(
+    workspace_id: UUID, document_id: UUID, calls: list[ModelCall], latency_ms: int, status: str
+) -> None:
+    source = {"document_id": select(Document.id).where(Document.id == document_id)}
+    event = _event("ingest", get_settings().embed_model, calls, latency_ms, status)
+    await _save(workspace_id, [event], source)
+
+
+def _event(
+    feature: str, model: str, calls: list[ModelCall], latency_ms: int, status: str
+) -> UsageEvent:
+    return UsageEvent(
+        feature=feature,
+        model=model,
+        status=status,
+        input_tokens=sum(call.input_tokens for call in calls),
+        output_tokens=sum(call.output_tokens for call in calls),
+        cost_usd=sum(call.cost_usd for call in calls),
+        latency_ms=latency_ms,
+    )
+
+
+async def _save(workspace_id: UUID, events: list[UsageEvent], source: dict) -> None:
+    """Never raises: a problem with the statistics must not break the answer or the document."""
+    try:
+        async with open_session() as session, session.begin():
+            owner_id = await session.scalar(
+                select(Workspace.owner_id).where(Workspace.id == workspace_id)
+            )
+            if owner_id is None:
+                return  # The workspace was deleted in the meantime
+            for event in events:
+                event.user_id = owner_id
+                event.workspace_id = workspace_id
+                for column, query in source.items():
+                    # Empty if the user deleted the document or chat in the meantime
+                    setattr(event, column, await session.scalar(query))
+            session.add_all(events)
+    except Exception:
+        logger.exception("Could not save the usage of workspace %s", workspace_id)

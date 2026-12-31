@@ -1,75 +1,138 @@
-"""Ingest pipeline: parse, chunk, embed, store. Runs after the upload response is sent."""
+"""Ingest pipeline: download, parse, chunk, embed, store. Runs in the worker."""
 
 import asyncio
 import logging
+import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
-from uuid import UUID
+from tempfile import TemporaryDirectory
+from uuid import UUID, uuid5
 
-from backend.ai.rag.chunking import split_text
-from backend.ai.rag.parsing import parse_file_async
+from backend.ai.rag.chunking import split_pages
+from backend.ai.rag.parsing import UnreadableFile, parse_file
 from backend.core.config import get_settings
 from backend.core.db import open_session
+from backend.infra import storage
 from backend.infra.embeddings import embed_texts
-from backend.modules.documents.models import Chunk
-from backend.modules.documents.repository import DocumentRepository
+from backend.infra.usage import start_recording
+from backend.modules.documents.models import Chunk, Document
+from backend.modules.documents.repository import MAX_ATTEMPTS, DocumentRepository, file_key
+from backend.modules.usage.service import save_ingest_usage
 
 logger = logging.getLogger(__name__)
 
+_HEARTBEAT_SECONDS = 30
 
-async def ingest_file(document_id: UUID, workspace_id: UUID, stored_path: Path) -> None:
+
+@asynccontextmanager
+async def _documents() -> AsyncIterator[DocumentRepository]:
+    """One short transaction."""
+    async with open_session() as session, session.begin():
+        yield DocumentRepository(session)
+
+
+async def ingest_document(document_id: UUID) -> None:
+    """Process one document. Running this twice gives the same result as running it once."""
+    async with _documents() as documents:
+        document = await documents.claim(document_id)
+    if document is None:
+        logger.info("Skipped document %s: it is not waiting", document_id)
+        return
+
+    calls = start_recording()
+    started = time.monotonic()
+    usage_status = "failed"
     try:
-        await _update(document_id, parse_status="processing")
-        text = await parse_file_async(stored_path)
-        await _update(document_id, raw_text=text)
-        await _index(document_id, workspace_id, text)
+        async with _heartbeat(document):
+            pages = await _load_pages(document)
+            chunks = await _build_chunks(document, pages)
+            async with _documents() as documents:
+                saved = await documents.finish(
+                    document, "\n".join(page for page in pages if page), chunks
+                )
+    except UnreadableFile as exc:
+        logger.warning("Document %s cannot be read: %s", document_id, exc.code)
+        async with _documents() as documents:
+            await documents.fail(document, exc.code)
+        return  # No model was called
     except Exception:
-        logger.exception("Ingest failed for document %s", document_id)
-        await _update(document_id, parse_status="failed")
+        # Most likely temporary, such as a network failure.
+        logger.exception("Attempt %d failed for document %s", document.attempts, document_id)
+        async with _documents() as documents:
+            if document.attempts < MAX_ATTEMPTS:
+                await documents.retry_later(document)
+            else:
+                await documents.fail(document, "processing_failed")
+    else:
+        usage_status = "completed"
+        if saved:
+            logger.info("Indexed document %s with %d chunks", document_id, len(chunks))
+        else:
+            logger.info("Dropped the result: document %s was deleted or restarted", document_id)
+
+    latency_ms = round((time.monotonic() - started) * 1000)
+    await save_ingest_usage(document.workspace_id, document_id, calls, latency_ms, usage_status)
+
+
+@asynccontextmanager
+async def _heartbeat(document: Document) -> AsyncIterator[None]:
+    """Report regularly that the document is still being processed, however long it takes."""
+
+    async def beat() -> None:
+        while True:
+            await asyncio.sleep(_HEARTBEAT_SECONDS)
+            try:
+                async with _documents() as documents:
+                    await documents.heartbeat(document)
+            except Exception:
+                logger.warning("Heartbeat failed for document %s", document.id, exc_info=True)
+
+    task = asyncio.create_task(beat())
+    try:
+        yield
     finally:
-        await asyncio.to_thread(stored_path.unlink, missing_ok=True)
+        task.cancel()
 
 
-async def rechunk_file(document_id: UUID, workspace_id: UUID, text: str) -> None:
-    """Rebuild chunks from the text that is already stored."""
-    try:
-        await _update(document_id, parse_status="processing")
-        await _index(document_id, workspace_id, text)
-    except Exception:
-        logger.exception("Rechunk failed for document %s", document_id)
-        await _update(document_id, parse_status="failed")
+async def _load_pages(document: Document) -> list[str]:
+    if document.size_bytes is None:
+        # Uploaded before files were kept in storage. Only the extracted text is left.
+        async with _documents() as documents:
+            text = await documents.get_raw_text(document.id)
+        if not text:
+            raise UnreadableFile("file_missing")
+        return [text]
+
+    with TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        path = Path(folder) / "original"
+        await storage.download(file_key(document), path)
+        return await parse_file(path, document.file_type)
 
 
-async def _index(document_id: UUID, workspace_id: UUID, text: str) -> None:
-    contents = split_text(text)
-    if not contents:
-        raise ValueError("The document contains no readable text")
-
-    # Embedding is slow, so finish it before opening a database transaction.
-    embeddings, token_counts = await embed_texts(contents)
+async def _build_chunks(document: Document, pages: list[str]) -> list[Chunk]:
+    # Splitting a long document keeps the CPU busy, so it must not block the heartbeat.
+    parts = await asyncio.to_thread(split_pages, pages)
+    if not parts:
+        raise UnreadableFile("no_text")
+    embeddings, token_counts = await embed_texts([part.content for part in parts])
+    has_pages = document.file_type == "pdf" and document.size_bytes is not None
     embed_model = get_settings().embed_model
-    chunks = [
+    return [
         Chunk(
-            document_id=document_id,
-            workspace_id=workspace_id,
+            # The same ID every time, so saved chat messages keep pointing to their sources.
+            id=uuid5(document.id, str(index)),
+            document_id=document.id,
+            workspace_id=document.workspace_id,
             chunk_index=index,
-            content=content,
+            content=part.content,
+            page_start=part.page_start if has_pages else None,
+            page_end=part.page_end if has_pages else None,
             token_count=token_count,
             embed_model=embed_model,
             embedding=embedding,
         )
-        for index, (content, embedding, token_count) in enumerate(
-            zip(contents, embeddings, token_counts, strict=True)
+        for index, (part, embedding, token_count) in enumerate(
+            zip(parts, embeddings, token_counts, strict=True)
         )
     ]
-
-    # One transaction: either every chunk is replaced and the status is "done", or nothing changes.
-    async with open_session() as session, session.begin():
-        documents = DocumentRepository(session)
-        await documents.replace_chunks(document_id, chunks)
-        await documents.update(document_id, parse_status="done")
-    logger.info("Indexed document %s with %d chunks", document_id, len(chunks))
-
-
-async def _update(document_id: UUID, **values: str) -> None:
-    async with open_session() as session, session.begin():
-        await DocumentRepository(session).update(document_id, **values)

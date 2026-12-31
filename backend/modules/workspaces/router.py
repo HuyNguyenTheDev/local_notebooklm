@@ -1,9 +1,11 @@
 from collections.abc import Sequence
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from backend.core.db import SessionDep
 from backend.modules.auth.dependencies import CurrentUser
+from backend.modules.documents.repository import DocumentRepository, workspace_folder
 from backend.modules.workspaces.dependencies import CurrentWorkspace, WorkspaceRepositoryDep
 from backend.modules.workspaces.models import Workspace
 from backend.modules.workspaces.schemas import WorkspaceCreate, WorkspacePreview
@@ -39,7 +41,11 @@ async def get_workspace(workspace: CurrentWorkspace) -> Workspace:
 
 @router.delete("/{workspace_id}", status_code=204)
 async def delete_workspace(
-    workspace: CurrentWorkspace, workspaces: WorkspaceRepositoryDep, session: SessionDep
+    workspace: CurrentWorkspace,
+    workspaces: WorkspaceRepositoryDep,
+    documents: Annotated[DocumentRepository, Depends()],
+    session: SessionDep,
 ) -> None:
+    await documents.delete_files_later(workspace_folder(workspace.id))
     await workspaces.delete(workspace.id)
     await session.commit()

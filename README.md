@@ -8,10 +8,12 @@ Local NotebookLM is a self-hosted document Q&A app inspired by NotebookLM. It le
 
 - User accounts: each user sees only their own workspaces.
 - Workspace-based knowledge management.
-- Multi-file upload for `.pdf`, `.txt`, and `.md`.
-- Background ingest pipeline with parse status: `pending`, `processing`, `done`, `failed`.
-- Document actions: view content, view chunks, rename, delete, and rechunk failed files.
+- Multi-file upload for `.pdf`, `.txt`, and `.md`, up to 50 MB and 1,000 PDF pages per file, straight from the browser to Cloudflare R2.
+- A separate worker processes the files. It continues after a restart and retries temporary errors.
+- Files that cannot be read show the reason, such as a password or no text.
+- Document actions: view content, view chunks with PDF page numbers, rename, delete, and retry failed files.
 - Persistent chat sessions and chat history per workspace.
+- Token usage page: tokens, real cost, speed and success rate per task and model, with CSV export.
 - RAG search modes: vector similarity, BM25 lexical search, and hybrid search.
 - PostgreSQL with `pgvector`, versioned with Alembic migrations.
 - Clean split between Next.js frontend and FastAPI backend.
@@ -64,6 +66,8 @@ Ask questions against uploaded sources and review answers with retrieved context
 | Backend API | FastAPI `0.116.1`, Uvicorn `0.35.0`, Pydantic `2.11.7` |
 | Database | PostgreSQL 17, `pgvector`, SQLAlchemy (async), `asyncpg`, Alembic |
 | Login | Argon2id password hashes (`pwdlib`), JWT access tokens (`PyJWT`), rotating refresh tokens in HttpOnly cookies |
+| File storage | Cloudflare R2, through `boto3` |
+| Background jobs | Redis, `taskiq` (worker and scheduler) |
 | Document parsing | `pypdf`, TXT/Markdown parser, optional external PDF parser API |
 | Chunking | `langchain-text-splitters` |
 | Retrieval | pgvector cosine similarity, BM25 lexical search, hybrid search |
@@ -84,17 +88,31 @@ Next.js Frontend
 FastAPI Backend
   - /auth: register, log in, refresh, log out
   - /workspaces: workspaces, documents, chat
+  - /usage: tokens and cost
   |
   v
 PostgreSQL + pgvector
   - users, refresh_tokens
   - workspaces, documents, chunks
   - chat_sessions, messages
-  |
-  v
-External AI Services
+  - usage_events
+
+External services
+  - Cloudflare R2, for the uploaded files
   - OpenRouter, for the chat and embedding models
 ```
+
+How an uploaded file is processed:
+
+```txt
+1. Browser -> API     asks for permission to upload; the API returns a link that is valid for 5 minutes
+2. Browser -> R2      sends the file with that link
+3. Browser -> API     reports that the upload is complete
+4. API     -> Redis   adds a job
+5. Worker             downloads the file, extracts the text, splits it, creates embeddings, saves the result
+```
+
+PostgreSQL records the state of every document; Redis only tells the worker that there is something to do. If a job or the worker is lost, a clean-up job that runs every minute finds the document and adds it to the queue again.
 
 ## Repository Structure
 
@@ -106,14 +124,16 @@ local_notebooklm/
 │   ├── modules/                 # One folder per feature: router, schemas, models, queries
 │   │   ├── auth/                # Accounts and login
 │   │   ├── workspaces/          # Also the permission check for everything inside
-│   │   ├── documents/           # Upload and background ingest
-│   │   └── chat/
+│   │   ├── documents/           # Upload, and the jobs that process the files
+│   │   ├── chat/
+│   │   └── usage/               # Tokens and cost of every AI run
 │   ├── ai/
 │   │   ├── agents/              # Chat agent: decides when to search the documents
 │   │   └── rag/                 # Parsing, chunking, retrieval
-│   ├── infra/                   # OpenRouter clients for chat and embeddings
+│   ├── infra/                   # OpenRouter, file storage and job queue
 │   ├── migrations/              # Alembic database migrations
-│   ├── data/uploads/.gitkeep    # Local temporary upload folder
+│   ├── models.py                # Imports every table, for the worker and the migrations
+│   ├── worker.py                # Worker and scheduler entry point
 │   └── Dockerfile
 ├── frontend/
 │   ├── app/                     # Next.js App Router pages
@@ -125,7 +145,10 @@ local_notebooklm/
 ├── tests/                       # Backend tests (pytest)
 ├── evals/                       # Quality checks that call the real AI model
 ├── docs/
+│   ├── IMPROVEMENT_GUIDE.md     # Roadmap (Vietnamese)
+│   ├── phases/                  # How each finished phase works (Vietnamese)
 │   └── images/features/         # README demo screenshots
+├── CLAUDE.md                    # Rules for keeping the documents up to date
 ├── compose.yaml                 # Containers for the whole stack
 ├── compose.override.yaml        # Live reload for local development
 ├── pyproject.toml, uv.lock      # Python dependencies and tool settings
@@ -136,18 +159,31 @@ local_notebooklm/
 
 ## Requirements
 
-With Docker, you only need Docker and the AI endpoints. To run the code outside Docker, you also need:
+With Docker, you do not need to install anything else. To run the code outside Docker, you also need:
 
 - Node.js 20 LTS or newer.
 - [uv](https://docs.astral.sh/uv/), which installs Python 3.12 if needed.
 - npm.
-- An [OpenRouter](https://openrouter.ai/settings/keys) API key.
+
+Both ways need an [OpenRouter](https://openrouter.ai/settings/keys) API key and a private [Cloudflare R2](https://developers.cloudflare.com/r2/) bucket.
 
 ## Environment Variables
 
 Create a root `.env` from `.env.example`.
 
-The file explains each value. The API does not start without `POSTGRES_PASSWORD` and `JWT_SECRET`; `OPENROUTER_API_KEY` is needed to upload and chat. Set `CHAT_MODEL` to change the chat model.
+The file explains each value. The API does not start without `POSTGRES_PASSWORD` and `JWT_SECRET`; `OPENROUTER_API_KEY` is needed to process files and chat, and the `R2_` values are needed to upload. Set `CHAT_MODEL` to change the chat model.
+
+Create the R2 API token with "Object Read & Write" permission for this one bucket. The browser uploads directly to the bucket, so add this CORS policy in the bucket settings:
+
+```json
+[
+  {
+    "AllowedOrigins": ["http://localhost:3000"],
+    "AllowedMethods": ["PUT"],
+    "AllowedHeaders": ["Content-Type"]
+  }
+]
+```
 
 For the frontend, create `frontend/.env.local`:
 
@@ -193,12 +229,11 @@ Saved changes in `backend/` and `frontend/` apply automatically. Run `docker com
 
 ### Option B: Run the code outside Docker
 
-PostgreSQL still runs in Docker. Install [uv](https://docs.astral.sh/uv/), then start the backend from the repository root:
+PostgreSQL, Redis, the worker and the scheduler still run in Docker. Install [uv](https://docs.astral.sh/uv/), then start the backend from the repository root:
 
 ```bash
-docker compose up -d --wait postgres
+docker compose up -d --build worker scheduler   # also starts PostgreSQL and Redis and applies the migrations
 uv sync
-uv run alembic upgrade head
 uv run uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
@@ -235,6 +270,8 @@ Every endpoint except the health check, register, login, refresh and logout requ
 | `/auth/refresh` | POST | Renew an expired login |
 | `/auth/logout` | POST | Log out |
 | `/auth/me` | GET | Current user |
+| `/usage?days=30` | GET | Tokens and cost of the current user: totals, per day, per model |
+| `/usage/runs?days=30&limit=10` | GET | The latest AI runs |
 | `/workspaces?q=...` | GET | List or search my workspaces |
 | `/workspaces` | POST | Create workspace |
 | `/workspaces/{workspace_id}` | GET, DELETE | Read or delete workspace |
@@ -244,10 +281,11 @@ These paths start with `/workspaces/{workspace_id}`:
 | Endpoint | Method | Purpose |
 | --- | --- | --- |
 | `/documents` | GET | List documents |
-| `/documents` | POST | Upload one or more files and start background ingest |
+| `/documents` | POST | Register a file and get a link to upload it |
+| `/documents/{document_id}/complete` | POST | Report that the upload is complete, which starts processing |
 | `/documents/{document_id}` | GET, PATCH, DELETE | Read parsed text, rename, delete |
 | `/documents/{document_id}/chunks` | GET | List generated chunks |
-| `/documents/{document_id}/rechunk` | POST | Retry chunking/embedding |
+| `/documents/{document_id}/retry` | POST | Process a failed file again |
 | `/chat` | POST | Ask a question; the answer is streamed as server-sent events |
 | `/chat/sessions` | GET | List chat sessions |
 | `/chat/sessions/{session_id}` | PATCH, DELETE | Rename or delete chat session |
@@ -302,7 +340,7 @@ npm start
 
 ## Git Hygiene
 
-The repo is configured to ignore local secrets, virtual environments, build outputs, logs, and uploaded runtime files. Demo screenshots belong in:
+The repo is configured to ignore local secrets, virtual environments, build outputs, and logs. Demo screenshots belong in:
 
 ```txt
 docs/images/features/
@@ -324,7 +362,11 @@ If a port is already in use, change `API_PORT` or `POSTGRES_PORT` in `.env`. Aft
 
 If chat fails, run `docker compose logs api`. HTTP 401 means the OpenRouter key is wrong or deleted, 402 means the account needs credits, and 404 means `CHAT_MODEL` does not exist.
 
-If uploads end as `failed` or chat says that document search is not working, check the same log and verify `EMBED_MODEL`. The model must return 1024-dimensional vectors, which is the size of the database column.
+If the browser cannot upload a file, check the CORS policy of the R2 bucket. If the API answers that file storage is not available, check the `R2_` values and run `docker compose logs api`.
+
+If a file stays on `pending`, check that the worker is running with `docker compose ps`, then run `docker compose logs worker`.
+
+If files end as `failed` or chat says that document search is not working, check the logs of `worker` and `api` and verify `EMBED_MODEL`. The model must return 1024-dimensional vectors, which is the size of the database column.
 
 If PDF parsing returns empty text, use PDFs with a text layer or configure `PDF_PARSE_API_URL` for OCR/parser fallback.
 

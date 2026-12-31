@@ -1,12 +1,8 @@
-"""
-Chia raw text thành các chunk có kích thước hợp lý.
-
-Dùng RecursiveCharacterTextSplitter từ langchain-text-splitters:
-    - chunk_size   = CHUNK_SIZE env
-    - chunk_overlap = CHUNK_OVERLAP env
-"""
+"""Split the pages of a document into overlapping chunks (CHUNK_SIZE and CHUNK_OVERLAP)."""
 
 import re
+from bisect import bisect_right
+from dataclasses import dataclass
 
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
@@ -33,6 +29,13 @@ _EMAIL_OR_URL_RE = re.compile(r"(@|https?://|www\.)", re.IGNORECASE)
 _SENTENCE_END_RE = re.compile(r"[.!?:;)\]\}\"']$")
 
 
+@dataclass(frozen=True)
+class TextChunk:
+    content: str
+    page_start: int  # The first page is 1
+    page_end: int
+
+
 def _get_splitter() -> RecursiveCharacterTextSplitter:
     """Khởi tạo splitter theo số ký tự (phù hợp với snippet chuẩn)."""
     settings = get_settings()
@@ -41,25 +44,32 @@ def _get_splitter() -> RecursiveCharacterTextSplitter:
         chunk_size=effective_chunk_size,
         chunk_overlap=settings.chunk_overlap,
         keep_separator="end",
+        add_start_index=True,
         separators=["\n\n", "\n", ". ", "? ", "! ", "; ", ", ", " ", ""],
     )
 
 
-def split_text(raw_text: str) -> list[str]:
-    """
-    Chia raw_text thành list các chunk string.
+def split_pages(pages: list[str]) -> list[TextChunk]:
+    """Split the whole text, so a chunk can continue on the next page, and note its pages."""
+    text = ""
+    page_starts = []  # Position in `text` where each page begins
+    for page in pages:
+        page_starts.append(len(text))
+        if normalized := normalize_text_for_chunking(page):
+            text += normalized + "\n\n"
 
-    Returns:
-        List[str] — các đoạn text đã được chia nhỏ.
-    """
-    if not raw_text or not raw_text.strip():
-        return []
-
-    splitter = _get_splitter()
-    chunks = splitter.split_text(normalize_text_for_chunking(raw_text))
-    # Lọc bỏ chunk rỗng
-    cleaned_chunks = [_clean_chunk(c) for c in chunks]
-    return _add_missing_overlap([c for c in cleaned_chunks if c])
+    contents, page_ranges = [], []
+    for part in _get_splitter().create_documents([text]):
+        if content := _clean_chunk(part.page_content):
+            start = part.metadata["start_index"]
+            last = start + len(part.page_content) - 1
+            contents.append(content)
+            page_ranges.append((bisect_right(page_starts, start), bisect_right(page_starts, last)))
+    # The overlap comes from the previous chunk and does not change the pages of this one.
+    return [
+        TextChunk(content, *page_range)
+        for content, page_range in zip(_add_missing_overlap(contents), page_ranges, strict=True)
+    ]
 
 
 def normalize_text_for_chunking(raw_text: str) -> str:

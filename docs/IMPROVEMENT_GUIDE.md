@@ -4,6 +4,8 @@ Tài liệu này đưa repo từ bản demo RAG chạy local thành một sản 
 
 **Cách dùng:** làm lần lượt từ Giai đoạn 0. Mỗi giai đoạn là một hoặc vài pull request và chỉ kết thúc khi đạt hết mục "Xong khi". Đừng làm song song hai giai đoạn.
 
+File này là kế hoạch. Khi xong một giai đoạn, phần mô tả những gì đã làm được viết riêng trong `docs/phases/`, theo quy định ở [CLAUDE.md](../CLAUDE.md). Giai đoạn 0 và 1 làm trước quy định này nên chi tiết vẫn nằm ở đây.
+
 ## Mục lục
 
 1. [Đích đến](#1-đích-đến)
@@ -54,7 +56,7 @@ Trình duyệt ──► Next.js
 
 ## 2. Hiện trạng cần sửa
 
-Đường dẫn trong bảng là của code ban đầu. Đã xử lý: 1, 2, 3, 4, 5, 8, 13, 14, 15.
+Đường dẫn trong bảng là của code ban đầu. Đã xử lý: 1 đến 10, 13, 14, 15.
 
 | # | Vấn đề | Vị trí | Sửa ở |
 |---|---|---|---|
@@ -87,7 +89,7 @@ apps/
 │   ├── migrations/
 │   ├── src/notebook/
 │   │   ├── main.py               # tạo FastAPI app
-│   │   ├── worker.py             # tạo Taskiq broker
+│   │   ├── worker.py             # điểm khởi động của worker
 │   │   ├── core/                 # config, db, security, logging, errors
 │   │   ├── modules/
 │   │   │   ├── auth/
@@ -101,7 +103,7 @@ apps/
 │   │   │   ├── workflows/        # quiz, summary
 │   │   │   ├── rag/              # parsing, chunking, retrieval
 │   │   │   └── prompts/
-│   │   └── infra/                # r2, qdrant, queue, llm, embeddings
+│   │   └── infra/                # storage, qdrant, queue, llm, embeddings
 │   ├── tests/{unit,integration}/
 │   └── evals/
 └── web/
@@ -510,16 +512,16 @@ Với database ngoài mạng nội bộ, **bật TLS có kiểm tra chứng ch�
 | `refresh_tokens` | `id`, `user_id`, `family_id`, `token_hash` (unique), `expires_at`, `used_at`, `revoked_at` |
 | `workspaces` | `id`, `owner_id`, `name`, `created_at`; unique (`owner_id`, `name`) |
 | `workspace_members` | `workspace_id`, `user_id`, `role` (owner/editor/viewer) |
-| `documents` | `id`, `workspace_id`, `filename`, `mime_type`, `size_bytes`, `sha256`, `storage_key`, `status`, `error_code`, `index_version` |
-| `document_pages` | `document_id`, `page_number`, `text` |
-| `chunks` | `id`, `document_id`, `workspace_id`, `index_version`, `chunk_index`, `page_start`, `page_end`, `content`, `token_count` |
+| `documents` | `id`, `workspace_id`, `filename`, `file_type`, `size_bytes`, `parse_status`, `error_code`, `attempts`, `next_check_at`, `raw_text` |
+| `file_deletions` | `prefix`, `created_at` |
+| `chunks` | `id`, `document_id`, `workspace_id`, `chunk_index`, `page_start`, `page_end`, `content`, `token_count` |
 | `chat_sessions` | `id`, `workspace_id`, `user_id`, `title` |
 | `messages` | `id`, `session_id`, `role`, `content`, `status`, `trace_id` |
 | `message_citations` | `message_id`, `chunk_id`, `position`, `quote` |
 | `study_artifacts` | `id`, `workspace_id`, `kind`, `status`, `input` (JSONB), `output` (JSONB) |
-| `usage_events` | `id`, `user_id`, `workspace_id`, `feature`, `model`, `input_tokens`, `output_tokens`, `cost_usd`, `created_at` |
+| `usage_events` | `id`, `user_id`, `workspace_id`, `document_id`, `chat_session_id`, `feature`, `model`, `status`, `input_tokens`, `output_tokens`, `cost_usd`, `latency_ms`, `created_at` |
 
-Đây là thiết kế đích, không cần tạo hết ngay. Phần A đã tạo `workspaces`, `documents`, `chunks`, `chat_sessions`, `messages` với những cột đang dùng. Phần B đã thêm `users`, `refresh_tokens` và cột `workspaces.owner_id`. Bảng `workspace_members` chỉ cần khi có tính năng chia sẻ workspace, nên chưa tạo. Các cột còn lại thêm bằng migration khi tới giai đoạn cần chúng.
+Đây là thiết kế đích, không cần tạo hết ngay. Phần A đã tạo `workspaces`, `documents`, `chunks`, `chat_sessions`, `messages` với những cột đang dùng. Phần B đã thêm `users`, `refresh_tokens` và cột `workspaces.owner_id`. Giai đoạn 2 đã thêm `file_deletions`, `usage_events` và các cột của `documents`, `chunks`. Bảng `workspace_members` chỉ cần khi có tính năng chia sẻ workspace, nên chưa tạo. Các cột còn lại thêm bằng migration khi tới giai đoạn cần chúng.
 
 Vector tạm nằm ở cột `chunks.embedding` (pgvector), từ khóa ở cột `chunks.search_vector` do Postgres tự cập nhật. Giai đoạn 3 chuyển cả hai sang Qdrant.
 
@@ -608,178 +610,14 @@ Mọi URL dữ liệu bắt đầu bằng `/workspaces/{workspace_id}` và đi q
 
 **Học:** object storage, presigned URL, message queue, idempotency, retry.
 
-### 2.1 Tạo bucket R2
-
-1. Tạo hai bucket: `notebook-dev` và `notebook-prod`, đều riêng tư.
-2. Tạo API token riêng cho từng bucket, chỉ có quyền đọc và ghi object.
-3. Cấu hình CORS cho phép `PUT` từ `http://localhost:3000`, với header `Content-Type`.
-
-### 2.2 Luồng upload
-
-```txt
-1. Web  → API : POST /workspaces/{id}/documents  {filename, size, mime_type}
-2. API        : kiểm tra quyền, dung lượng, loại file; tạo document status=awaiting_upload
-3. API  → Web : presigned PUT URL, hết hạn sau 5 phút
-4. Web  → R2  : PUT file, không đi qua API
-5. Web  → API : POST .../documents/{id}/complete
-6. API        : HEAD object, so dung lượng; status=queued; gửi job
-7. Worker     : tải file, ingest, status=ready hoặc failed
-```
-
-```python
-# infra/r2.py
-import boto3
-from botocore.config import Config
-
-
-def create_r2_client(account_id: str, access_key: str, secret_key: str):
-    return boto3.client(
-        "s3",
-        endpoint_url=f"https://{account_id}.r2.cloudflarestorage.com",
-        aws_access_key_id=access_key,
-        aws_secret_access_key=secret_key,
-        region_name="auto",
-        config=Config(signature_version="s3v4"),
-    )
-
-
-def create_upload_url(client, bucket: str, key: str, mime_type: str, size: int) -> str:
-    return client.generate_presigned_url(
-        "put_object",
-        Params={"Bucket": bucket, "Key": key, "ContentType": mime_type, "ContentLength": size},
-        ExpiresIn=300,
-    )
-```
-
-- `ContentLength` được ký cùng URL, nên client không upload được file có dung lượng khác đã khai.
-- Key do server tạo: `workspaces/{workspace_id}/{document_id}/original`. Không đưa tên file của user vào key.
-- `boto3` là thư viện đồng bộ. Tạo URL không gọi mạng nên dùng thẳng được, còn HEAD, GET, DELETE thì bọc bằng `asyncio.to_thread`.
-- Loại file do client khai không đáng tin. Worker kiểm tra lại bằng nội dung, ví dụ PDF phải bắt đầu bằng `%PDF-`.
-
-### 2.3 Taskiq broker
-
-```bash
-uv add taskiq taskiq-redis boto3
-```
-
-```python
-# worker.py
-from taskiq import SmartRetryMiddleware, TaskiqScheduler
-from taskiq.schedule_sources import LabelScheduleSource
-from taskiq_redis import ListRedisScheduleSource, RedisAsyncResultBackend, RedisStreamBroker
-
-from backend.core.config import get_settings
-
-settings = get_settings()
-redis_url = str(settings.redis_url)
-retry_schedule = ListRedisScheduleSource(redis_url)
-
-broker = (
-    RedisStreamBroker(
-        redis_url,
-        idle_timeout=settings.job_idle_timeout_ms,  # phải dài hơn job lâu nhất
-        unacknowledged_lock_timeout=60,             # giây
-    )
-    .with_result_backend(RedisAsyncResultBackend(redis_url, result_ex_time=3600))
-    .with_middlewares(
-        SmartRetryMiddleware(
-            default_retry_count=3,
-            default_delay=10,
-            use_jitter=True,
-            use_delay_exponent=True,
-            schedule_source=retry_schedule,
-        )
-    )
-)
-
-scheduler = TaskiqScheduler(broker, sources=[LabelScheduleSource(broker), retry_schedule])
-```
-
-Bốn điểm dễ sai, đều gặp khi chạy thử cấu hình này:
-
-- **`RedisStreamBroker`** chỉ xác nhận job khi worker làm xong. Worker chết giữa chừng thì job vẫn còn trong Redis và được giao lại sau `idle_timeout`.
-- **Cần có job định kỳ thì việc giao lại mới xảy ra.** Taskiq chỉ quét job bị bỏ dở sau khi nhận được một job mới. Hệ thống rảnh thì job treo mãi. Job dọn dẹp ở mục 2.5 giải quyết việc này.
-- **Thiếu `schedule_source` thì retry chạy ngay lập tức**, dù log vẫn ghi "Retrying in ... seconds". Scheduler mặc định chỉ kiểm tra mỗi phút một lần, nên lệnh ở dưới thêm `--update-interval 5`.
-- **Đặt `unacknowledged_lock_timeout`.** Nếu bỏ trống, khóa của worker đã chết có thể bị giữ mãi.
-
-Ở production đặt `job_idle_timeout_ms` khoảng 30 phút. Khi chạy local, đặt 60 giây để thử tình huống worker chết mà không phải chờ. Nếu giá trị này ngắn hơn thời gian chạy job, job sẽ chạy hai lần cùng lúc, nên job phải idempotent.
-
-FastAPI gọi `await broker.startup()` và `await broker.shutdown()` trong `lifespan`.
-
-Thêm vào Compose:
-
-```yaml
-  worker:
-    build: { context: ., dockerfile: backend/Dockerfile }
-    command: taskiq worker backend.worker:broker --workers 1 --fs-discover
-    env_file: .env
-    depends_on:
-      redis: { condition: service_healthy }
-      migrate: { condition: service_completed_successfully }
-
-  scheduler:                  # chỉ chạy đúng một bản
-    build: { context: ., dockerfile: backend/Dockerfile }
-    command: taskiq scheduler backend.worker:scheduler --fs-discover --update-interval 5
-    env_file: .env
-    depends_on:
-      redis: { condition: service_healthy }
-```
-
-### 2.4 Job ingest idempotent
-
-Idempotent nghĩa là chạy một lần hay nhiều lần đều ra cùng kết quả.
-
-```python
-# modules/documents/tasks.py
-@broker.task(task_name="documents.ingest", retry_on_error=True)
-async def ingest_document(document_id: str, index_version: int) -> None:
-    ...
-```
-
-Các bước:
-
-1. Chuyển trạng thái `queued → processing`. Nếu `index_version` này đã `ready` thì thoát.
-2. Tải file từ R2, kiểm tra nội dung và số trang tối đa.
-3. Parse **từng trang**, lưu `document_pages`.
-4. Chia chunk, giữ `page_start` và `page_end`.
-5. Tạo ID chunk cố định: `uuid5(document_id, f"{index_version}:{chunk_index}")`.
-6. Embed theo lô, ghi chunk bằng upsert.
-7. Chuyển `ready`, rồi xóa chunk của phiên bản cũ.
-
-Phân loại lỗi:
-
-| Loại | Ví dụ | Xử lý |
-|---|---|---|
-| Tạm thời | Timeout, HTTP 429, 5xx | Raise để Taskiq thử lại |
-| Vĩnh viễn | PDF hỏng, có mật khẩu, không có chữ | `failed` kèm `error_code`, không thử lại |
-
-`error_code` để frontend hiện thông báo dễ hiểu. Chi tiết lỗi chỉ ghi trong log.
-
-`pypdf` chạy đồng bộ và tốn CPU, nên bọc bằng `asyncio.to_thread`. Phần tách dòng trong `chunker.py` hiện tại vẫn dùng tốt, chỉ cần viết lại để nhận từng trang.
-
-### 2.5 Dọn dẹp định kỳ
-
-Job này làm hai việc: sửa các document bị kẹt (ví dụ đã ghi database nhưng gửi job lỗi), và giúp Taskiq quét lại job bị bỏ dở.
-
-```python
-@broker.task(task_name="documents.sweep", schedule=[{"cron": "*/5 * * * *"}])
-async def sweep_documents() -> None:
-    ...
-```
-
-
-- `queued` quá 10 phút: gửi lại job.
-- `awaiting_upload` quá 1 giờ: xóa bản ghi và object nếu có.
-- `deleting`: xóa ở Qdrant, R2, rồi mới xóa trong Postgres.
-
-Gửi lại thừa cũng không sao, vì job đã idempotent.
+**Tiến độ:** đã làm xong. Cách hoạt động, lý do và các lỗi đã gặp nằm trong [tài liệu Giai đoạn 2](phases/phase-2-upload-worker.md). Cách tạo bucket R2 nằm trong [README](../README.md#environment-variables).
 
 ### Xong khi
 
-- [ ] `docker compose kill worker` giữa lúc ingest, bật lại thì tài liệu vẫn hoàn tất sau khi qua `idle_timeout` và một lần quét định kỳ.
-- [ ] Chạy job hai lần không tạo chunk trùng.
-- [ ] Upload một file hỏng không ảnh hưởng các file khác.
-- [ ] Ingest lại được từ file gốc mà không cần upload lại.
+- [x] `docker compose kill worker` giữa lúc ingest, bật lại thì sau khoảng 2 đến 3 phút tài liệu được xử lý lại từ đầu và hoàn tất.
+- [x] Chạy job hai lần không tạo chunk trùng.
+- [x] Upload một file hỏng không ảnh hưởng các file khác.
+- [x] Ingest lại được từ file gốc mà không cần upload lại.
 
 ---
 
@@ -1094,11 +932,13 @@ config = {
 - Trace chứa cả câu hỏi lẫn nội dung tài liệu. Dùng tham số `mask` của `Langfuse(...)` để che dữ liệu nhạy cảm, và nói rõ với user là bạn dùng dịch vụ này.
 - Langfuse lỗi thì chat vẫn phải chạy.
 
-### 4.8 Lưu token vào Postgres
+### 4.8 Hạn mức token
+
+Bảng `usage_events` và trang `/usage` đã có từ [Giai đoạn 2](phases/phase-2-upload-worker.md). Còn lại là hạn mức.
 
 Langfuse để **phân tích**, còn `usage_events` để **áp hạn mức**. Hạn mức không được phụ thuộc vào dịch vụ theo dõi.
 
-Lấy số token từ `usage_metadata` của từng `AIMessage` mới trong lượt chạy, vì một câu hỏi có thể gọi LLM nhiều lần. Kiểm tra hạn mức **trước** khi gọi LLM, và trả HTTP 429 khi hết.
+Khi chuyển sang LangChain, lấy số token từ `usage_metadata` của từng `AIMessage` mới, vì một câu hỏi có thể gọi LLM nhiều lần. Kiểm tra hạn mức **trước** khi gọi LLM, và trả HTTP 429 khi hết.
 
 ### Xong khi
 
@@ -1362,8 +1202,7 @@ Kiểm tra ngày 29/12/2026, trên bản sao tạm của repo.
 | `compose.yaml` ở mục 0.7 | Đã kiểm tra cú pháp, chưa chạy cả cụm cùng lúc |
 | `uv`, pytest, test RRF | Đã chạy |
 | Giai đoạn 1 (31/12/2026) | Test tích hợp với Postgres thật, và bấm thử giao diện bằng Edge trên cả cụm Compose với LLM và embedding giả; chưa thử API AI thật |
-| Presigned URL | Đã chạy; chưa upload lên R2 thật |
-| Taskiq: worker chết, retry, job định kỳ | Đã chạy với Redis thật |
+| Giai đoạn 2 (31/12/2026) | Đã chạy thật trên Compose: upload lên R2 từ trình duyệt Edge, tắt worker giữa chừng, xóa file trên R2; lỗi tạm thời chỉ thử trong test |
 | Qdrant hybrid và lọc workspace | Đã chạy với Qdrant thật, dense vector giả |
 | Chat agent, checkpointer, graph quiz | Đã chạy với Postgres thật và LLM giả |
 | OpenRouter (31/12/2026) | Đã gọi thật: chat bằng `anthropic/claude-sonnet-5.5`, embedding bằng `BAAI/bge-m3`, và luồng tải file rồi hỏi trên Compose; chưa thử qua LangChain |

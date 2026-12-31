@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 
 from backend.core.config import get_settings
 from backend.infra import openrouter
+from backend.infra.usage import record
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +50,7 @@ async def stream_message(
         logger.exception("LLM request failed")
         raise LLMUnavailable from exc
 
+    record("chat", usage)
     logger.info(
         "LLM %s used %s input and %s output tokens",
         model,
