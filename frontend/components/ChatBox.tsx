@@ -11,6 +11,9 @@ type ChatBoxProps = {
   activeSessionId: string | null;
   onSessionChange: (sessionId: string | null) => void;
   onSessionsChanged: () => void;
+  /** The documents to search in, out of all that can be searched. */
+  selectedIds: string[];
+  searchableCount: number;
 };
 
 const ERROR_TEXT = {
@@ -24,6 +27,8 @@ export default function ChatBox({
   activeSessionId,
   onSessionChange,
   onSessionsChanged,
+  selectedIds,
+  searchableCount,
 }: ChatBoxProps) {
   const { t } = useUi();
   const [question, setQuestion] = useState("");
@@ -38,6 +43,9 @@ export default function ChatBox({
   const requestRef = useRef<AbortController | null>(null);
   // The session this box is chatting in, whose messages are already on screen.
   const liveSessionRef = useRef<string | null>(null);
+
+  // With nothing selected, the AI answers from general knowledge and says so itself.
+  const allSelected = selectedIds.length > 0 && selectedIds.length === searchableCount;
 
   const hasMessages = useMemo(() => messages.length > 0, [messages]);
 
@@ -118,6 +126,7 @@ export default function ChatBox({
         workspaceId,
         activeSessionId,
         searchMode,
+        allSelected ? undefined : selectedIds,
         controller.signal,
       );
       for await (const event of events) {

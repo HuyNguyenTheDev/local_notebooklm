@@ -24,13 +24,13 @@ async def stream_message(
     payload = {
         "model": model,
         "messages": messages,
-        # OpenRouter needs the tool list even when the model may not call one.
-        "tools": tools,
-        "tool_choice": "auto" if allow_tools else "none",
         "max_tokens": _MAX_OUTPUT_TOKENS,
         # The answer comes from the documents, so long reasoning only adds cost and waiting.
         "reasoning": {"effort": "low"},
     }
+    if tools:
+        # After a tool call, OpenRouter needs the list even when the model may not call another one.
+        payload |= {"tools": tools, "tool_choice": "auto" if allow_tools else "none"}
     text = ""
     tool_calls: dict[int, dict] = {}
     reasoning: dict[int, dict] = {}

@@ -52,6 +52,20 @@ async def test_the_model_can_answer_without_searching(run):
     assert searches == []
 
 
+async def test_without_a_search_the_model_gets_no_tool(monkeypatch):
+    requests = []
+
+    async def stream_message(messages, tools, *, allow_tools):
+        requests.append((messages[0]["content"], tools, allow_tools))
+        yield {"role": "assistant", "content": "A database."}
+
+    monkeypatch.setattr(chat, "stream_message", stream_message)
+    steps = [step async for step in chat.run_chat_agent("What is Postgres?", [], None)]
+
+    assert steps == [Answer("A database.", [])]
+    assert requests == [(chat.GENERAL_PROMPT, [], False)]
+
+
 async def test_search_results_are_given_to_the_model(run):
     steps, requests, searches = await run([[call("cats?")], "They sleep."], [[CATS]])
 

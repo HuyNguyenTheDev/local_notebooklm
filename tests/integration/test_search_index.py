@@ -6,6 +6,7 @@ import pytest
 from qdrant_client import models
 from sqlalchemy import select
 
+from backend.ai.agents.chat import GENERAL_PROMPT
 from backend.core.db import open_session
 from backend.infra import qdrant
 from backend.infra.qdrant import SearchIndexError
@@ -17,9 +18,12 @@ from tests.integration.conftest import ask, create_workspace, upload
 TEXT = "Alembic runs migrations."
 
 
-def found(client, workspace, question=TEXT, mode="hybrid"):
-    events = ask(client, workspace, question, search_mode=mode)
+def sources(events):
     return next(event["sources"] for event in events if event["type"] == "sources")
+
+
+def found(client, workspace, question=TEXT, mode="hybrid"):
+    return sources(ask(client, workspace, question, search_mode=mode))
 
 
 @pytest.fixture
@@ -261,3 +265,54 @@ def embedding_can_fail(monkeypatch):
         raise RuntimeError("embedding service is down")
 
     return lambda: monkeypatch.setattr("backend.infra.embeddings._call_embed_api", fail)
+
+
+# Searching in selected documents
+
+
+@pytest.fixture
+def many_better_matches(client, workspace, llm_calls):
+    """One document that fits a little, and another one with many chunks that fit much better."""
+    rules = [f"Annual leave rule {number}. " + "Annual leave. " * 60 for number in range(30)]
+    best = "\n\n".join(rules)
+    chosen, _ = upload(client, workspace, ("chosen.md", "Leave the key here."), ("other.md", best))
+    return chosen["id"]
+
+
+@pytest.mark.parametrize("mode", ["vector", "bm25", "hybrid"])
+def test_only_selected_documents_are_searched(client, workspace, many_better_matches, mode):
+    question = {"question": "Annual leave", "search_mode": mode}
+
+    everything = ask(client, workspace, **question)
+    selected = ask(client, workspace, **question, document_ids=[many_better_matches])
+
+    # Without a selection, the other document takes every place.
+    assert "Leave the key here." not in sources(everything)
+    assert sources(selected) == ["Leave the key here."]
+
+
+def test_several_documents_can_be_selected(client, workspace, llm_calls):
+    files = [("a.md", "Red apple."), ("b.md", "Green apple."), ("c.md", "Old apple.")]
+    first, second, _ = upload(client, workspace, *files)
+
+    events = ask(client, workspace, "apple", document_ids=[first["id"], second["id"]])
+
+    assert sorted(sources(events)) == ["Green apple.", "Red apple."]
+
+
+def test_selecting_a_document_of_another_workspace_finds_nothing(client, workspace, llm_calls):
+    [document] = upload(client, workspace, ("a.md", TEXT))
+    other = create_workspace(client)
+
+    assert sources(ask(client, workspace, TEXT, document_ids=[document["id"]])) == [TEXT]
+    assert sources(ask(client, other, TEXT, document_ids=[document["id"]])) == []
+
+
+def test_without_a_selection_the_model_answers_without_the_documents(
+    client, workspace, llm_calls, embedding_is_down
+):
+    events = ask(client, workspace, "What is Postgres?", document_ids=[])
+
+    assert [event["type"] for event in events] == ["session", "token", "token", "sources", "done"]
+    assert sources(events) == []
+    assert llm_calls[0][0]["content"] == GENERAL_PROMPT

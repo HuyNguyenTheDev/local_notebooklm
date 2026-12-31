@@ -135,11 +135,11 @@ def llm_calls(monkeypatch):
     """
     calls = []
 
-    async def stream_message(messages, _tools, *, allow_tools):
+    async def stream_message(messages, tools, *, allow_tools):
         calls.append(messages.copy())
         record("chat", {"prompt_tokens": 100, "completion_tokens": 20, "cost": 0.001})
         question = messages[-1]["content"]
-        if messages[-1]["role"] == "user" and not question.startswith("Hello"):
+        if tools and messages[-1]["role"] == "user" and not question.startswith("Hello"):
             arguments = json.dumps({"query": question, "keywords": question})
             function = {"name": "search_documents", "arguments": arguments}
             yield {"role": "assistant", "tool_calls": [{"id": "call", "function": function}]}

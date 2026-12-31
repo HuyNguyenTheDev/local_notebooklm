@@ -1,6 +1,7 @@
 """Find the chunks that best match a question: by meaning (vector), by words (BM25), or both."""
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID
@@ -34,8 +35,12 @@ async def search_chunks(
     keywords: str,
     mode: SearchMode,
     limit: int,
+    document_ids: Sequence[UUID] | None = None,
 ) -> list[RetrievedChunk]:
-    """Vector search uses the query, BM25 uses the keywords."""
+    """Vector search uses the query, BM25 uses the keywords.
+
+    Without document IDs, this searches the whole workspace.
+    """
     embedding = None
     if mode != "bm25":
         try:
@@ -51,6 +56,7 @@ async def search_chunks(
             embedding=embedding,
             keywords=None if mode == "vector" else keywords,
             limit=limit,
+            document_ids=document_ids,
         )
     except qdrant.SearchIndexError as exc:
         raise SearchUnavailable from exc

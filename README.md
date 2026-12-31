@@ -15,6 +15,7 @@ Local NotebookLM is a self-hosted document Q&A app inspired by NotebookLM. It le
 - Persistent chat sessions and chat history per workspace.
 - Token usage page: tokens, real cost, speed and success rate per task and model, with CSV export.
 - Hybrid search in Qdrant: by meaning (vectors) and by exact words (BM25), with a measured quality.
+- Choose which documents a question is about, or search all of them.
 - PostgreSQL for all other data, versioned with Alembic migrations.
 - Clean split between Next.js frontend and FastAPI backend.
 
@@ -309,7 +310,7 @@ These paths start with `/workspaces/{workspace_id}`:
 3. Upload PDF/TXT/MD files.
 4. Wait for the source status to become `Indexed`.
 5. Inspect content or chunks from the Sources view if needed.
-6. Ask questions in Chat.
+6. Ask questions in Chat. Untick documents in the Knowledge Base list to leave them out of the search. With none ticked, the AI answers from general knowledge.
 7. Turn off Hybrid to search only by meaning, without exact words.
 
 ## Development Commands

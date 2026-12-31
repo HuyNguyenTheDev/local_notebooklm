@@ -31,6 +31,21 @@ từ khóa ──────────────► tìm theo từ (BM25) �
 - Cách tìm mặc định là Hybrid, tức dùng cả hai. Embedding hỏng thì Hybrid vẫn chạy bằng BM25.
 - Postgres kiểm tra lại `workspace_id` khi lấy chữ. Chunk đã xóa hoặc của workspace khác không bao giờ được trả về, dù Qdrant nói gì.
 
+### Chọn tài liệu để tìm
+
+Mỗi tài liệu đã xử lý xong có một ô tick trong "Kho tri thức". Mặc định tất cả đều được tick.
+
+| Đang tick | Web gửi `document_ids` | Tìm trong |
+|---|---|---|
+| Tất cả | không gửi | cả workspace |
+| Một vài tài liệu | danh sách ID | chỉ những tài liệu đó |
+| Không tài liệu nào | danh sách rỗng | không tìm, AI trả lời bằng kiến thức chung |
+
+- **Pre-filter:** Qdrant lọc trong lúc tìm, ở cả hai cách tìm. Nếu tìm xong mới lọc (post-filter), tài liệu không được tick có thể chiếm hết chỗ và không còn kết quả nào.
+- AI chỉ chọn từ để tìm, không đổi được danh sách. Điều kiện `workspace_id` luôn có, nên gửi ID của người khác cũng không ra gì.
+- Khi không tick gì, AI không có công cụ tìm và dùng một prompt riêng (`GENERAL_PROMPT`): không được đoán nội dung tài liệu, và thêm một câu ngắn ở cuối để nhắc rằng chưa có tài liệu nào được chọn. Workspace chưa có tài liệu cũng chạy theo cách này.
+- Giao diện nhớ những tài liệu bị **bỏ tick**, nên tài liệu mới upload tự được tick. Tải lại trang thì trở về tick tất cả.
+
 ### Cấu hình Qdrant
 
 - **HNSW** là mạng nối mỗi vector với các vector gần nó, nên không phải so với toàn bộ. `m=0, payload_m=16` xây một mạng riêng cho từng workspace.
@@ -100,7 +115,8 @@ uv run python -m evals.retrieval
 3. `backend/modules/documents/ingest.py` (hàm `ingest_document`): ghi vào hai nơi.
 4. `backend/modules/documents/tasks.py` (hàm `finish_deletions`): dọn sau khi xóa.
 5. `backend/modules/documents/reindex.py` và `backend/cli.py`: dựng lại index.
-6. `evals/retrieval.py`, `evals/golden.jsonl`, `evals/corpus/`: phần chấm điểm.
+6. `frontend/app/workspace/[workspaceId]/page.tsx` (biến `deselectedIds`) và `frontend/components/KnowledgeList.tsx`: các ô tick.
+7. `evals/retrieval.py`, `evals/golden.jsonl`, `evals/corpus/`: phần chấm điểm.
 
 ## Vì sao làm như vậy
 
@@ -119,13 +135,15 @@ uv run python -m evals.retrieval
 
 - Nâng cấp thật: diễn tập trên bản sao của database, rồi mới chạy trên database thật; index được dựng lại đủ, tin nhắn và tài liệu còn nguyên.
 - Trên trình duyệt Edge với R2, OpenRouter và Qdrant thật: upload 3 tài liệu, hỏi tiếng Việt trên tài liệu tiếng Anh, hỏi mã lỗi. Xóa tài liệu và workspace thì vector cũng mất.
-- Test tự động với Qdrant thật, embedding giả: Qdrant hỏng lúc ghi, lúc tìm và lúc xóa; không lẫn workspace; mất index rồi dựng lại; tài liệu xong đúng lúc đang dựng lại; dựng lại thất bại.
+- Cũng trên Edge: hỏi cùng một câu khi tick tất cả và khi bỏ tick một tài liệu, upload thêm lúc đang lọc, bỏ tick hết rồi hỏi kiến thức chung và hỏi về tài liệu, tải lại trang.
+- Test tự động với Qdrant thật, embedding giả: Qdrant hỏng lúc ghi, lúc tìm và lúc xóa; không lẫn workspace; tài liệu không được tick khớp câu hỏi hơn hẳn; mất index rồi dựng lại; tài liệu xong đúng lúc đang dựng lại; dựng lại thất bại.
 
 ## Giới hạn hiện tại
 
 - Bộ câu hỏi nhỏ và khá dễ: hybrid cũ đã đạt 0,99, nên khó thấy thêm cải thiện. Khi có tài liệu thật khó hơn, nên thêm câu hỏi vào `golden.jsonl`.
 - 10 câu không có đáp án trong `golden.jsonl` chưa được dùng. Chúng dành cho việc chấm câu trả lời ở Giai đoạn 4.
-- Chưa đo với hàng chục nghìn chunk, là lúc HNSW thật sự được dùng.
+- Chưa đo với hàng chục nghìn chunk, là lúc HNSW thật sự được dùng. Nếu khi đó lọc theo tài liệu bị tìm sót, thử bật ACORN, tùy chọn của Qdrant cho việc tìm có bộ lọc.
+- Lịch sử chat không bị lọc: AI vẫn nhớ điều đã nói ở câu trước, dù tài liệu đó vừa bị bỏ tick. Mở chat mới để tách hẳn.
 - Đổi `EMBED_MODEL` mà quên chạy `reindex` thì kết quả tìm sai và không có cảnh báo.
 - Nếu index không còn mà OpenRouter đang lỗi, `migrate` thất bại và API không khởi động cho tới khi chạy lại được.
 - Không quay lại bản trước Giai đoạn 3 bằng `alembic downgrade` được, phải khôi phục từ bản sao lưu.

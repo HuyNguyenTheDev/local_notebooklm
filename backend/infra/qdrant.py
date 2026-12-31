@@ -53,17 +53,36 @@ def get_client() -> AsyncQdrantClient:
 
 
 async def search(
-    workspace_id: UUID, *, embedding: list[float] | None, keywords: str | None, limit: int
+    workspace_id: UUID,
+    *,
+    embedding: list[float] | None,
+    keywords: str | None,
+    limit: int,
+    document_ids: Sequence[UUID] | None = None,
 ) -> list[UUID]:
-    """Return the IDs of the best chunks, best first. With both inputs, the results are merged."""
+    """Return the IDs of the best chunks, best first. With both inputs, the results are merged.
+
+    Without document IDs, this searches the whole workspace.
+    """
     workspace = models.Filter(must=[_matches("workspace_id", workspace_id)])
+    # Qdrant applies this while it searches. Filtering the results afterwards could leave nothing,
+    # because better matches in other documents would already have taken all the places.
+    scope = workspace
+    if document_ids is not None:
+        any_document = models.MatchAny(any=[str(document_id) for document_id in document_ids])
+        scope = models.Filter(
+            must=[
+                _matches("workspace_id", workspace_id),
+                models.FieldCondition(key="document_id", match=any_document),
+            ]
+        )
     searches = []
     if embedding is not None:
         searches.append(
             models.Prefetch(
                 query=embedding,
                 using="dense",
-                filter=workspace,
+                filter=scope,
                 score_threshold=_MIN_SIMILARITY,
                 limit=_CANDIDATES,
             )
@@ -73,8 +92,9 @@ async def search(
             models.Prefetch(
                 query=_bm25(keywords),
                 using="bm25",
-                filter=workspace,
-                # How rare a word is depends only on the documents of this workspace.
+                filter=scope,
+                # How rare a word is depends on all documents of this workspace. Two or three
+                # selected ones would be too few to tell.
                 params=models.SearchParams(idf=models.IdfCorpusParams(corpus=workspace)),
                 limit=_CANDIDATES,
             )
