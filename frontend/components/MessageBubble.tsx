@@ -1,3 +1,4 @@
+import Markdown from "@/components/Markdown";
 import { ChatMessage } from "@/lib/api";
 
 type MessageBubbleProps = {
@@ -39,13 +40,17 @@ export default function MessageBubble({ message }: MessageBubbleProps) {
       {/* Bubble */}
       <div
         className={[
-          "max-w-[78%] rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-sm",
+          "min-w-0 max-w-[78%] rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-sm",
           isUser
             ? "bg-primary text-on-primary rounded-br-sm"
             : "bg-white dark:bg-slate-800 text-on-surface dark:text-slate-100 border border-outline-variant/20 rounded-bl-sm",
         ].join(" ")}
       >
-        <p className="whitespace-pre-wrap">{message.content}</p>
+        {isUser ? (
+          <p className="whitespace-pre-wrap">{message.content}</p>
+        ) : (
+          <Markdown text={message.content} />
+        )}
         {sources.length > 0 && (
           <details className="mt-3 rounded-lg border border-outline-variant/20 bg-surface-container-low dark:bg-slate-900/60">
             <summary className="cursor-pointer px-3 py-2 text-[11px] font-semibold text-on-surface-variant hover:text-primary">
