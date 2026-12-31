@@ -416,6 +416,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: 0.12.5  # keep in sync with backend/Dockerfile
       - run: uv sync --locked
       - run: uv run ruff check backend tests
       - run: uv run pytest -q

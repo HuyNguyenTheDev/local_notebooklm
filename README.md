@@ -136,7 +136,7 @@ local_notebooklm/
 With Docker, you only need Docker, a Supabase project, and the AI endpoints. Without Docker, you also need:
 
 - Node.js 20 LTS or newer.
-- Python 3.12 or newer and [uv](https://docs.astral.sh/uv/).
+- [uv](https://docs.astral.sh/uv/), which installs Python 3.12 if needed.
 - npm.
 - Supabase project with Postgres extensions enabled by `supabase_migration.sql`.
 - Running LLM API and embedding API endpoints.
