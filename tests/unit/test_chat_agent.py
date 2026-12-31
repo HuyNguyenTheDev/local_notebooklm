@@ -113,4 +113,4 @@ def test_history_is_trimmed_and_starts_with_the_user():
     messages = chat.build_messages("Q?", history)
 
     assert messages[0]["role"] == "system"
-    assert [m["content"] for m in messages[1:]] == ["6", "7", "8", "9", "unanswered", "Q?"]
+    assert [m["content"] for m in messages[1:]] == [*"23456789", "unanswered", "Q?"]

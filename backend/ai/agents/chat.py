@@ -15,7 +15,7 @@ from backend.infra.llm import LLMUnavailable, stream_message
 
 logger = logging.getLogger(__name__)
 
-_MAX_HISTORY_MESSAGES = 6
+_MAX_HISTORY_MESSAGES = 10
 _MAX_SEARCHES = 4  # Per question. Stops the model from searching forever.
 
 SYSTEM_PROMPT = """Bạn là trợ lý AI hỏi đáp về các tài liệu mà người dùng đã tải lên.
