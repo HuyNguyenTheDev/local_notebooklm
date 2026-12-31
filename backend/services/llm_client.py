@@ -1,31 +1,16 @@
 """
 services/llm_client.py - LLM client for RAG chat.
 
-Current: DPO Model via ngrok
-- POST {BASE_URL}/generate to get job_id
-- Poll {BASE_URL}/result/{job_id} until done
-
-Legacy (commented out): Worker LLM API
-- POST {LLM_API_URL}
-- JSON: {"prompt": "...", "systemPrompt": "..."}
+POST {LLM_API_URL} with JSON: {"prompt": "...", "systemPrompt": "..."}
 """
 
 from __future__ import annotations
 
-import asyncio
-import time
-from typing import Iterable
+from collections.abc import Iterable
 
 import httpx
-import requests
 
 from backend.config import LLM_API_KEY, LLM_API_URL
-
-
-# ==========================================
-# CẤU HÌNH (COMMENTED OUT - DPO MODEL NGROK)
-# ==========================================
-# DPO_MODEL_BASE_URL = "https://unamendable-shawanda-unregrettably.ngrok-free.dev"
 
 # ==========================================
 # LLAMA 3.1 SYSTEM PROMPT (OPTIMIZED)
@@ -39,89 +24,6 @@ Hướng dẫn:
 3. Hỗ trợ các ngôn ngữ: Tiếng Việt, Tiếng Anh.
 4. Không bao giờ bịa đặt thông tin. Chỉ sử dụng Context + Lịch sử hội thoại.
 5. Từ chối các câu hỏi nhạy cảm hoặc không liên quan đến chủ đề IT.
-"""
-
-
-# ==========================================
-# DPO MODEL INTEGRATION (LLaMA 3.1) - COMMENTED OUT
-# ==========================================
-"""
-async def ask_llm(
-    question: str,
-    context: str,
-    history: Iterable[dict] | None = None,
-) -> str:
-    \"\"\"Send a RAG prompt to DPO model via ngrok.\"\"\"
-    prompt = _build_rag_prompt(question=question, context=context, history=history or [])
-    
-    try:
-        # 1. Gửi prompt lên /generate endpoint để lấy job_id
-        job_id = await _get_job_id(prompt)
-        if not job_id:
-            return "❌ Không thể lấy Job ID từ DPO Model."
-        
-        # 2. Poll /result/{job_id} cho đến khi done
-        result = await _poll_result(job_id)
-        return result
-    
-    except Exception as exc:
-        print(f"[ERROR] DPO Model request failed: {exc}")
-        return f"❌ Lỗi kết nối DPO Model: {exc}"
-
-
-async def _get_job_id(prompt: str) -> str | None:
-    \"\"\"POST /generate để lấy job_id\"\"\"
-    try:
-        # Chạy request trong thread pool vì requests không async
-        loop = asyncio.get_event_loop()
-        response = await loop.run_in_executor(
-            None,
-            lambda: requests.post(
-                f"{DPO_MODEL_BASE_URL}/generate",
-                json={"text": prompt},
-                timeout=10
-            )
-        )
-        response.raise_for_status()
-        data = response.json()
-        return data.get("job_id")
-    except Exception as e:
-        print(f"[ERROR] _get_job_id failed: {e}")
-        return None
-
-
-async def _poll_result(job_id: str, max_polls: int = 60) -> str:
-    \"\"\"Poll /result/{job_id} cho đến khi done (tối đa 60 lần, mỗi 2 giây)\"\"\"
-    loop = asyncio.get_event_loop()
-    
-    for attempt in range(max_polls):
-        try:
-            response = await loop.run_in_executor(
-                None,
-                lambda: requests.get(
-                    f"{DPO_MODEL_BASE_URL}/result/{job_id}",
-                    timeout=10
-                )
-            )
-            response.raise_for_status()
-            result_data = response.json()
-            status = result_data.get("status")
-            
-            if status == "done":
-                return result_data.get("result", "")
-            elif status == "error":
-                return f"❌ Server error: {result_data.get('result')}"
-            
-            # Chờ 2 giây trước khi poll lại
-            await asyncio.sleep(2)
-            
-        except Exception as e:
-            print(f"[ERROR] _poll_result attempt {attempt + 1} failed: {e}")
-            if attempt == max_polls - 1:
-                return f"❌ Poll timeout sau {max_polls} attempts"
-            await asyncio.sleep(2)
-    
-    return "❌ Poll timeout - model không trả lời kịp thời"
 """
 
 

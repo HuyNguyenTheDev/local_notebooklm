@@ -11,9 +11,10 @@ POST /upload
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from pathlib import Path
-from typing import List
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, UploadFile
@@ -29,12 +30,12 @@ UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 router = APIRouter(prefix="/upload", tags=["upload"])
 
 
-@router.post("", response_model=List[DocumentPreview])
+@router.post("", response_model=list[DocumentPreview])
 async def upload_files(
     background_tasks: BackgroundTasks,
-    files: List[UploadFile] = File(...),
-    workspace_id: str = Form(...),
-) -> List[DocumentPreview]:
+    files: Annotated[list[UploadFile], File()],
+    workspace_id: Annotated[str, Form()],
+) -> list[DocumentPreview]:
     """
     Upload 1 hoặc nhiều file vào workspace.
     File được lưu tạm → ingest pipeline chạy background.
@@ -43,7 +44,7 @@ async def upload_files(
     if not files:
         raise HTTPException(status_code=400, detail="No files provided")
 
-    results: List[DocumentPreview] = []
+    results: list[DocumentPreview] = []
 
     resolved_workspace_id = await resolve_workspace_id(workspace_id, create_if_missing=True)
     if resolved_workspace_id is None:
@@ -65,7 +66,7 @@ async def upload_files(
         file_id = uuid.uuid4()
         stored_name = f"{file_id}{ext}"
         stored_path = UPLOADS_DIR / stored_name
-        stored_path.write_bytes(content)
+        await asyncio.to_thread(stored_path.write_bytes, content)
 
         # Insert bản ghi vào DB (status='pending')
         file_type = ext.lstrip(".")

@@ -1,0 +1,6 @@
+# Loaded automatically for local development: live reload for the API.
+services:
+  api:
+    command: uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+    environment: { WATCHFILES_FORCE_POLLING: "true" }
+    volumes: ["./backend:/app/backend"]

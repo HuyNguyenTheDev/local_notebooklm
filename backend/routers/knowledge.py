@@ -14,7 +14,6 @@ Endpoints:
 
 from __future__ import annotations
 
-from typing import List
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
@@ -43,8 +42,8 @@ router = APIRouter(prefix="/documents", tags=["knowledge"])
 # ---------------------------------------------------------------------------
 
 
-@router.get("/workspaces", response_model=List[WorkspacePreview])
-async def get_workspaces() -> List[WorkspacePreview]:
+@router.get("/workspaces", response_model=list[WorkspacePreview])
+async def get_workspaces() -> list[WorkspacePreview]:
     rows = await list_workspaces()
     return [_row_to_workspace(r) for r in rows]
 
@@ -57,8 +56,8 @@ async def create_workspace_endpoint(body: WorkspaceCreate) -> WorkspacePreview:
     return _row_to_workspace(row)
 
 
-@router.get("/workspaces/search", response_model=List[WorkspacePreview])
-async def search_workspaces_endpoint(q: str = Query(default="")) -> List[WorkspacePreview]:
+@router.get("/workspaces/search", response_model=list[WorkspacePreview])
+async def search_workspaces_endpoint(q: str = Query(default="")) -> list[WorkspacePreview]:
     rows = await search_workspaces(q.strip())
     return [_row_to_workspace(r) for r in rows]
 
@@ -82,8 +81,8 @@ async def remove_workspace(workspace_id: str) -> dict:
 # ---------------------------------------------------------------------------
 
 
-@router.get("", response_model=List[DocumentPreview])
-async def get_documents(workspace_id: str = Query(...)) -> List[DocumentPreview]:
+@router.get("", response_model=list[DocumentPreview])
+async def get_documents(workspace_id: str = Query(...)) -> list[DocumentPreview]:
     resolved = await resolve_workspace_id(workspace_id)
     if resolved is None:
         raise HTTPException(status_code=404, detail="Workspace not found")
@@ -121,8 +120,8 @@ async def get_document_content(file_id: UUID) -> dict:
     }
 
 
-@router.get("/{file_id}/chunks", response_model=List[ChunkRecord])
-async def get_document_chunks(file_id: UUID) -> List[ChunkRecord]:
+@router.get("/{file_id}/chunks", response_model=list[ChunkRecord])
+async def get_document_chunks(file_id: UUID) -> list[ChunkRecord]:
     """Tra ve danh sach chunks da tao cua file."""
     row = await get_file(file_id)
     if not row:

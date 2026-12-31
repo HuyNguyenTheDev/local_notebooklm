@@ -15,7 +15,6 @@ import httpx
 from backend.config import (
     EMBED_MODEL,
     EMBEDDING_API_URL,
-    EMBEDDING_DIM,
     OPENROUTER_API_KEY,
     OPENROUTER_SITE_NAME,
     OPENROUTER_SITE_URL,

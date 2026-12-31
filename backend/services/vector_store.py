@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from typing import Optional
 from uuid import UUID
 
 from backend.database import get_db_pool, get_supabase_client
@@ -47,14 +46,14 @@ async def list_workspaces() -> list[dict]:
     return result.data
 
 
-async def get_workspace_by_name(name: str) -> Optional[dict]:
+async def get_workspace_by_name(name: str) -> dict | None:
     """Lấy workspace theo tên (name unique)."""
     sb = get_supabase_client()
     result = sb.table("workspaces").select("*").eq("name", name).execute()
     return result.data[0] if result.data else None
 
 
-async def resolve_workspace_id(workspace_key: str, create_if_missing: bool = False) -> Optional[UUID]:
+async def resolve_workspace_id(workspace_key: str, create_if_missing: bool = False) -> UUID | None:
     """Nhận UUID hoặc name, trả về UUID nếu tìm thấy."""
     try:
         return UUID(workspace_key)
@@ -111,7 +110,7 @@ async def create_file_record(
     workspace_id: UUID,
     filename: str,
     file_type: str,
-    raw_text: Optional[str] = None,
+    raw_text: str | None = None,
     parse_status: str = "pending",
 ) -> dict:
     """Insert bản ghi file mới vào bảng `files`."""
@@ -154,7 +153,7 @@ async def list_files(workspace_id: UUID) -> list[dict]:
     return result.data
 
 
-async def get_file(file_id: UUID) -> Optional[dict]:
+async def get_file(file_id: UUID) -> dict | None:
     """Lấy 1 file theo ID."""
     sb = get_supabase_client()
     result = sb.table("files").select("*").eq("id", str(file_id)).execute()
@@ -208,7 +207,7 @@ async def create_chat_session(workspace_id: UUID, title: str = "New chat") -> di
     return result.data[0]
 
 
-async def get_chat_session(session_id: UUID) -> Optional[dict]:
+async def get_chat_session(session_id: UUID) -> dict | None:
     """Get one chat session by ID."""
     sb = get_supabase_client()
     result = sb.table("chat_sessions").select("*").eq("id", str(session_id)).execute()
@@ -258,7 +257,7 @@ async def insert_chat_message(
     session_id: UUID,
     role: str,
     content: str,
-    source_chunks: Optional[list[UUID]] = None,
+    source_chunks: list[UUID] | None = None,
 ) -> dict:
     """Insert one chat message."""
     sb = get_supabase_client()
@@ -315,7 +314,7 @@ async def insert_chunks(
             "embed_model": embed_model,
         }
         for idx, (content, embedding, token_count) in enumerate(
-            zip(chunks, embeddings, token_counts)
+            zip(chunks, embeddings, token_counts, strict=True)
         )
     ]
 

@@ -59,7 +59,7 @@ Ask questions against uploaded sources and review answers with retrieved context
 
 | Layer | Libraries / Tools |
 | --- | --- |
-| Frontend | Next.js `15.2.4`, React `19.0.0`, TypeScript `5.8.2`, Tailwind CSS `3.4.17` |
+| Frontend | Next.js `15.5.31`, React `19.1.10`, TypeScript `5.8.2`, Tailwind CSS `3.4.17` |
 | Backend API | FastAPI `0.116.1`, Uvicorn `0.35.0`, Pydantic `2.11.7` |
 | Database | Supabase, PostgreSQL, `asyncpg`, `psycopg`, `pgvector` |
 | Document parsing | `pypdf`, TXT/Markdown parser, optional external PDF parser API |
@@ -111,15 +111,20 @@ local_notebooklm/
 │   ├── services/                # Ingest, parsing, embeddings, vector store, LLM client
 │   ├── models/                  # Pydantic request/response models
 │   ├── data/uploads/.gitkeep    # Local temporary upload folder
-│   └── requirements.txt
+│   └── Dockerfile
 ├── frontend/
 │   ├── app/                     # Next.js App Router pages
 │   ├── components/              # UI components
 │   ├── lib/                     # API client and UI helpers
 │   ├── public/                  # Runtime static assets
+│   ├── Dockerfile
 │   └── package.json
+├── tests/                       # Backend tests (pytest)
 ├── docs/
 │   └── images/features/         # README demo screenshots
+├── compose.yaml                 # Containers for the whole stack
+├── compose.override.yaml        # Live reload for local development
+├── pyproject.toml, uv.lock      # Python dependencies and tool settings
 ├── supabase_migration.sql       # One-shot Supabase schema migration
 ├── .env.example                 # Backend/root environment template
 ├── .gitignore
@@ -128,8 +133,10 @@ local_notebooklm/
 
 ## Requirements
 
+With Docker, you only need Docker, a Supabase project, and the AI endpoints. Without Docker, you also need:
+
 - Node.js 20 LTS or newer.
-- Python 3.10 or newer.
+- Python 3.12 or newer and [uv](https://docs.astral.sh/uv/).
 - npm.
 - Supabase project with Postgres extensions enabled by `supabase_migration.sql`.
 - Running LLM API and embedding API endpoints.
@@ -188,32 +195,25 @@ git clone https://github.com/HuyNguyenTheDev/local_notebooklm.git
 cd local_notebooklm
 ```
 
-Install backend dependencies:
+Create a root `.env` as described in [Environment Variables](#environment-variables).
+
+### Option A: Docker
+
+Only Docker is required:
 
 ```bash
-python -m venv .venv
+docker compose up --build
 ```
 
-Windows PowerShell:
+If your LLM API runs on your own machine, set `LLM_API_URL=http://host.docker.internal:8001`, because `127.0.0.1` inside a container is the container itself.
 
-```powershell
-.\.venv\Scripts\Activate.ps1
-pip install --upgrade pip
-pip install -r backend/requirements.txt
-```
+### Option B: Without Docker
 
-macOS/Linux:
+Install [uv](https://docs.astral.sh/uv/), then start the backend from the repository root:
 
 ```bash
-source .venv/bin/activate
-pip install --upgrade pip
-pip install -r backend/requirements.txt
-```
-
-Start the backend from the repository root:
-
-```bash
-uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
+uv sync
+uv run uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 Install and run the frontend:
@@ -275,7 +275,7 @@ http://127.0.0.1:8000/redoc
 Backend:
 
 ```bash
-uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
+uv run uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 Frontend:
@@ -283,6 +283,13 @@ Frontend:
 ```bash
 cd frontend
 npm run dev
+```
+
+Lint and tests:
+
+```bash
+uv run ruff check backend tests
+uv run pytest
 ```
 
 Production frontend build:

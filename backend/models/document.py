@@ -2,11 +2,10 @@
 models/document.py - Pydantic schemas for workspace, documents, and chat.
 """
 
-from typing import Literal, Optional
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel
-
 
 # ---------------------------------------------------------------------------
 # Workspace
@@ -32,7 +31,7 @@ class DocumentPreview(BaseModel):
     filename: str
     file_type: str
     parse_status: str
-    preview: Optional[str] = None
+    preview: str | None = None
     created_at: str
 
 
@@ -43,7 +42,7 @@ class DocumentPreview(BaseModel):
 class ChatRequest(BaseModel):
     question: str
     workspace_id: str
-    session_id: Optional[UUID] = None
+    session_id: UUID | None = None
     search_mode: Literal["vector", "bm25", "hybrid"] = "vector"
 
 
@@ -56,7 +55,7 @@ class ChatResponse(BaseModel):
 
 class ChatSessionCreate(BaseModel):
     workspace_id: str
-    title: Optional[str] = None
+    title: str | None = None
 
 
 class ChatSessionUpdate(BaseModel):

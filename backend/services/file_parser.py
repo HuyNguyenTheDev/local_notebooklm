@@ -7,6 +7,7 @@ Chien luoc:
     3. txt / md -> doc thang.
 """
 
+import asyncio
 from pathlib import Path
 
 import httpx
@@ -27,14 +28,14 @@ async def parse_file_async(file_path: Path) -> str:
         return await _parse_pdf_async(file_path)
 
     # Đọc txt/md và lọc bỏ null character (\u0000) để tránh lỗi PostgreSQL
-    text = file_path.read_text(encoding="utf-8", errors="replace")
+    text = await asyncio.to_thread(file_path.read_text, encoding="utf-8", errors="replace")
     return text.replace("\x00", "")
 
 
 async def _parse_pdf_async(file_path: Path) -> str:
     # 1) Uu tien pypdf local
     try:
-        local_text = _parse_pdf_local(file_path)
+        local_text = await asyncio.to_thread(_parse_pdf_local, file_path)
         if local_text.strip():
             return local_text
     except Exception as exc:
@@ -51,12 +52,12 @@ async def _parse_pdf_async(file_path: Path) -> str:
 
 
 async def _call_pdf_api(file_path: Path) -> str:
+    content = await asyncio.to_thread(file_path.read_bytes)
     async with httpx.AsyncClient(timeout=120) as client:
-        with open(file_path, "rb") as f:
-            response = await client.post(
-                PDF_PARSE_API_URL,
-                files={"file": (file_path.name, f, "application/pdf")},
-            )
+        response = await client.post(
+            PDF_PARSE_API_URL,
+            files={"file": (file_path.name, content, "application/pdf")},
+        )
         response.raise_for_status()
         data = response.json()
         return data.get("text") or data.get("content") or ""
