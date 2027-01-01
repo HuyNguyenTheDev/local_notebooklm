@@ -24,7 +24,10 @@ services:
     # Only this service builds the shared image. Every other backend service depends on it. If several
     # services build the same image at once, Docker can fail with "already exists".
     build: { context: ., dockerfile: backend/Dockerfile }
-    command: ["sh", "-c", "alembic upgrade head && python -m backend.cli reindex --if-missing"]
+    command:
+      - sh
+      - -c
+      - alembic upgrade head && python -m backend.cli setup-memory && python -m backend.cli reindex --if-missing
     depends_on:
       postgres: { condition: service_healthy }
       qdrant: { condition: service_healthy }

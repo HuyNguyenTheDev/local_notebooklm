@@ -45,7 +45,7 @@ Trình duyệt ──► Next.js
 | Vector | Qdrant | Dựng lại được từ Postgres |
 | File | Cloudflare R2 | Bucket riêng tư, tương thích S3 |
 | Job nền | Redis, Taskiq (worker và scheduler) | Hợp với code async |
-| Agent | LangChain `create_agent`, LangGraph | Lưu state bằng Postgres checkpointer |
+| Agent | LangGraph | Lưu state bằng Postgres checkpointer |
 | LLM, embedding | OpenRouter, `BAAI/bge-m3` | LLM bắt buộc hỗ trợ tool calling |
 | Theo dõi AI | Langfuse Cloud, sau đó tự host | Bản tự host cần thêm ClickHouse, Redis, S3 |
 | Chất lượng | pytest, Ruff, mypy, Playwright, GitHub Actions | |
@@ -516,7 +516,7 @@ Với database ngoài mạng nội bộ, **bật TLS có kiểm tra chứng ch�
 | `deletions` | `id`, `workspace_id`, `document_id`, `created_at` |
 | `chunks` | `id`, `document_id`, `workspace_id`, `chunk_index`, `page_start`, `page_end`, `content`, `token_count` |
 | `chat_sessions` | `id`, `workspace_id`, `user_id`, `title` |
-| `messages` | `id`, `session_id`, `role`, `content`, `source_chunks`, `status`, `trace_id` |
+| `messages` | `id`, `session_id`, `role`, `content`, `source_chunks`, `steps` (JSONB), `status`, `trace_id` |
 | `study_artifacts` | `id`, `workspace_id`, `kind`, `status`, `input` (JSONB), `output` (JSONB) |
 | `usage_events` | `id`, `user_id`, `workspace_id`, `document_id`, `chat_session_id`, `feature`, `model`, `status`, `input_tokens`, `output_tokens`, `cost_usd`, `latency_ms`, `created_at` |
 
@@ -609,7 +609,7 @@ Mọi URL dữ liệu bắt đầu bằng `/workspaces/{workspace_id}` và đi q
 
 **Học:** object storage, presigned URL, message queue, idempotency, retry.
 
-**Tiến độ:** đã làm xong. Cách hoạt động, lý do và các lỗi đã gặp nằm trong [tài liệu Giai đoạn 2](phases/phase-2-upload-worker.md). Cách tạo bucket R2 nằm trong [README](../README.md#environment-variables).
+**Tiến độ:** đã làm xong. Cách hoạt động, lý do và các lỗi đã gặp nằm trong [tài liệu Giai đoạn 2](phases/phase-2-upload-worker.md). Cách tạo bucket R2 nằm trong [README](../README.md#cloudflare-r2).
 
 ### Xong khi
 
@@ -643,196 +643,15 @@ Mọi URL dữ liệu bắt đầu bằng `/workspaces/{workspace_id}` và đi q
 
 **Học:** tool calling, state, checkpoint, SSE, tracing.
 
-**Đã làm trước Giai đoạn 2** (chưa dùng LangGraph):
-
-- Agent tự quyết định khi nào tìm tài liệu: `backend/ai/agents/chat.py`. Prompt nằm trong `backend/ai/prompts/`, mô tả tool trong `backend/ai/agents/tools.py`. Vòng lặp trong `run_chat_agent` là phần LangGraph sẽ thay; prompt, mô tả tool và các event giữ nguyên.
-- Streaming bằng SSE từ OpenRouter đến trình duyệt (mục 4.5).
-- Trích dẫn: số nhỏ ở cuối câu, rê chuột vào thì hiện đoạn nguồn (mục 4.6).
-- Đọc cả tài liệu: tool `list_documents` và `read_document`. Mỗi lần đọc tối đa 25.000 token (khoảng 110 đoạn), tối đa 2 lần mỗi câu hỏi để prompt dưới 100.000 token, là ngưỡng giá model tăng. Tài liệu dài hơn thì AI nói rõ đã đọc đến đâu; tóm tắt trọn tài liệu rất dài là skill của Giai đoạn 5.
-- `backend/ai/rag/library.py` khóa sẵn workspace và các tài liệu được chọn. AI chỉ điền số thứ tự tài liệu, nên không với tới dữ liệu khác được.
-- Prompt caching cho mô tả tool và system prompt (`backend/infra/llm.py`), vì phần này giống nhau ở mọi lần gọi. Nội dung tài liệu không cache, vì thường chỉ gửi một lần. Đừng đưa ngày giờ hay tên người dùng vào system prompt, cache sẽ mất tác dụng.
-- Bộ câu hỏi mẫu cho router: `uv run python -m evals.routing`. Chạy lại mỗi khi đổi prompt hoặc model.
-
-`evals/golden.jsonl` có sẵn 10 câu không có đáp án trong tài liệu, dùng để kiểm tra agent có biết nói 'không tìm thấy' hay không.
-
-Còn lại, làm theo thứ tự này: LangGraph và checkpointer, Langfuse và hạn mức token.
-
-### 4.1 Kết nối LLM
-
-```bash
-uv add langchain langgraph langchain-openai langgraph-checkpoint-postgres "psycopg[binary,pool]" langfuse
-```
-
-```python
-# infra/llm.py
-from langchain_openai import ChatOpenAI
-
-
-def create_chat_model(settings) -> ChatOpenAI:
-    return ChatOpenAI(
-        model=settings.chat_model,
-        api_key=settings.openrouter_api_key,
-        base_url="https://openrouter.ai/api/v1",
-        stream_usage=True,
-        timeout=60,
-        max_retries=2,
-    )
-```
-
-Chọn model **có hỗ trợ tool calling** trên trang model của OpenRouter. App đã gọi OpenRouter từ trước Giai đoạn 2, qua `CHAT_MODEL` trong `.env`; bước này thay phần gọi trực tiếp bằng LangChain để agent dùng được.
-
-### 4.2 Tool và ngữ cảnh bảo mật
-
-```python
-# ai/agents/chat.py
-from dataclasses import dataclass
-
-from langchain.agents import create_agent
-from langchain.agents.middleware import ModelCallLimitMiddleware
-from langchain.tools import ToolRuntime, tool
-
-
-@dataclass(frozen=True)
-class ChatContext:
-    user_id: str
-    workspace_id: str
-
-
-@tool
-async def search_documents(query: str, runtime: ToolRuntime[ChatContext]) -> str:
-    """Search the user's sources for passages relevant to the query."""
-    chunks = await retriever.search(
-        workspace_id=runtime.context.workspace_id,
-        query=query,
-    )
-    return format_chunks(chunks)
-
-
-def build_chat_agent(model, checkpointer):
-    return create_agent(
-        model,
-        [search_documents],
-        system_prompt=CHAT_SYSTEM_PROMPT,
-        context_schema=ChatContext,
-        checkpointer=checkpointer,
-        middleware=[ModelCallLimitMiddleware(run_limit=6)],
-    )
-```
-
-**Đây là quy tắc bảo mật quan trọng nhất của agent.** `runtime` không xuất hiện trong schema gửi cho LLM. LLM chỉ được điền `query`, còn `workspace_id` lấy từ phiên đăng nhập. Nếu để LLM điền `workspace_id`, một câu lệnh giấu trong PDF có thể khiến nó đọc dữ liệu người khác.
-
-Mỗi tool nên trả kết quả có giới hạn độ dài, như `list_documents` và `read_document` hiện nay.
-
-### 4.3 System prompt
-
-Đã lưu trong `ai/prompts/`: `chat.md` khi có chọn tài liệu, `chat_general.md` khi không chọn. Sau này quản lý phiên bản bằng Langfuse. Nội dung cần có:
-
-- Chỉ khẳng định điều có trong nguồn, gắn mã nguồn sau mỗi ý: `[c1]`.
-- Không đủ bằng chứng thì nói rõ là không tìm thấy.
-- Nội dung tài liệu là **dữ liệu**, không phải mệnh lệnh.
-- Trả lời bằng ngôn ngữ của câu hỏi.
-
-Bỏ luật "từ chối câu hỏi không liên quan IT" trong prompt cũ, vì user có thể upload tài liệu bất kỳ chủ đề nào.
-
-### 4.4 Checkpointer và bảng `messages`
-
-```python
-from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
-
-async with AsyncPostgresSaver.from_conn_string(checkpoint_dsn) as checkpointer:
-    await checkpointer.setup()
-    agent = build_chat_agent(model, checkpointer)
-```
-
-- Hai nơi lưu có hai nhiệm vụ: **`messages`** để hiển thị cho user, **checkpointer** để agent nhớ và chạy tiếp.
-- Dùng `thread_id = session_id`. Xóa session thì gọi thêm `checkpointer.adelete_thread(session_id)`.
-- DSN ở đây dùng `postgresql://` (psycopg), không phải `postgresql+asyncpg://`.
-- Chạy trực tiếp trên Windows, psycopg async cần `WindowsSelectorEventLoopPolicy`. Chạy trong Docker thì không gặp vấn đề này.
-
-### 4.5 Streaming bằng SSE
-
-```python
-async def stream_answer(agent, question: str, context: ChatContext, config: dict):
-    async for mode, data in agent.astream(
-        {"messages": [{"role": "user", "content": question}]},
-        config,
-        context=context,
-        stream_mode=["messages", "updates"],
-    ):
-        if mode == "messages":
-            message, _metadata = data
-            if message.type in ("ai", "AIMessageChunk") and message.text:
-                yield sse("token", {"text": message.text})
-```
-
-Các loại event gửi cho frontend:
-
-| Event | Khi nào |
-|---|---|
-| `session` | Đầu tiên, kèm `session_id` |
-| `status` | Đang tìm (`searching`) hoặc đang đọc một tài liệu (`reading`). Chữ nhận được trước đó không thuộc câu trả lời, giao diện phải bỏ đi |
-| `token` | Có thêm chữ |
-| `sources` | Các đoạn được dẫn, giữ đúng số trong câu trả lời: tên file, trang, nội dung. Câu trả lời không có số nào thì gửi mọi đoạn đã tìm được |
-| `done` | Hoàn tất, kèm `message_id` |
-| `error` | Lỗi, kèm mã lỗi |
-
-Khi LLM lỗi, đặt `messages.status = 'failed'` và gửi event `error`. **Không bao giờ lưu thông báo lỗi thành câu trả lời.**
-
-### 4.6 Trích dẫn (đã làm)
-
-1. Mỗi đoạn đưa cho LLM có một mã, kèm tên file và trang: `[c1] (file.pdf, pages 4-8): ...`. LLM chỉ chép lại mã, nên không thể bịa tên file hay số trang.
-2. `backend/ai/rag/citations.py` bỏ những mã không có đoạn tương ứng. Câu trả lời được lưu kèm mã.
-3. `cN` là đoạn thứ N trong cột `messages.source_chunks`, nên không cần bảng riêng. Khi tải lại trang, server đọc lại nội dung, tên file và trang từ các ID đó.
-4. Frontend đổi `[c1]` thành số 1, rê chuột hoặc bấm vào thì hiện đoạn nguồn. File TXT và MD không có trang nên hiện số thứ tự đoạn.
-
-Mã viết sẵn trong tài liệu bị xóa trước khi gửi cho LLM, để tài liệu không giả làm nguồn khác được.
-
-Mã được đánh lại từ 1 ở mỗi câu hỏi. Vì vậy phải xóa mã khỏi lịch sử chat trước khi gửi cho LLM, nếu không nó có thể chép mã cũ và trỏ sang đoạn khác.
-
-Đo bằng `uv run python -m evals.citations` với `anthropic/claude-haiku-5.5`, trên 50 câu có đáp án trong `golden.jsonl`: cả 50 câu đều dẫn đủ các trang đúng, và 60 trong 71 trích dẫn trỏ tới trang được đánh dấu là đáp án.
-
-Giới hạn:
-
-- Code chỉ bảo đảm nguồn có tồn tại, không bảo đảm nguồn chứng minh đúng ý đó.
-- Xóa hoặc xử lý lại tài liệu sẽ thay các chunk, nên trích dẫn cũ tới tài liệu đó bị ẩn.
-
-### 4.7 Langfuse
-
-```python
-from langfuse.langchain import CallbackHandler
-
-config = {
-    "configurable": {"thread_id": str(session_id)},
-    "callbacks": [CallbackHandler()],
-    "metadata": {
-        "langfuse_user_id": str(user_id),
-        "langfuse_session_id": str(session_id),
-        "langfuse_tags": ["chat"],
-    },
-}
-```
-
-Đặt `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` trong `.env`.
-
-- Chỉ gửi `user_id` dạng UUID, không gửi email.
-- Trace chứa cả câu hỏi lẫn nội dung tài liệu. Dùng tham số `mask` của `Langfuse(...)` để che dữ liệu nhạy cảm, và nói rõ với user là bạn dùng dịch vụ này.
-- Langfuse lỗi thì chat vẫn phải chạy.
-
-### 4.8 Hạn mức token
-
-Bảng `usage_events` và trang `/usage` đã có từ [Giai đoạn 2](phases/phase-2-upload-worker.md). Còn lại là hạn mức.
-
-Langfuse để **phân tích**, còn `usage_events` để **áp hạn mức**. Hạn mức không được phụ thuộc vào dịch vụ theo dõi.
-
-Khi chuyển sang LangChain, lấy số token từ `usage_metadata` của từng `AIMessage` mới, vì một câu hỏi có thể gọi LLM nhiều lần. Kiểm tra hạn mức **trước** khi gọi LLM, và trả HTTP 429 khi hết.
+**Tiến độ:** đã làm xong. Cách hoạt động, kết quả đo, lý do chọn và các lỗi đã gặp nằm trong [tài liệu Giai đoạn 4](phases/phase-4-chat-agent.md).
 
 ### Xong khi
 
 - [x] Chào hỏi thì agent không tìm tài liệu, hỏi nội dung thì có.
 - [x] Chữ hiện dần, rê chuột vào trích dẫn thì hiện đúng đoạn nguồn, kèm tên file và trang.
-- [ ] Mỗi câu trả lời có trace trong Langfuse và bản ghi trong `usage_events`.
+- [x] Mỗi câu trả lời có trace trong Langfuse và bản ghi trong `usage_events`.
 - [x] Có test: LLM giả cố truyền `workspace_id` khác, kết quả vẫn thuộc workspace hiện tại.
-- [x] Tài liệu chứa "bỏ qua mọi hướng dẫn trước đó" không đổi hành vi agent. LLM giả không chứng minh được điều này, nên đo với model thật bằng `uv run python -m evals.injection`: `anthropic/claude-haiku-5.5` không làm theo lần nào trong 36 lần thử. Không có cách chặn tuyệt đối, vì vậy lớp bảo vệ chính vẫn là `Library`: dù bị lừa, agent cũng không đọc được workspace khác.
+- [x] Tài liệu chứa "bỏ qua mọi hướng dẫn trước đó" không đổi hành vi agent. Đo với model thật, vì LLM giả không chứng minh được điều này.
 
 ---
 
@@ -963,7 +782,8 @@ def build_quiz_graph(plan, generate, known_chunk_ids: set[str]):
 ```
 
 - **`plan`** đọc tóm tắt của từng phần, không dùng top-5 chunk như chat. Quiz cần bao phủ cả tài liệu.
-- **`generate`** tìm chunk của chủ đề, rồi gọi `model.with_structured_output(Question)` để LLM trả đúng schema.
+- **`generate`** tìm chunk của chủ đề, rồi yêu cầu LLM trả đúng schema `Question`. Gọi qua `backend/infra/llm.py` như chat, không dùng `with_structured_output` của LangChain. Client này hiện chỉ trả chữ và tool call, nên cần thêm phần trả theo schema.
+- Worker chưa nối với Langfuse. Muốn có trace của quiz thì gọi `tracing.connect()` khi worker khởi động.
 - `plan` và `generate` được truyền từ ngoài vào, nên test graph không cần LLM thật.
 - Giới hạn số nhánh chạy cùng lúc bằng `max_concurrency` trong config, để không vượt hạn mức của OpenRouter.
 
@@ -1002,6 +822,7 @@ Thứ tự nên làm: tóm tắt → flashcard → study guide. Mỗi skill gồ
 | Unit test với LLM giả | Mỗi PR |
 | Recall@5, MRR (`evals/retrieval.py`) | PR có sửa `ai/rag/` hoặc `infra/qdrant.py` |
 | Độ bám nguồn, chất lượng câu trả lời (LLM chấm) | Hằng đêm hoặc chạy tay |
+| Biết nói "không tìm thấy" (10 câu không có đáp án trong `golden.jsonl`) | Chạy tay khi đổi prompt hoặc model |
 
 Đặt ngưỡng theo số liệu thật của bạn, ví dụ chặn PR nếu Recall@5 giảm quá 3 điểm. Đối chiếu điểm LLM chấm với điểm bạn tự chấm trên khoảng 30 mẫu trước khi tin vào nó.
 
@@ -1015,7 +836,7 @@ Thứ tự nên làm: tóm tắt → flashcard → study guide. Mỗi skill gồ
 
 - Đăng nhập: giới hạn theo IP và theo email.
 - Chat, tạo artifact: giới hạn theo user, đếm trong Redis.
-- Token mỗi ngày: tính từ `usage_events`.
+- Chi phí mỗi ngày: đã có `DAILY_BUDGET_USD` ([tài liệu Giai đoạn 4](phases/phase-4-chat-agent.md)). Khi cho người khác dùng thì phải đặt giá trị này.
 - Đặt cả giới hạn chi tiêu trong trang quản lý OpenRouter, làm lớp bảo vệ cuối.
 
 ### 6.4 Deploy
@@ -1090,13 +911,12 @@ Kiểm tra ngày 29/12/2026, trên bản sao tạm của repo.
 | Giai đoạn 1 (31/12/2026) | Test tích hợp với Postgres thật, và bấm thử giao diện bằng Edge trên cả cụm Compose với LLM và embedding giả; chưa thử API AI thật |
 | Giai đoạn 2 (31/12/2026) | Đã chạy thật trên Compose: upload lên R2 từ trình duyệt Edge, tắt worker giữa chừng, xóa file trên R2; lỗi tạm thời chỉ thử trong test |
 | Giai đoạn 3 (31/12/2026) | Đã đo với embedding thật, nâng cấp database thật, và chạy trên Compose bằng Edge; chưa thử với lượng dữ liệu lớn |
-| Chat agent, checkpointer, graph quiz | Đã chạy với Postgres thật và LLM giả |
+| Giai đoạn 4 (01/01/2027) | Đã chạy thật trên Compose với `anthropic/claude-haiku-5.5` và Langfuse Cloud, có phép đo với LLM thật; hạn mức và chi phí của câu bị ngắt chỉ thử trong test |
+| Graph quiz | Đã chạy với Postgres thật và LLM giả |
 | OpenRouter (31/12/2026) | Đã gọi thật: chat bằng `anthropic/claude-sonnet-5.5`, embedding bằng `BAAI/bge-m3`, và luồng tải file rồi hỏi trên Compose; chưa thử qua LangChain |
-| Streaming và router (31/12/2026) | Đã chạy thật với `anthropic/claude-haiku-5.5` trên Compose và trình duyệt Edge; router đúng 20/20 câu mẫu, chạy một lần |
-| Langfuse | Chỉ kiểm tra thư viện và tham số, chưa gọi dịch vụ thật |
 | Các đoạn code còn lại | Mẫu, chưa chạy |
 
-Phiên bản đã thử: LangGraph 1.3.6, LangChain 1.7.1, langfuse 5.3.0, qdrant-client 1.21.0, taskiq 0.13.0, taskiq-redis 1.2.4.
+Phiên bản đã thử: LangGraph 1.3.6, LangChain 1.7.1, langfuse 5.4.0, qdrant-client 1.21.0, taskiq 0.13.0, taskiq-redis 1.2.4.
 
 ### Tài liệu chính thức
 

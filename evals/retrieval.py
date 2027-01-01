@@ -13,7 +13,8 @@ import json
 import sys
 import time
 from collections import defaultdict
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from statistics import mean, quantiles
@@ -148,15 +149,19 @@ def print_score(name: str, score: Score) -> None:
     print("         missed:", ", ".join(score.missed) or "none")
 
 
-def start_qdrant() -> DockerContainer:
+@contextmanager
+def start_qdrant() -> Iterator[None]:
+    """Use an empty Qdrant. `index_documents` replaces the whole index, so never run it without."""
     container = DockerContainer("qdrant/qdrant:v1.21.0").with_exposed_ports(6333)
-    return container.waiting_for(HttpWaitStrategy(6333, "/readyz"))
+    with container.waiting_for(HttpWaitStrategy(6333, "/readyz")) as server:
+        address = f"http://{server.get_container_host_ip()}:{server.get_exposed_port(6333)}"
+        get_settings().qdrant_url = address
+        qdrant.get_client.cache_clear()
+        yield
 
 
 if __name__ == "__main__":
     # Vietnamese output fails on the default Windows console encoding.
     sys.stdout.reconfigure(encoding="utf-8")
-    with start_qdrant() as container:
-        port = container.get_exposed_port(6333)
-        get_settings().qdrant_url = f"http://{container.get_container_host_ip()}:{port}"
+    with start_qdrant():
         asyncio.run(main())

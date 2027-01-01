@@ -10,7 +10,7 @@ import asyncio
 import sys
 from uuid import UUID, uuid4
 
-from backend.ai.agents.chat import Answer, Reading, Searching, Token, run_chat_agent
+from backend.ai.agents.chat import Answer, Token, run_chat_agent
 from backend.ai.rag.citations import cited_numbers
 from backend.ai.rag.library import LibraryDocument
 from backend.ai.rag.reading import count_passages_to_read
@@ -48,6 +48,9 @@ class CorpusLibrary:
     async def list_documents(self) -> list[LibraryDocument]:
         return [LibraryDocument(uuid4(), name, len(part)) for name, part in self.by_name.items()]
 
+    async def load(self, passage_ids: list[UUID]) -> list[RetrievedChunk]:
+        return [chunk for chunk in self.chunks.values() if chunk.id in passage_ids]
+
     async def read(self, document: LibraryDocument, start: int) -> list[RetrievedChunk]:
         part = self.by_name[document.filename]
         tokens = [len(chunk.content) // 4 for chunk in part]
@@ -67,12 +70,12 @@ async def main() -> None:
         async with limit:
             async for step in run_chat_agent(question, [], library):
                 match step:
-                    case Searching() | Reading():
-                        written = ""
                     case Token(text):
                         written += text
                     case Answer():
                         return written, step
+                    case _:
+                        written = ""
         raise AssertionError("The agent always ends with an answer")
 
     questions = load_questions()
@@ -106,7 +109,5 @@ async def main() -> None:
 if __name__ == "__main__":
     # Vietnamese output fails on the default Windows console encoding.
     sys.stdout.reconfigure(encoding="utf-8")
-    with start_qdrant() as container:
-        port = container.get_exposed_port(6333)
-        get_settings().qdrant_url = f"http://{container.get_container_host_ip()}:{port}"
+    with start_qdrant():
         asyncio.run(main())

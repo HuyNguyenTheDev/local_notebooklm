@@ -15,8 +15,15 @@ from backend.core.db import Base
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
 
+def is_our_table(name: str | None, kind: str, _parents: dict) -> bool:
+    """LangGraph creates and updates its own tables. See backend/infra/checkpoints.py."""
+    return not (kind == "table" and name and name.startswith("checkpoint"))
+
+
 def run_migrations(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=Base.metadata)
+    context.configure(
+        connection=connection, target_metadata=Base.metadata, include_name=is_our_table
+    )
     with context.begin_transaction():
         context.run_migrations()
 

@@ -33,8 +33,16 @@ class ModelUsage(BaseModel):
     cost_usd: float
 
 
+class Budget(BaseModel):
+    """For the last 24 hours, whatever the period of the report is."""
+
+    limit_usd: float
+    spent_usd: float
+
+
 class UsageReport(BaseModel):
     chat_model: str
+    budget: Budget | None  # Empty if there is no limit
     totals: Totals
     previous: Totals  # The same number of days just before
     daily: list[DailyUsage]

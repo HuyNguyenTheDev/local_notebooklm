@@ -7,6 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
 from backend.core.db import SessionDep
+from backend.infra.checkpoints import forget_chats
+from backend.modules.auth.dependencies import CurrentUser
 from backend.modules.chat.models import ChatSession
 from backend.modules.chat.repository import ChatRepository
 from backend.modules.chat.schemas import (
@@ -16,6 +18,7 @@ from backend.modules.chat.schemas import (
     ChatSessionUpdate,
 )
 from backend.modules.chat.service import ChatService, ChatSessionNotFound, stream_answer
+from backend.modules.usage.dependencies import check_budget
 from backend.modules.workspaces.dependencies import CurrentWorkspace
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/chat", tags=["chat"])
@@ -35,14 +38,17 @@ async def get_chat_session(
 ChatSessionDep = Annotated[ChatSession, Depends(get_chat_session)]
 
 
-@router.post("", response_class=StreamingResponse)
+@router.post("", response_class=StreamingResponse, dependencies=[Depends(check_budget)])
 async def ask_question(
-    workspace: CurrentWorkspace, body: ChatRequest, chat: Annotated[ChatService, Depends()]
+    user: CurrentUser,
+    workspace: CurrentWorkspace,
+    body: ChatRequest,
+    chat: Annotated[ChatService, Depends()],
 ) -> StreamingResponse:
     """Answer a question as a stream of server-sent events.
 
     Without a session ID, this starts a new chat session. Each event is a JSON object whose
-    `type` is session, status, token, sources, done or error.
+    `type` is session, steps, token, sources, done or error.
     """
     try:
         session_id, history = await chat.save_question(workspace.id, body.session_id, body.question)
@@ -50,7 +56,13 @@ async def ask_question(
         raise HTTPException(status_code=404, detail="Chat session not found") from exc
 
     events = stream_answer(
-        workspace.id, session_id, body.question, history, body.search_mode, body.document_ids
+        user.id,
+        workspace.id,
+        session_id,
+        body.question,
+        history,
+        body.search_mode,
+        body.document_ids,
     )
     return StreamingResponse(
         (f"data: {json.dumps(event, ensure_ascii=False)}\n\n" async for event in events),
@@ -87,5 +99,6 @@ async def rename_chat_session(
 async def delete_chat_session(
     chat_session: ChatSessionDep, chats: ChatRepositoryDep, session: SessionDep
 ) -> None:
+    await forget_chats([chat_session.id])
     await chats.delete_session(chat_session)
     await session.commit()

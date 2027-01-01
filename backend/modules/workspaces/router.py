@@ -4,7 +4,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 
 from backend.core.db import SessionDep
+from backend.infra.checkpoints import forget_chats
 from backend.modules.auth.dependencies import CurrentUser
+from backend.modules.chat.repository import ChatRepository
 from backend.modules.documents.repository import DocumentRepository
 from backend.modules.workspaces.dependencies import CurrentWorkspace, WorkspaceRepositoryDep
 from backend.modules.workspaces.models import Workspace
@@ -44,8 +46,10 @@ async def delete_workspace(
     workspace: CurrentWorkspace,
     workspaces: WorkspaceRepositoryDep,
     documents: Annotated[DocumentRepository, Depends()],
+    chats: Annotated[ChatRepository, Depends()],
     session: SessionDep,
 ) -> None:
+    await forget_chats([chat.id for chat in await chats.list_sessions(workspace.id)])
     await documents.clean_up_later(workspace.id)
     await workspaces.delete(workspace.id)
     await session.commit()

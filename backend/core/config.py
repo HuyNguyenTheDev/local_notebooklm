@@ -30,8 +30,17 @@ class Settings(BaseSettings):
     openrouter_api_key: str = ""
     chat_model: str = "anthropic/claude-haiku-5.5"
     embed_model: str = "BAAI/bge-m3"
+    # What each user may spend on AI in any 24 hours, in US dollars. 0 means no limit.
+    daily_budget_usd: float = Field(default=0, ge=0)
     openrouter_site_url: str = ""
     openrouter_site_name: str = ""
+
+    # Langfuse shows every step of the AI. Nothing is sent without both keys.
+    langfuse_public_key: str = ""
+    langfuse_secret_key: SecretStr = SecretStr("")
+    langfuse_base_url: str = "https://cloud.langfuse.com"
+    # Also send questions, answers and passages. Otherwise only names of steps, numbers and IDs.
+    langfuse_send_content: bool = False
 
     # Cloudflare R2 keeps the uploaded files.
     r2_account_id: str = ""

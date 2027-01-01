@@ -6,7 +6,7 @@ import logging
 
 import backend.models  # noqa: F401
 from backend.core.db import get_engine
-from backend.infra import qdrant
+from backend.infra import checkpoints, qdrant
 from backend.modules.documents.reindex import rebuild_index
 
 logger = logging.getLogger(__name__)
@@ -30,8 +30,12 @@ def main() -> None:
     command.add_argument(
         "--if-missing", action="store_true", help="do nothing if there is already an index"
     )
+    commands.add_parser("setup-memory", help="create the tables for the memory of the chat agent")
     arguments = parser.parse_args()
-    asyncio.run(reindex(arguments.if_missing))
+    if arguments.command == "setup-memory":
+        checkpoints.create_tables()
+    else:
+        asyncio.run(reindex(arguments.if_missing))
 
 
 if __name__ == "__main__":

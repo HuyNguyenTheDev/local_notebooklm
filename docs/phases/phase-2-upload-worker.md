@@ -139,6 +139,4 @@ Chỉ kiểm tra bằng test tự động, với R2 giả: tự thử lại khi 
 - Tài liệu dài nhất được phép (5 triệu ký tự) ước tính mất khoảng 5 phút, chưa đo với embedding thật.
 - Worker chết thì file phải xử lý lại từ đầu, không tiếp tục từ chỗ dở.
 - Tài liệu upload trước giai đoạn này chỉ còn phần chữ, không có file gốc và số trang.
-- Token chỉ được ghi từ khi có trang `/usage`. Lượt chạy bị ngắt giữa chừng (đóng trình duyệt, worker chết) không được ghi, nên hóa đơn OpenRouter có thể cao hơn một chút.
-- Chưa có hạn mức chi tiêu (Giai đoạn 4).
-- Số trang hiện ở "View chunks" và ở danh sách nguồn dưới câu trả lời. Câu trả lời chưa gắn nguồn cho từng ý (Giai đoạn 4).
+- Token chỉ được ghi từ khi có trang `/usage`. Lượt xử lý bị ngắt vì worker chết không được ghi, nên hóa đơn OpenRouter có thể cao hơn một chút.

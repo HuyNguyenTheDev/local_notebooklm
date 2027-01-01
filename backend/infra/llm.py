@@ -2,9 +2,11 @@
 
 import logging
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
 
 from backend.core.config import get_settings
 from backend.infra import openrouter
+from backend.infra.tracing import trace_step
 from backend.infra.usage import record
 
 logger = logging.getLogger(__name__)
@@ -16,10 +18,17 @@ class LLMUnavailable(Exception):
     pass
 
 
+@dataclass(frozen=True)
+class Thought:
+    """A piece of the thinking of the model, which is not part of its answer."""
+
+    text: str
+
+
 async def stream_message(
     messages: list[dict], tools: list[dict], *, allow_tools: bool
-) -> AsyncIterator[str | dict]:
-    """Yield text as the model writes it, then the complete assistant message as a dict."""
+) -> AsyncIterator[str | Thought | dict]:
+    """Yield text and thoughts as they arrive, then the complete assistant message as a dict."""
     model = get_settings().chat_model
     payload = {
         "model": model,
@@ -35,22 +44,33 @@ async def stream_message(
     tool_calls: dict[int, dict] = {}
     reasoning: dict[int, dict] = {}
     usage: dict = {}
-    try:
-        async for chunk in openrouter.stream("/chat/completions", payload):
-            usage = chunk.get("usage") or usage
-            delta = chunk["choices"][0]["delta"] if chunk.get("choices") else {}
-            if piece := delta.get("content"):
-                text += piece
-                yield piece
-            for part in delta.get("tool_calls") or []:
-                _add_tool_call_part(tool_calls, part)
-            for part in delta.get("reasoning_details") or []:
-                _add_reasoning_part(reasoning, part)
-    except (openrouter.OpenRouterError, LookupError, TypeError) as exc:
-        logger.exception("LLM request failed")
-        raise LLMUnavailable from exc
+    generation_id = None
+    with trace_step("call_model", "generation", model=model, input=messages) as step:
+        try:
+            async for chunk in openrouter.stream("/chat/completions", payload):
+                usage = chunk.get("usage") or usage
+                generation_id = chunk.get("id") or generation_id
+                delta = chunk["choices"][0]["delta"] if chunk.get("choices") else {}
+                if piece := delta.get("content"):
+                    text += piece
+                    yield piece
+                for part in delta.get("tool_calls") or []:
+                    _add_tool_call_part(tool_calls, part)
+                for part in delta.get("reasoning_details") or []:
+                    _add_reasoning_part(reasoning, part)
+                    # Some models only send thoughts that are encrypted. Those have neither field.
+                    if piece := part.get("text") or part.get("summary"):
+                        yield Thought(piece)
+        except (openrouter.OpenRouterError, LookupError, TypeError) as exc:
+            logger.exception("LLM request failed")
+            raise LLMUnavailable from exc
+        finally:
+            # Also when the user leaves. The usage comes last, so then only the ID is known.
+            if usage or generation_id:
+                record("chat", usage, unfinished_id=None if usage else generation_id)
+            answer = {"content": text, "tool_calls": list(tool_calls.values())}
+            step.update(output=answer, **_describe_usage(usage))
 
-    record("chat", usage)
     logger.info(
         "LLM %s used %s input tokens (%s from the cache) and %s output tokens",
         model,
@@ -79,6 +99,22 @@ def _cache_instructions(messages: list[dict], model: str) -> list[dict]:
     text = {"type": "text", "text": messages[0]["content"]}
     system = {"role": "system", "content": [text | {"cache_control": {"type": "ephemeral"}}]}
     return [system, *messages[1:]]
+
+
+def _describe_usage(usage: dict) -> dict:
+    """Langfuse adds the numbers up, so each token may be part of only one of them."""
+    if not usage:
+        return {}
+    details = usage.get("prompt_tokens_details") or {}
+    cached = details.get("cached_tokens") or 0
+    written = details.get("cache_write_tokens") or 0
+    tokens = {
+        "input": (usage.get("prompt_tokens") or 0) - cached - written,
+        "cache_read_input_tokens": cached,
+        "cache_creation_input_tokens": written,
+        "output": usage.get("completion_tokens") or 0,
+    }
+    return {"usage_details": tokens, "cost_details": {"total": float(usage.get("cost") or 0)}}
 
 
 def _add_tool_call_part(tool_calls: dict[int, dict], part: dict) -> None:

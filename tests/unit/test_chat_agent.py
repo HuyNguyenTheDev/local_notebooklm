@@ -1,13 +1,24 @@
+import asyncio
 import json
 from uuid import uuid4
 
 import pytest
+from langgraph.checkpoint.memory import InMemorySaver
 
 from backend.ai.agents import chat
-from backend.ai.agents.chat import Answer, Reading, Searching, Token
+from backend.ai.agents.chat import (
+    Answer,
+    Listing,
+    Reading,
+    Recalling,
+    Searching,
+    StepResult,
+    Thinking,
+    Token,
+)
 from backend.ai.rag.library import LibraryDocument
 from backend.ai.rag.retrieval import RetrievedChunk
-from backend.infra.llm import LLMUnavailable
+from backend.infra.llm import LLMUnavailable, Thought
 
 CATS = RetrievedChunk(uuid4(), "Cats sleep.", "cats.pdf", 0, 3, 4)
 DOGS = RetrievedChunk(uuid4(), "Dogs bark.", "dogs.md", 2, None, None)
@@ -33,6 +44,10 @@ class FakeLibrary:
 
     async def list_documents(self):
         return [LibraryDocument(uuid4(), name, len(chunks)) for name, chunks in self.documents]
+
+    async def load(self, passage_ids):
+        chunks = [chunk for _, chunks in self.documents for chunk in chunks]
+        return [chunk for chunk in chunks if chunk.id in passage_ids]
 
     async def read(self, document, start):
         """Two passages fit in one reading."""
@@ -88,7 +103,12 @@ async def test_without_a_library_the_model_gets_no_tools(monkeypatch):
 async def test_search_results_are_given_to_the_model(run):
     steps, requests, library = await run([[call("cats?")], "They sleep."], [[CATS]])
 
-    assert steps == [Searching("cats?"), Token("They sleep."), Answer("They sleep.", [CATS])]
+    assert steps == [
+        Searching("cats?"),
+        StepResult(1, ["cats.pdf"]),
+        Token("They sleep."),
+        Answer("They sleep.", [CATS]),
+    ]
     assert library.searches == [("cats?", "k")]
     tool_message = requests[1][0][-1]
     assert tool_message["tool_call_id"] == "call-cats?"
@@ -132,7 +152,14 @@ async def test_a_document_is_read_in_parts_and_can_be_cited(run):
         turns, documents=[("a.md", []), ("zoo.pdf", [CATS, DOGS, birds])]
     )
 
-    assert steps[:2] == [Reading("zoo.pdf"), Reading("zoo.pdf")]
+    assert steps[:6] == [
+        Listing(),
+        StepResult(2),
+        Reading("zoo.pdf"),
+        StepResult(2, start=1, total=3),
+        Reading("zoo.pdf"),
+        StepResult(1, start=3, total=3),
+    ]
     assert steps[-1] == Answer("All of them [c1][c3].", [CATS, DOGS, birds])
     assert [messages[-1]["content"] for messages, _ in requests[1:]] == [
         "1. a.md (0 passages)\n2. zoo.pdf (3 passages)",
@@ -219,9 +246,227 @@ async def test_a_bad_tool_call_is_reported_back_to_the_model(run, bad):
     assert steps[-1] == Answer("Sorry.", [])
 
 
+async def test_thoughts_are_passed_on_before_what_they_lead_to(monkeypatch):
+    turns = iter(
+        [
+            [
+                Thought("I need "),
+                Thought("the list.\n\n"),
+                "Let me look.",
+                {
+                    "role": "assistant",
+                    "content": "Let me look.",
+                    "tool_calls": [call(name="list_documents", arguments="{}")],
+                },
+            ],
+            [Thought("Nothing there."), "No files.", {"role": "assistant", "content": "No files."}],
+        ]
+    )
+
+    async def stream_message(_messages, _tools, *, allow_tools):
+        for part in next(turns):
+            yield part
+
+    monkeypatch.setattr(chat, "stream_message", stream_message)
+    library = FakeLibrary([], [])
+    steps = [step async for step in chat.run_chat_agent("Q?", [], library)]
+
+    assert steps == [
+        Thinking("I need the list."),
+        Token("Let me look."),
+        Thinking("Let me look."),  # It turned out to be a preamble
+        Listing(),
+        StepResult(0),
+        Thinking("Nothing there."),
+        Token("No files."),
+        Answer("No files.", []),
+    ]
+
+
 async def test_an_empty_answer_is_a_failure(run):
     with pytest.raises(LLMUnavailable):
         await run([""])
+
+
+async def test_text_is_passed_on_at_once_and_leaving_stops_the_model(monkeypatch):
+    stopped = asyncio.Event()
+
+    async def stream_message(_messages, _tools, *, allow_tools):
+        try:
+            yield "First"
+            await asyncio.Event().wait()  # The rest never comes
+        finally:
+            stopped.set()
+
+    monkeypatch.setattr(chat, "stream_message", stream_message)
+    steps = chat.run_chat_agent("Q?", [], None)
+
+    assert await asyncio.wait_for(anext(steps), 5) == Token("First")
+    await steps.aclose()
+    await asyncio.wait_for(stopped.wait(), 5)
+
+
+async def test_questions_at_the_same_time_do_not_mix(monkeypatch):
+    async def stream_message(messages, _tools, *, allow_tools):
+        await asyncio.sleep(0)
+        text = f"About {messages[-1]['content']}"
+        yield text
+        yield {"role": "assistant", "content": text}
+
+    monkeypatch.setattr(chat, "stream_message", stream_message)
+
+    async def answer(question):
+        return [step async for step in chat.run_chat_agent(question, [], None)]
+
+    answers = await asyncio.gather(*(answer(str(number)) for number in range(20)))
+
+    for number, steps in enumerate(answers):
+        assert steps == [Token(f"About {number}"), Answer(f"About {number}", [])]
+
+
+@pytest.fixture
+def talk(monkeypatch):
+    """Ask several questions in one session. Turns are written like in `run`."""
+    checkpointer = InMemorySaver()
+
+    async def ask(turns, results=(), documents=(("cats.pdf", [CATS]), ("dogs.md", [DOGS]))):
+        turns, requests = iter(turns), []
+        library = FakeLibrary(results, documents)
+
+        async def stream_message(messages, _tools, *, allow_tools):
+            requests.append(list(messages))
+            turn = next(turns)
+            is_text = isinstance(turn, str)
+            yield {
+                "role": "assistant",
+                "content": turn if is_text else None,
+                "tool_calls": [] if is_text else turn,
+            }
+
+        monkeypatch.setattr(chat, "stream_message", stream_message)
+        agent = chat.run_chat_agent(
+            "Q?", ask.history, library, checkpointer=checkpointer, session_id=ask.session_id
+        )
+        return [step async for step in agent], requests
+
+    ask.session_id = uuid4()
+    ask.history = []
+    ask.checkpointer = checkpointer
+    return ask
+
+
+def recalled(requests):
+    """The passages from earlier questions that the first request gives to the model."""
+    return [m["content"] for m in requests[0] if m.get("tool_call_id") == "memory"]
+
+
+CATS_RECALLED = "Passages 1 from cats.pdf:\n[c1] (pages 3-4): Cats sleep."
+
+
+async def test_the_next_question_starts_with_the_passages_of_the_last_lookup(talk):
+    await talk([[call()], "They sleep [c1]."], [[CATS]])
+
+    steps, requests = await talk(["All day [c1]."])
+    assert steps == [Recalling(), StepResult(1, ["cats.pdf"]), Answer("All day [c1].", [CATS])]
+    assert recalled(requests) == [CATS_RECALLED]
+    assert requests[0][-1]["content"] == f"{chat._MEMORY_NOTE}\n\nQ?"
+
+    # It remembers them for longer than one question, but does not show them as sources.
+    steps, requests = await talk(["You are welcome."])
+    assert steps[-1] == Answer("You are welcome.", [])
+    assert recalled(requests) == [CATS_RECALLED]
+
+
+async def test_remembered_passages_stand_before_the_previous_answer(talk):
+    await talk([[call()], "ok"], [[CATS]])
+    talk.history = [
+        {"role": "user", "content": "First?"},
+        {"role": "assistant", "content": "One."},
+        {"role": "user", "content": "Second?"},
+        {"role": "assistant", "content": "Two."},
+    ]
+
+    _, requests = await talk(["ok"])
+
+    roles = [message["role"] for message in requests[0]]
+    assert roles == [
+        "system",
+        "user",
+        "assistant",
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "user",
+    ]
+    assert "Second?" in requests[0][4]["tool_calls"][0]["function"]["arguments"]
+
+
+async def test_a_new_lookup_replaces_the_memory(talk):
+    await talk([[call()], "ok"], [[CATS]])
+
+    steps, _ = await talk([[call()], "They bark [c2]."], [[DOGS]])
+    assert steps[-1] == Answer("They bark [c2].", [CATS, DOGS])
+
+    _, requests = await talk(["ok"])
+    assert recalled(requests) == ["Passages 3 from dogs.md:\n[c1]: Dogs bark."]
+
+
+@pytest.mark.parametrize("results", [[], [CATS]])
+async def test_a_lookup_that_finds_nothing_new_keeps_the_memory(talk, results):
+    await talk([[call()], "ok"], [[CATS, DOGS]])
+
+    await talk([[call()], "ok"], [results])
+
+    _, requests = await talk(["ok"])
+    assert "Cats sleep." in recalled(requests)[0] and "Dogs bark." in recalled(requests)[0]
+
+
+async def test_all_lookups_of_a_question_are_remembered(talk):
+    await talk([[call("a")], [call("b")], "ok"], [[CATS], [DOGS]])
+
+    _, requests = await talk(["ok"])
+    assert "Cats sleep." in recalled(requests)[0] and "Dogs bark." in recalled(requests)[0]
+
+
+async def test_the_memory_makes_room_for_a_document_that_does_not_fit(talk, monkeypatch):
+    await talk([[call()], "ok"], [[CATS]])
+    monkeypatch.setattr(chat, "_MAX_PASSAGE_CHARS", 15)
+
+    steps, requests = await talk([[read(2)], [read(1)], "Both [c2][c3]."])
+
+    assert recalled(requests) == [CATS_RECALLED]
+    assert recalled(requests[1:]) == ["Removed to make room. Look them up again if you need them."]
+    # The passage is given again, because the model no longer has it.
+    assert requests[2][-1]["content"].endswith("[c3] (pages 3-4): Cats sleep.")
+    assert steps[-1].chunks == [CATS, DOGS, CATS]
+
+
+async def test_sessions_do_not_share_a_memory(talk):
+    await talk([[call()], "ok"], [[CATS]])
+    talk.session_id = uuid4()
+
+    _, requests = await talk(["ok"])
+
+    assert recalled(requests) == []
+
+
+async def test_a_deleted_document_is_forgotten(talk):
+    await talk([[call()], "ok"], [[CATS, DOGS]])
+
+    _, requests = await talk(["ok"], documents=[("dogs.md", [DOGS])])
+
+    assert recalled(requests) == ["Passages 3 from dogs.md:\n[c1]: Dogs bark."]
+
+
+async def test_the_checkpointer_gets_no_text(talk):
+    await talk([[call()], "They sleep [c1]."], [[CATS]])
+
+    saved = talk.checkpointer
+    everything = repr([dict(saved.storage), dict(saved.blobs), dict(saved.writes)])
+    assert str(CATS.id) in everything
+    for text in ("sleep", "cats.pdf", "Q?", chat.SYSTEM_PROMPT[:20]):
+        assert text not in everything
 
 
 def test_history_is_trimmed_and_starts_with_the_user():
