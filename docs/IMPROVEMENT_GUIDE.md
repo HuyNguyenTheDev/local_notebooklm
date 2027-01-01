@@ -609,7 +609,7 @@ Mọi URL dữ liệu bắt đầu bằng `/workspaces/{workspace_id}` và đi q
 
 **Học:** object storage, presigned URL, message queue, idempotency, retry.
 
-**Tiến độ:** đã làm xong. Cách hoạt động, lý do và các lỗi đã gặp nằm trong [tài liệu Giai đoạn 2](phases/phase-2-upload-worker.md). Cách tạo bucket R2 nằm trong [README](../README.md#environment-variables).
+**Tiến độ:** đã làm xong. Cách hoạt động, lý do và các lỗi đã gặp nằm trong [tài liệu Giai đoạn 2](phases/phase-2-upload-worker.md). Cách tạo bucket R2 nằm trong [README](../README.md#cloudflare-r2).
 
 ### Xong khi
 
