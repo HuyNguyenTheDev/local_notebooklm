@@ -1,10 +1,11 @@
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import Row, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from backend.core.db import SessionDep
+from backend.modules.documents.models import Document
 from backend.modules.workspaces.models import Workspace
 
 
@@ -26,15 +27,23 @@ class WorkspaceRepository:
             select(Workspace).where(Workspace.id == workspace_id, Workspace.owner_id == owner_id)
         )
 
-    async def list_by_owner(self, owner_id: UUID, query: str = "") -> Sequence[Workspace]:
+    async def list_by_owner(self, owner_id: UUID, query: str = "") -> Sequence[Row]:
+        """Return the id, name, creation time and number of documents of each workspace."""
+        document_count = (
+            select(func.count())
+            .where(Document.workspace_id == Workspace.id)
+            .correlate(Workspace)
+            .scalar_subquery()
+            .label("document_count")
+        )
         statement = (
-            select(Workspace)
+            select(Workspace.id, Workspace.name, Workspace.created_at, document_count)
             .where(Workspace.owner_id == owner_id)
             .order_by(Workspace.created_at.desc())
         )
         if query:
             statement = statement.where(Workspace.name.icontains(query, autoescape=True))
-        return (await self.session.scalars(statement)).all()
+        return (await self.session.execute(statement)).all()
 
     async def delete(self, workspace_id: UUID) -> None:
         """Delete a workspace and everything in it."""

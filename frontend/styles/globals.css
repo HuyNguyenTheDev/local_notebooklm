@@ -8,28 +8,32 @@
 /*
  * Every color of the app, as red, green and blue. tailwind.config.ts turns them into classes
  * such as bg-surface, so components need no `dark:` colors for surfaces, text and borders.
+ *
+ * --line is for thin lines. It is see-through, so it stays soft on every surface. Cards have no
+ * border: their fill already separates them from the page. Only inputs use the stronger --outline.
  */
 :root {
   color-scheme: light;
 
-  --surface: 230 234 244; /* #e6eaf4 */
+  --surface: 232 235 243; /* #e8ebf3 */
   --surface-container-lowest: 255 255 255; /* #ffffff */
-  --surface-container-low: 242 244 250; /* #f2f4fa */
-  --surface-container: 223 228 240; /* #dfe4f0 */
-  --surface-container-high: 211 217 232; /* #d3d9e8 */
-  --surface-container-highest: 198 206 224; /* #c6cee0 */
-  --well: 242 244 250; /* #f2f4fa */
+  --surface-container-low: 244 245 250; /* #f4f5fa */
+  --surface-container: 223 227 238; /* #dfe3ee */
+  --surface-container-high: 213 218 231; /* #d5dae7 */
+  --surface-container-highest: 202 208 224; /* #cad0e0 */
+  --well: 244 245 250; /* #f4f5fa */
   --raised: 255 255 255; /* #ffffff */
-  --on-surface: 19 26 44; /* #131a2c */
-  --on-surface-variant: 70 80 104; /* #465068 */
-  --outline-variant: 195 203 220; /* #c3cbdc */
-  --outline: 127 138 163; /* #7f8aa3 */
-  --primary: 67 56 202; /* #4338ca */
-  --primary-dim: 55 45 171; /* #372dab */
-  --primary-text: 67 56 202; /* #4338ca */
+  --on-surface: 27 33 51; /* #1b2133 */
+  --on-surface-variant: 76 85 107; /* #4c556b */
+  --outline-variant: 201 206 219; /* #c9cedb */
+  --line: rgb(27 33 51 / 0.11);
+  --outline: 133 141 161; /* #858da1 */
+  --primary: 74 64 200; /* #4a40c8 */
+  --primary-dim: 61 52 173; /* #3d34ad */
+  --primary-text: 74 64 200; /* #4a40c8 */
   --on-primary: 255 255 255; /* #ffffff */
-  --primary-container: 220 217 255; /* #dcd9ff */
-  --on-primary-container: 49 42 158; /* #312a9e */
+  --primary-container: 224 222 251; /* #e0defb */
+  --on-primary-container: 54 47 154; /* #362f9a */
   --inverse-primary: 143 138 245; /* #8f8af5 */
   --secondary: 80 96 118; /* #506076 */
   --tertiary: 87 94 120; /* #575e78 */
@@ -39,28 +43,29 @@
 .dark {
   color-scheme: dark;
 
-  --surface: 8 12 24; /* #080c18 */
-  --surface-container-lowest: 32 43 73; /* #202b49 */
-  --surface-container-low: 40 53 88; /* #283558 */
-  --surface-container: 48 62 102; /* #303e66 */
-  --surface-container-high: 59 75 121; /* #3b4b79 */
-  --surface-container-highest: 72 90 140; /* #485a8c */
-  --well: 13 20 39; /* #0d1427 */
-  --raised: 59 75 121; /* #3b4b79 */
-  --on-surface: 241 244 251; /* #f1f4fb */
-  --on-surface-variant: 174 185 208; /* #aeb9d0 */
-  --outline-variant: 70 86 131; /* #465683 */
-  --outline: 127 143 188; /* #7f8fbc */
-  --primary: 91 80 238; /* #5b50ee */
-  --primary-dim: 75 64 217; /* #4b40d9 */
-  --primary-text: 179 188 255; /* #b3bcff */
+  --surface: 16 18 24; /* #101218 */
+  --surface-container-lowest: 39 43 56; /* #272b38 */
+  --surface-container-low: 44 49 64; /* #2c3140 */
+  --surface-container: 52 58 75; /* #343a4b */
+  --surface-container-high: 61 68 88; /* #3d4458 */
+  --surface-container-highest: 74 82 105; /* #4a5269 */
+  --well: 24 27 36; /* #181b24 */
+  --raised: 67 74 97; /* #434a61 */
+  --on-surface: 228 231 239; /* #e4e7ef */
+  --on-surface-variant: 173 180 197; /* #adb4c5 */
+  --outline-variant: 67 74 94; /* #434a5e */
+  --line: rgb(228 231 239 / 0.09);
+  --outline: 100 108 130; /* #646c82 */
+  --primary: 102 93 219; /* #665ddb */
+  --primary-dim: 88 79 201; /* #584fc9 */
+  --primary-text: 188 192 245; /* #bcc0f5 */
   --on-primary: 255 255 255; /* #ffffff */
-  --primary-container: 45 42 114; /* #2d2a72 */
-  --on-primary-container: 220 223 255; /* #dcdfff */
-  --inverse-primary: 165 160 255; /* #a5a0ff */
+  --primary-container: 57 58 99; /* #393a63 */
+  --on-primary-container: 223 225 250; /* #dfe1fa */
+  --inverse-primary: 170 166 240; /* #aaa6f0 */
   --secondary: 148 163 184; /* #94a3b8 */
   --tertiary: 165 180 252; /* #a5b4fc */
-  --error: 255 138 138; /* #ff8a8a */
+  --error: 242 160 160; /* #f2a0a0 */
 }
 
 * {
@@ -113,26 +118,6 @@ body {
   scrollbar-width: none;
 }
 
-.glass {
-  background: rgba(255, 255, 255, 0.8);
-  backdrop-filter: blur(12px);
-}
-
-.dark .glass {
-  background: rgba(15, 23, 42, 0.85);
-  backdrop-filter: blur(12px);
-}
-
-.glass-panel {
-  background: rgba(255, 255, 255, 0.8);
-  backdrop-filter: blur(12px);
-}
-
-.dark .glass-panel {
-  background: rgba(15, 23, 42, 0.85);
-  backdrop-filter: blur(12px);
-}
-
 /* A light that moves over the gray shapes of content that is loading */
 .skeleton {
   background: linear-gradient(
@@ -165,8 +150,49 @@ body {
   }
 }
 
+/* Blurred color and small dots, see components/Backdrop.tsx */
+.soft-glow {
+  --glow-start: rgb(77 68 227 / 0.26);
+  --glow-middle: rgb(99 140 255 / 0.2);
+  --glow-end: rgb(246 190 80 / 0.34);
+  --glow-dot: rgb(77 68 227 / 0.2);
+  background: radial-gradient(760px 430px at 17% 150px, var(--glow-start), transparent 72%),
+    radial-gradient(640px 340px at 52% 0, var(--glow-middle), transparent 72%),
+    radial-gradient(720px 430px at 83% 170px, var(--glow-end), transparent 72%);
+}
+
+.dark .soft-glow {
+  --glow-start: rgb(112 100 245 / 0.3);
+  --glow-middle: rgb(80 120 230 / 0.18);
+  --glow-end: rgb(217 160 70 / 0.12);
+  --glow-dot: rgb(188 192 245 / 0.13);
+}
+
+.soft-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(var(--glow-dot) 1.3px, transparent 1.6px) 0 0 / 24px 24px;
+  mask-image: linear-gradient(black 35%, transparent 90%);
+}
+
+/* Draws the pen line of the login page from left to right */
+.pen-stroke {
+  animation: draw 1.4s 200ms cubic-bezier(0.3, 0.7, 0.2, 1) backwards;
+}
+
+@keyframes draw {
+  from {
+    clip-path: inset(-20px 100% -20px -20px);
+  }
+  to {
+    clip-path: inset(-20px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .skeleton {
+  .skeleton,
+  .pen-stroke {
     animation: none;
   }
 }

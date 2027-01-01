@@ -11,7 +11,7 @@ type AuthContextType = {
   logout: () => Promise<void>;
 };
 
-const PUBLIC_PATHS = ["/login", "/register"];
+export const PUBLIC_PATHS = ["/login", "/register"];
 
 const AuthContext = createContext<AuthContextType | null>(null);
 

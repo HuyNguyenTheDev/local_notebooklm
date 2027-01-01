@@ -10,8 +10,11 @@ import ChatSessionsSidebar from "@/components/ChatSessionsSidebar";
 import FileDropZone from "@/components/FileDropZone";
 import FileUpload from "@/components/FileUpload";
 import KnowledgeList from "@/components/KnowledgeList";
+import WorkspaceNameInput from "@/components/WorkspaceNameInput";
+import NotFound from "@/components/NotFound";
 import StudyView from "@/components/study/StudyView";
 import {
+  ApiError,
   ChatSession,
   deleteChatSession,
   DocumentChunk,
@@ -26,8 +29,8 @@ import { useUi } from "@/lib/ui";
 
 const VIEWS = [
   { name: "chat", icon: "chat" },
-  { name: "sources", icon: "book" },
   { name: "study", icon: "school" },
+  { name: "sources", icon: "book" },
 ] as const;
 
 type WorkspaceEntryPageProps = {
@@ -42,6 +45,8 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
   const { workspaceId } = use(params);
 
   const [workspaceName, setWorkspaceName] = useState("");
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [isMissing, setIsMissing] = useState(false);
   const [documents, setDocuments] = useState<DocumentPreview[]>([]);
   const [loading, setLoading] = useState(true);
   const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
@@ -63,7 +68,10 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
     // Also covers workspaces that were deleted or belong to someone else.
     getWorkspace(workspaceId).then(
       (workspace) => setWorkspaceName(workspace.name),
-      () => router.replace("/"),
+      (err) => {
+        if (err instanceof ApiError && [404, 422].includes(err.status)) setIsMissing(true);
+        else router.replace("/");
+      },
     );
   }, [workspaceId, router]);
 
@@ -172,15 +180,46 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
     });
   };
 
+  if (isMissing) return <NotFound />;
+
   return (
     <div className="flex flex-col h-full">
       {/* Page header */}
       <div className="px-8 pt-4 pb-2 border-b border-outline-variant">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5">
-          <div>
-            <h1 className="text-3xl font-extrabold text-on-surface tracking-tight font-headline mb-1">
-              {workspaceName || <Skeleton className="my-1 h-7 w-48" />}
-            </h1>
+          <div className="min-w-0 flex-1">
+            {isRenaming ? (
+              <div className="mb-1 max-w-xl">
+                <WorkspaceNameInput
+                  workspaceId={workspaceId}
+                  name={workspaceName}
+                  onRenamed={(workspace) => setWorkspaceName(workspace.name)}
+                  onClose={() => setIsRenaming(false)}
+                  className="-ml-[9px] text-3xl font-extrabold tracking-tight"
+                />
+              </div>
+            ) : (
+              <h1 className="text-3xl font-extrabold text-on-surface tracking-tight font-headline mb-1">
+                {workspaceName ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsRenaming(true)}
+                    title={t("renameWorkspace")}
+                    className="group flex max-w-full items-center gap-2 rounded-lg text-left outline-none transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <span className="truncate">{workspaceName}</span>
+                    <span
+                      aria-hidden="true"
+                      className="material-symbols-outlined shrink-0 text-[20px] text-on-surface-variant opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                    >
+                      edit
+                    </span>
+                  </button>
+                ) : (
+                  <Skeleton className="my-1 h-7 w-48" />
+                )}
+              </h1>
+            )}
             <p className="text-on-surface-variant text-sm">
               {!loading && `${searchable.length}/${documents.length} ${t("sourcesReady")} • `}
               {t("workspaceHint")}
@@ -189,7 +228,7 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
 
           <div>
             {/* View toggle */}
-            <div className="relative grid w-full grid-cols-3 rounded-xl border border-outline-variant bg-surface-container p-1 dark:bg-well sm:w-auto">
+            <div className="relative grid w-full grid-cols-3 rounded-xl bg-surface-container p-1 dark:bg-well sm:w-auto">
               <SlidingPill index={VIEWS.findIndex((view) => view.name === activeView)} count={VIEWS.length} />
               {VIEWS.map((view) => (
                 <button
@@ -234,7 +273,7 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
             {loading ? (
               <SkeletonGroup className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {[0, 1, 2, 3].map((index) => (
-                  <div key={index} className="flex min-h-[200px] gap-4 rounded-3xl border border-outline-variant bg-surface-container-lowest p-5">
+                  <div key={index} className="flex min-h-[200px] gap-4 rounded-3xl bg-surface-container-lowest p-5">
                     <Skeleton className="h-12 w-12 shrink-0 rounded-2xl" />
                     <div className="flex-1 space-y-3 pt-1">
                       <Skeleton className="h-3.5 w-4/5" />
@@ -479,7 +518,7 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
         <button
           type="button"
           onClick={onAddSource}
-          className="flex items-center gap-2 px-6 py-3 bg-primary text-on-primary rounded-xl font-bold hover:bg-primary-dim transition-all shadow-lg shadow-primary/20"
+          className="flex items-center gap-2 px-6 py-3 bg-primary text-on-primary rounded-xl font-bold hover:bg-primary-dim transition-all"
         >
           <span className="material-symbols-outlined text-[18px]">upload_file</span>
           {t("uploadFirstSource")}
@@ -494,7 +533,7 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
       {documents.map((doc, index) => (
         <article
           key={doc.id}
-          className="group relative bg-surface-container-lowest rounded-3xl p-5 hover:shadow-lg transition-all duration-200 flex flex-col justify-between min-h-[200px] border border-outline-variant hover:border-primary animate-rise"
+          className="group relative bg-surface-container-lowest rounded-3xl p-5 hover:shadow-lg transition-all duration-200 flex flex-col justify-between min-h-[200px] border border-transparent hover:border-primary animate-rise"
           style={{ animationDelay: `${index * 50}ms` }}
         >
           {/* Menu */}
@@ -641,7 +680,7 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
       <button
         type="button"
         onClick={onAddSource}
-        className="group border-2 border-dashed border-outline rounded-3xl p-5 flex flex-col items-center justify-center gap-3 hover:border-primary/50 hover:bg-primary/5 transition-all min-h-[200px]"
+        className="group border border-dashed border-outline rounded-3xl p-5 flex flex-col items-center justify-center gap-3 hover:border-primary/50 hover:bg-primary/5 transition-all min-h-[200px]"
       >
         <div className="w-12 h-12 rounded-full bg-surface-container flex items-center justify-center group-hover:bg-primary-container transition-colors">
           <span className="material-symbols-outlined text-on-surface-variant group-hover:text-primary transition-colors">
@@ -652,7 +691,7 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
           {t("uploadNewSource")}
         </p>
         <p className="text-xs text-on-surface-variant text-center px-2">
-          {t("dragDropHint")}
+          {t("fileTypesHint")}
         </p>
       </button>
       </div>
@@ -693,7 +732,7 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
                     viewing.chunks.map((chunk) => (
                       <section
                         key={chunk.id}
-                        className="rounded-xl border border-outline-variant bg-surface-container-low p-4"
+                        className="rounded-xl bg-surface-container-low p-4"
                       >
                         <div className="flex items-center justify-between gap-3 mb-2">
                           <span className="text-xs font-bold text-primary">

@@ -319,7 +319,7 @@ export default function MindmapView({ mindmap, sources, onAsk }: MindmapViewProp
 
 function Tools({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex flex-col overflow-hidden rounded-full border border-outline-variant bg-surface-container-lowest shadow-sm">
+    <div className="flex flex-col overflow-hidden rounded-full border border-outline-variant bg-surface-container-lowest">
       {children}
     </div>
   );

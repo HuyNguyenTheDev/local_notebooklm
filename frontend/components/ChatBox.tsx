@@ -237,7 +237,7 @@ export default function ChatBox({
     <div className="flex h-full flex-col bg-surface-container-lowest overflow-hidden">
       {/* Header */}
       <div className="flex items-center gap-3 px-5 py-4 border-b border-outline-variant bg-surface-container-lowest backdrop-blur-sm shrink-0">
-        <div className="w-9 h-9 shrink-0 rounded-xl bg-primary flex items-center justify-center shadow-sm">
+        <div className="w-9 h-9 shrink-0 rounded-xl bg-primary flex items-center justify-center">
           <span
             className="material-symbols-outlined text-on-primary text-[18px]"
             style={{ fontVariationSettings: "'FILL' 1" }}
@@ -257,7 +257,7 @@ export default function ChatBox({
             title={t(isHybridSearch ? "hybridOn" : "hybridOff")}
             className={`h-8 inline-flex items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
               isHybridSearch
-                ? "border-primary/30 bg-primary text-on-primary shadow-sm"
+                ? "border-primary/30 bg-primary text-on-primary"
                 : "border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-primary/30 hover:text-primary"
             }`}
           >
@@ -286,7 +286,7 @@ export default function ChatBox({
         {isLoadingHistory || (isLoading && !hasMessages) ? (
           <SkeletonGroup className="space-y-5">
             <Skeleton className="ml-auto h-11 w-2/5 rounded-2xl" />
-            <div className="max-w-[78%] space-y-3 rounded-2xl border border-outline-variant bg-surface-container-lowest p-4">
+            <div className="max-w-[78%] space-y-3 rounded-2xl bg-surface-container-lowest p-4">
               <Skeleton className="h-3 w-full" />
               <Skeleton className="h-3 w-11/12" />
               <Skeleton className="h-3 w-3/5" />
@@ -364,7 +364,7 @@ export default function ChatBox({
           <button
             type="submit"
             disabled={isTyping || !question.trim()}
-            className="w-11 h-11 flex items-center justify-center rounded-xl bg-primary text-on-primary shadow-md shadow-primary/20 transition-all hover:bg-primary-dim active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 shrink-0"
+            className="w-11 h-11 flex items-center justify-center rounded-xl bg-primary text-on-primary transition-all hover:bg-primary-dim active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 shrink-0"
             aria-label={t("send")}
           >
             <span className="material-symbols-outlined text-[20px]">send</span>

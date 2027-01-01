@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="frontend/public/notebooklm.png" alt="Local NotebookLM logo" width="110">
+<img src="frontend/public/notebooklm.png" alt="CiteMate logo" width="110">
 
-# Local NotebookLM
+# CiteMate
 
 **English** · [Tiếng Việt](README.vi.md)
 
@@ -334,7 +334,7 @@ Every endpoint except the health check, register, login, refresh and logout requ
 | `/usage/runs?days=30&limit=10` | GET | The latest AI runs |
 | `/workspaces?q=...` | GET | List or search my workspaces |
 | `/workspaces` | POST | Create workspace |
-| `/workspaces/{workspace_id}` | GET, DELETE | Read or delete workspace |
+| `/workspaces/{workspace_id}` | GET, PATCH, DELETE | Read, rename or delete workspace |
 
 These paths start with `/workspaces/{workspace_id}`:
 

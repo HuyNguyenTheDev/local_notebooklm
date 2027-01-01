@@ -30,7 +30,7 @@ export default function MessageBubble({ message, workspaceId, onOpenStudy, isLiv
     <div className={`flex items-end gap-2.5 animate-fadeIn ${isUser ? "flex-row-reverse" : "flex-row"}`}>
       {/* Avatar */}
       <div
-        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-sm ${
+        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
           isUser
             ? "bg-surface-container-high"
             : "bg-primary"
@@ -51,10 +51,10 @@ export default function MessageBubble({ message, workspaceId, onOpenStudy, isLiv
       {/* Bubble */}
       <div
         className={[
-          "min-w-0 max-w-[78%] rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-sm",
+          "min-w-0 max-w-[78%] rounded-2xl px-4 py-3 text-sm leading-relaxed",
           isUser
             ? "bg-primary text-on-primary rounded-br-sm"
-            : "bg-surface-container-lowest text-on-surface border border-outline-variant rounded-bl-sm",
+            : "bg-surface-container-lowest text-on-surface rounded-bl-sm",
         ].join(" ")}
       >
         {isUser ? (
@@ -73,7 +73,7 @@ export default function MessageBubble({ message, workspaceId, onOpenStudy, isLiv
           </>
         )}
         {sources.length > 0 && (
-          <details className="mt-3 rounded-lg border border-outline-variant bg-surface-container-low">
+          <details className="mt-3 rounded-lg bg-surface-container-low">
             <summary className="cursor-pointer px-3 py-2 text-xs font-semibold text-on-surface-variant hover:text-primary">
               {/* The server sends only the cited ones, or all of them if the answer has no citations. */}
               {t(hasCitations(message.content) ? "citedSources" : "retrievedSources")}

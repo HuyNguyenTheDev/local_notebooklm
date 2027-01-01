@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import Backdrop from "@/components/Backdrop";
 import Sidebar from "@/components/Sidebar";
 import TopBar from "@/components/TopBar";
 import { AuthGate, AuthProvider } from "@/lib/auth";
@@ -8,8 +9,8 @@ import { UiProvider } from "@/lib/ui";
 import "../styles/globals.css";
 
 export const metadata: Metadata = {
-  title: "Local NotebookLM",
-  description: "Upload docs, build knowledge, and chat with your local assistant",
+  title: "CiteMate",
+  description: "Ask about your documents, understand them and remember them",
   icons: {
     icon: [
       { url: "/notebooklm.png", sizes: "32x32", type: "image/png" },
@@ -31,9 +32,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <Sidebar />
               <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
                 <TopBar />
-                <main className="flex-1 overflow-y-auto">
-                  <AuthGate>{children}</AuthGate>
-                </main>
+                <div className="relative min-h-0 flex-1">
+                  <Backdrop />
+                  <main className="relative h-full overflow-y-auto">
+                    <AuthGate>{children}</AuthGate>
+                  </main>
+                </div>
               </div>
             </div>
           </AuthProvider>

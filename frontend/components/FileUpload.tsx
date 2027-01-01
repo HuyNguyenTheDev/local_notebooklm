@@ -69,7 +69,7 @@ export default function FileUpload({ workspaceId, onUploaded }: FileUploadProps)
         className={`group block cursor-pointer rounded-xxl border-2 border-dashed transition-all ${
           isDragging
             ? "border-primary bg-primary/5"
-            : "border-outline-variant hover:border-primary/50 hover:bg-primary/5"
+            : "border-outline hover:border-primary/50 hover:bg-primary/5"
         }`}
         onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
         onDragLeave={() => setIsDragging(false)}
@@ -95,7 +95,7 @@ export default function FileUpload({ workspaceId, onUploaded }: FileUploadProps)
               {t("upTo")} {MAX_UPLOAD_MB} MB, {MAX_PDF_PAGES} {t("pagesPerPdf")}
             </p>
           </div>
-          <span className="px-5 py-2 bg-primary text-on-primary rounded-xl text-xs font-bold hover:bg-primary-dim transition-colors shadow-md shadow-primary/20">
+          <span className="px-5 py-2 bg-primary text-on-primary rounded-xl text-xs font-bold hover:bg-primary-dim transition-colors">
             {t("selectFiles")}
           </span>
         </div>
@@ -139,7 +139,7 @@ export default function FileUpload({ workspaceId, onUploaded }: FileUploadProps)
         type="button"
         onClick={handleUpload}
         disabled={isUploading || files.length === 0}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-on-primary shadow-md shadow-primary/20 transition-all hover:bg-primary-dim active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-on-primary transition-all hover:bg-primary-dim active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
       >
         {isUploading ? (
           <>

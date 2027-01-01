@@ -62,7 +62,7 @@ export default function StudyCard({ workspaceId, artifactId, onOpen }: StudyCard
   return (
     <section
       aria-label={t("mindmap")}
-      className="mt-3 rounded-xl border border-outline-variant bg-surface-container-low p-3"
+      className="mt-3 rounded-xl bg-surface-container-low p-3"
     >
       <div className="flex items-center gap-3">
         <span
