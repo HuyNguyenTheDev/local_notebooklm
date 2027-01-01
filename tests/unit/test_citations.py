@@ -1,6 +1,6 @@
 import pytest
 
-from backend.ai.rag.citations import clean_citations, remove_citations
+from backend.ai.rag.citations import cited_numbers, clean_citations, remove_citations
 
 
 @pytest.mark.parametrize(
@@ -22,3 +22,7 @@ def test_only_citations_with_a_source_are_kept(text, expected):
 
 def test_all_citations_can_be_removed():
     assert remove_citations("Cats [c1] sleep [c2, c3].\n- Dogs [c1]") == "Cats sleep.\n- Dogs"
+
+
+def test_cited_numbers():
+    assert cited_numbers("Cats [c2] sleep [c1, c12]. Not these: c5 [7]") == {1, 2, 12}

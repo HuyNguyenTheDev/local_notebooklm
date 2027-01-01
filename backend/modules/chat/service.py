@@ -8,13 +8,14 @@ from uuid import UUID
 
 from fastapi import Depends
 
-from backend.ai.agents.chat import Answer, Searching, Token, run_chat_agent
+from backend.ai.agents.chat import Answer, Reading, Searching, Token, run_chat_agent
+from backend.ai.rag.citations import cited_numbers
+from backend.ai.rag.library import Library
 from backend.ai.rag.retrieval import (
     RetrievedChunk,
     SearchMode,
     SearchUnavailable,
     load_chunks,
-    search_chunks,
 )
 from backend.core.db import SessionDep, open_session
 from backend.infra.llm import LLMUnavailable
@@ -26,7 +27,6 @@ from backend.modules.usage.service import save_chat_usage
 
 logger = logging.getLogger(__name__)
 
-_TOP_K = 5
 _MAX_TITLE_CHARS = 80
 
 
@@ -59,7 +59,14 @@ class ChatService:
     async def list_messages(self, chat_session: ChatSession) -> list[ChatMessageRecord]:
         """Return the messages together with the sources of each answer."""
         messages = await self.chats.list_messages(chat_session.id)
-        chunk_ids = {chunk_id for message in messages for chunk_id in message.source_chunks}
+        shown = {
+            message.id: [
+                (number, message.source_chunks[number - 1])
+                for number in _numbers_to_show(message.content, len(message.source_chunks))
+            ]
+            for message in messages
+        }
+        chunk_ids = {chunk_id for sources in shown.values() for _, chunk_id in sources}
         chunks = await load_chunks(self.session, chat_session.workspace_id, chunk_ids)
         return [
             ChatMessageRecord(
@@ -69,13 +76,22 @@ class ChatService:
                 content=message.content,
                 sources=[
                     _to_source(number, chunks[chunk_id])
-                    for number, chunk_id in enumerate(message.source_chunks, 1)
+                    for number, chunk_id in shown[message.id]
                     if chunk_id in chunks
                 ],
                 created_at=message.created_at,
             )
             for message in messages
         ]
+
+
+def _numbers_to_show(answer: str, source_count: int) -> list[int]:
+    """The sources that the answer cites. An answer without citations shows all of them.
+
+    Reading a document finds all of its passages, and a list of those says nothing.
+    """
+    cited = sorted(number for number in cited_numbers(answer) if 1 <= number <= source_count)
+    return cited or list(range(1, source_count + 1))
 
 
 def _to_source(number: int, chunk: RetrievedChunk) -> Source:
@@ -101,14 +117,7 @@ async def stream_answer(
 
     This runs after the request's database session has closed, so it opens its own.
     """
-
-    # The model chooses only the words. Where to search is fixed here.
-    async def search(query: str, keywords: str) -> list[RetrievedChunk]:
-        async with open_session() as session:
-            return await search_chunks(
-                session, workspace_id, query, keywords, search_mode, _TOP_K, document_ids
-            )
-
+    library = None if document_ids == [] else Library(workspace_id, search_mode, document_ids)
     calls = start_recording()
     started = time.monotonic()
 
@@ -118,10 +127,12 @@ async def stream_answer(
 
     yield {"type": "session", "session_id": str(session_id)}
     try:
-        async for step in run_chat_agent(question, history, None if document_ids == [] else search):
+        async for step in run_chat_agent(question, history, library):
             match step:
                 case Searching(query):
                     yield {"type": "status", "status": "searching", "query": query}
+                case Reading(filename):
+                    yield {"type": "status", "status": "reading", "filename": filename}
                 case Token(text):
                     yield {"type": "token", "text": text}
                 case Answer(text, chunks):
@@ -132,8 +143,8 @@ async def stream_answer(
                     # Before the last events, because the browser may leave once it has them.
                     await save_usage("completed")
                     sources = [
-                        _to_source(number, chunk).model_dump()
-                        for number, chunk in enumerate(chunks, 1)
+                        _to_source(number, chunks[number - 1]).model_dump()
+                        for number in _numbers_to_show(text, len(chunks))
                     ]
                     yield {"type": "sources", "sources": sources}
                     yield {"type": "done"}

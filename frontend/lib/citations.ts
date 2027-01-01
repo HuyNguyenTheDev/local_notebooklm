@@ -14,6 +14,10 @@ export function citationNumber(href: string | undefined): number | null {
   return href?.startsWith(LINK_PREFIX) ? Number(href.slice(LINK_PREFIX.length)) : null;
 }
 
+export function hasCitations(text: string): boolean {
+  return text.search(CITATION) !== -1;
+}
+
 /** While an answer streams in, it can end in the middle of a citation. */
 export function hideUnfinishedCitation(text: string): string {
   return text.replace(/\[[c\d,; ]*$/i, "");

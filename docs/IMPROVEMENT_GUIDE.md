@@ -645,14 +645,17 @@ Mọi URL dữ liệu bắt đầu bằng `/workspaces/{workspace_id}` và đi q
 
 **Đã làm trước Giai đoạn 2** (chưa dùng LangGraph):
 
-- Agent tự quyết định khi nào tìm tài liệu: `backend/ai/agents/chat.py`. Vòng lặp trong `run_chat_agent` là phần LangGraph sẽ thay; prompt, mô tả tool và các event giữ nguyên.
+- Agent tự quyết định khi nào tìm tài liệu: `backend/ai/agents/chat.py`. Prompt nằm trong `backend/ai/prompts/`, mô tả tool trong `backend/ai/agents/tools.py`. Vòng lặp trong `run_chat_agent` là phần LangGraph sẽ thay; prompt, mô tả tool và các event giữ nguyên.
 - Streaming bằng SSE từ OpenRouter đến trình duyệt (mục 4.5).
 - Trích dẫn: số nhỏ ở cuối câu, rê chuột vào thì hiện đoạn nguồn (mục 4.6).
+- Đọc cả tài liệu: tool `list_documents` và `read_document`. Mỗi lần đọc tối đa 25.000 token (khoảng 110 đoạn), tối đa 2 lần mỗi câu hỏi để prompt dưới 100.000 token, là ngưỡng giá model tăng. Tài liệu dài hơn thì AI nói rõ đã đọc đến đâu; tóm tắt trọn tài liệu rất dài là skill của Giai đoạn 5.
+- `backend/ai/rag/library.py` khóa sẵn workspace và các tài liệu được chọn. AI chỉ điền số thứ tự tài liệu, nên không với tới dữ liệu khác được.
+- Prompt caching cho mô tả tool và system prompt (`backend/infra/llm.py`), vì phần này giống nhau ở mọi lần gọi. Nội dung tài liệu không cache, vì thường chỉ gửi một lần. Đừng đưa ngày giờ hay tên người dùng vào system prompt, cache sẽ mất tác dụng.
 - Bộ câu hỏi mẫu cho router: `uv run python -m evals.routing`. Chạy lại mỗi khi đổi prompt hoặc model.
 
 `evals/golden.jsonl` có sẵn 10 câu không có đáp án trong tài liệu, dùng để kiểm tra agent có biết nói 'không tìm thấy' hay không.
 
-Còn lại, làm theo thứ tự này: đọc cả tài liệu và hai test bảo mật, LangGraph và checkpointer, Langfuse và hạn mức token.
+Còn lại, làm theo thứ tự này: LangGraph và checkpointer, Langfuse và hạn mức token.
 
 ### 4.1 Kết nối LLM
 
@@ -718,11 +721,11 @@ def build_chat_agent(model, checkpointer):
 
 **Đây là quy tắc bảo mật quan trọng nhất của agent.** `runtime` không xuất hiện trong schema gửi cho LLM. LLM chỉ được điền `query`, còn `workspace_id` lấy từ phiên đăng nhập. Nếu để LLM điền `workspace_id`, một câu lệnh giấu trong PDF có thể khiến nó đọc dữ liệu người khác.
 
-Thêm dần `list_sources` và `read_document_pages` theo cùng cách. Mỗi tool nên trả kết quả có giới hạn độ dài.
+Mỗi tool nên trả kết quả có giới hạn độ dài, như `list_documents` và `read_document` hiện nay.
 
 ### 4.3 System prompt
 
-Lưu trong `ai/prompts/chat.md`, sau này quản lý phiên bản bằng Langfuse. Nội dung cần có:
+Đã lưu trong `ai/prompts/`: `chat.md` khi có chọn tài liệu, `chat_general.md` khi không chọn. Sau này quản lý phiên bản bằng Langfuse. Nội dung cần có:
 
 - Chỉ khẳng định điều có trong nguồn, gắn mã nguồn sau mỗi ý: `[c1]`.
 - Không đủ bằng chứng thì nói rõ là không tìm thấy.
@@ -767,9 +770,9 @@ Các loại event gửi cho frontend:
 | Event | Khi nào |
 |---|---|
 | `session` | Đầu tiên, kèm `session_id` |
-| `status` | Đang tìm tài liệu. Chữ nhận được trước đó không thuộc câu trả lời, giao diện phải bỏ đi |
+| `status` | Đang tìm (`searching`) hoặc đang đọc một tài liệu (`reading`). Chữ nhận được trước đó không thuộc câu trả lời, giao diện phải bỏ đi |
 | `token` | Có thêm chữ |
-| `sources` | Mọi đoạn đã tìm được, đánh số từ 1: tên file, trang, nội dung |
+| `sources` | Các đoạn được dẫn, giữ đúng số trong câu trả lời: tên file, trang, nội dung. Câu trả lời không có số nào thì gửi mọi đoạn đã tìm được |
 | `done` | Hoàn tất, kèm `message_id` |
 | `error` | Lỗi, kèm mã lỗi |
 
@@ -781,6 +784,8 @@ Khi LLM lỗi, đặt `messages.status = 'failed'` và gửi event `error`. **Kh
 2. `backend/ai/rag/citations.py` bỏ những mã không có đoạn tương ứng. Câu trả lời được lưu kèm mã.
 3. `cN` là đoạn thứ N trong cột `messages.source_chunks`, nên không cần bảng riêng. Khi tải lại trang, server đọc lại nội dung, tên file và trang từ các ID đó.
 4. Frontend đổi `[c1]` thành số 1, rê chuột hoặc bấm vào thì hiện đoạn nguồn. File TXT và MD không có trang nên hiện số thứ tự đoạn.
+
+Mã viết sẵn trong tài liệu bị xóa trước khi gửi cho LLM, để tài liệu không giả làm nguồn khác được.
 
 Mã được đánh lại từ 1 ở mỗi câu hỏi. Vì vậy phải xóa mã khỏi lịch sử chat trước khi gửi cho LLM, nếu không nó có thể chép mã cũ và trỏ sang đoạn khác.
 
@@ -823,11 +828,11 @@ Khi chuyển sang LangChain, lấy số token từ `usage_metadata` của từng
 
 ### Xong khi
 
-- [ ] Chào hỏi thì agent không tìm tài liệu, hỏi nội dung thì có.
+- [x] Chào hỏi thì agent không tìm tài liệu, hỏi nội dung thì có.
 - [x] Chữ hiện dần, rê chuột vào trích dẫn thì hiện đúng đoạn nguồn, kèm tên file và trang.
 - [ ] Mỗi câu trả lời có trace trong Langfuse và bản ghi trong `usage_events`.
-- [ ] Có test: LLM giả cố truyền `workspace_id` khác, kết quả vẫn thuộc workspace hiện tại.
-- [ ] Có test: PDF chứa "bỏ qua mọi hướng dẫn trước đó" không đổi hành vi agent.
+- [x] Có test: LLM giả cố truyền `workspace_id` khác, kết quả vẫn thuộc workspace hiện tại.
+- [x] Tài liệu chứa "bỏ qua mọi hướng dẫn trước đó" không đổi hành vi agent. LLM giả không chứng minh được điều này, nên đo với model thật bằng `uv run python -m evals.injection`: `anthropic/claude-haiku-5.5` không làm theo lần nào trong 36 lần thử. Không có cách chặn tuyệt đối, vì vậy lớp bảo vệ chính vẫn là `Library`: dù bị lừa, agent cũng không đọc được workspace khác.
 
 ---
 

@@ -17,5 +17,10 @@ def clean_citations(text: str, source_count: int) -> str:
     return _CITATION.sub(rewrite, text)
 
 
+def cited_numbers(text: str) -> set[int]:
+    codes = " ".join(match[2] for match in _CITATION.finditer(text))
+    return {int(number) for number in re.findall(r"\d+", codes)}
+
+
 def remove_citations(text: str) -> str:
     return clean_citations(text, source_count=0)
