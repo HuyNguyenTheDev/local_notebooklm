@@ -100,6 +100,7 @@ See the tokens and the real cost of every run, set a spending limit per user, an
 - Ask for a detail, or for a summary of a whole document. Very long documents are read in part, and the answer says how far.
 - Turn off Hybrid to search only by meaning, without exact words.
 - Turn all documents of a workspace, or only the ones you choose, into a mind map in the Study tab, in English or Vietnamese. Open its branches, click an idea to read its sources or ask the AI about it, and save the map as a PNG image.
+- Or ask for a mind map in the chat. A card below the answer shows the progress and opens the map.
 
 **Accounts and costs**
 

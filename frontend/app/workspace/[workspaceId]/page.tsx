@@ -42,6 +42,7 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
   // Once opened, this tab stays in the page, so its branches are still open when the user is back.
   const [wasStudyOpened, setWasStudyOpened] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
+  const [studyToOpen, setStudyToOpen] = useState<string | null>(null);
   const [showUploadModal, setShowUploadModal] = useState(false);
   // Remembering what is not selected means that new documents are selected automatically.
   const [deselectedIds, setDeselectedIds] = useState<ReadonlySet<string>>(new Set());
@@ -122,10 +123,21 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
   };
 
   const clearDraft = useCallback(() => setDraft(null), []);
+  const clearStudyToOpen = useCallback(() => setStudyToOpen(null), []);
 
   const handleAsk = (question: string) => {
     setDraft(question);
     setActiveView("chat");
+  };
+
+  const showStudy = () => {
+    setWasStudyOpened(true);
+    setActiveView("study");
+  };
+
+  const handleOpenStudy = (artifactId: string) => {
+    setStudyToOpen(artifactId);
+    showStudy();
   };
 
   const handleCreateChatSession = () => {
@@ -194,10 +206,7 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setWasStudyOpened(true);
-                  setActiveView("study");
-                }}
+                onClick={showStudy}
                 className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
                   activeView === "study"
                     ? "bg-white dark:bg-slate-700 text-primary shadow-sm"
@@ -234,6 +243,9 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
               documents={searchable}
               onAddSource={() => setShowUploadModal(true)}
               onAsk={handleAsk}
+              isVisible={activeView === "study"}
+              openId={studyToOpen}
+              onOpened={clearStudyToOpen}
             />
           </div>
         )}
@@ -283,6 +295,7 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
                 searchableCount={searchable.length}
                 draft={draft}
                 onDraftUsed={clearDraft}
+                onOpenStudy={handleOpenStudy}
               />
             </div>
             <div className="w-72 border-l border-outline-variant/10 overflow-hidden p-4 flex flex-col">

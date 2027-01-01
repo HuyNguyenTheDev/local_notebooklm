@@ -100,6 +100,7 @@ Xem số token và chi phí thật của mỗi lần chạy, đặt hạn mức 
 - Hỏi một chi tiết, hoặc yêu cầu tóm tắt cả tài liệu. Tài liệu rất dài chỉ được đọc một phần, và câu trả lời nói rõ đã đọc đến đâu.
 - Tắt Hybrid để chỉ tìm theo nghĩa, không tìm theo từ chính xác.
 - Biến mọi tài liệu của workspace, hoặc chỉ những tài liệu bạn chọn, thành mindmap trong tab Học tập, bằng tiếng Việt hoặc tiếng Anh. Mở từng nhánh, bấm vào một ý để đọc nguồn hoặc hỏi AI về ý đó, và lưu cây thành ảnh PNG.
+- Hoặc nhờ tạo mindmap ngay trong chat. Một thẻ dưới câu trả lời hiện tiến độ và mở mindmap khi xong.
 
 **Tài khoản và chi phí**
 

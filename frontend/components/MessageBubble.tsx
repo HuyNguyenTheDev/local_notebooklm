@@ -1,5 +1,6 @@
 import AgentSteps from "@/components/AgentSteps";
 import Markdown from "@/components/Markdown";
+import StudyCard from "@/components/study/StudyCard";
 import { ChatMessage, ChatSearchMode } from "@/lib/api";
 import { hasCitations } from "@/lib/citations";
 import { formatLocation } from "@/lib/documents";
@@ -7,6 +8,8 @@ import { useUi } from "@/lib/ui";
 
 type MessageBubbleProps = {
   message: ChatMessage;
+  workspaceId: string;
+  onOpenStudy: (artifactId: string) => void;
   /** The answer is still on its way. */
   isLive?: boolean;
 };
@@ -17,10 +20,11 @@ const SEARCH_MODES = {
   bm25: "searchBm25",
 } as const satisfies Record<ChatSearchMode, string>;
 
-export default function MessageBubble({ message, isLive = false }: MessageBubbleProps) {
+export default function MessageBubble({ message, workspaceId, onOpenStudy, isLive = false }: MessageBubbleProps) {
   const { t } = useUi();
   const isUser = message.role === "user";
   const sources = !isUser ? message.sources ?? [] : [];
+  const artifactId = message.steps?.find((step) => step.artifact_id)?.artifact_id;
 
   return (
     <div className={`flex items-end gap-2.5 animate-fadeIn ${isUser ? "flex-row-reverse" : "flex-row"}`}>
@@ -59,6 +63,13 @@ export default function MessageBubble({ message, isLive = false }: MessageBubble
           <>
             <AgentSteps steps={message.steps ?? []} isWorking={isLive && !message.content} />
             <Markdown text={message.content} sources={message.sources} />
+            {artifactId && (
+              <StudyCard
+                workspaceId={workspaceId}
+                artifactId={artifactId}
+                onOpen={isLive ? undefined : () => onOpenStudy(artifactId)}
+              />
+            )}
           </>
         )}
         {sources.length > 0 && (

@@ -670,7 +670,7 @@ Mỗi nhóm là một pull request riêng, xong nhóm nào merge nhóm đó.
 | **0** (xong) | README bản tiếng Việt | Đổi ngôn ngữ ngay đầu README |
 | **A** (code xong, đã chạy thật một lần) | Khung chạy skill và workflow mindmap (AI, backend) | Tạo được mindmap qua trang `/docs` của API |
 | **B** (code xong, đã xem một mindmap thật) | Tab Học tập và giao diện mindmap (frontend) | Xem cây, bấm vào ý để đọc nguồn |
-| **C** | Gọi skill từ chat | Nhờ Tommy tạo mindmap, mở kết quả từ thẻ trong chat |
+| **C** (code xong, mới thử với AI giả) | Gọi skill từ chat | Nhờ Tommy tạo mindmap, mở kết quả từ thẻ trong chat |
 | **D** | Quiz: tạo câu hỏi, làm bài, chấm ngay từng câu | Làm quiz trọn vẹn |
 | **E** | Đo chất lượng và sửa prompt | Biết bao nhiêu câu hỏi và ý dùng được |
 
@@ -834,12 +834,13 @@ Agent hiểu người dùng muốn gì, workflow làm việc đó. Agent có th�
 
 1. Người dùng nhờ tạo, agent gọi tool. Tool tạo artifact, thêm job rồi trả về ngay, không đợi kết quả.
 2. Câu trả lời có một thẻ hiện tiến độ. Xong thì bấm **Mở** để sang tab Học tập.
-3. Bản đầu bao quát cả tài liệu, chưa tạo theo chủ đề hẹp. Agent phải nói rõ điều đó.
+3. Bản đầu bao quát cả tài liệu, chưa tạo theo chủ đề hẹp. Người dùng chỉ muốn một chương thì agent nói rõ điều đó và hỏi lại.
+4. Agent chỉ dùng được các tài liệu đang chọn trong chat.
 
 Các tool cũ chỉ đọc dữ liệu. Đây là tool đầu tiên tạo ra thứ mới và tốn tiền, nên code phải giới hạn, không chỉ dựa vào prompt:
 
 - Mỗi câu hỏi chỉ tạo được một kết quả, và không có tool xóa. Lệnh giấu trong tài liệu vì vậy không gây hại lớn.
-- Kiểm tra hạn mức trước khi tạo.
+- Kiểm tra hạn mức ngay trước khi tạo, dù đã kiểm tra lúc nhận câu hỏi.
 - Agent không đọc được đáp án của quiz, để không lỡ nói ra trong chat.
 
 ### 5.7 File sẽ thêm và sửa

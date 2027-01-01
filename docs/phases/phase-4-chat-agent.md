@@ -40,6 +40,7 @@ flowchart LR
 | `search_documents` | Hỏi một chi tiết |
 | `list_documents` | Hỏi đang có tài liệu nào, hoặc cần số thứ tự để đọc |
 | `read_document` | Việc cần cả tài liệu, như tóm tắt |
+| `create_study` | Người dùng nhờ tạo mindmap. Tool chỉ bắt đầu việc tạo, worker làm phần còn lại (Giai đoạn 5) |
 
 Mỗi câu hỏi được tối đa 6 lần gọi tool, trong đó có 2 lần đọc. Mỗi lần đọc tối đa 25.000 token, để prompt dưới 100.000 token, là ngưỡng giá model tăng. Tài liệu dài hơn thì AI nói rõ đã đọc đến đâu.
 
@@ -179,6 +180,8 @@ Mặc định không giới hạn. Đặt `DAILY_BUDGET_USD` để giới hạn 
 | `python -m evals.memory` | Hỏi tiếp cùng tài liệu: không tìm lại, dẫn đúng trang | **30/30** |
 
 Dòng nhắc "còn tài liệu khác" được thêm sau lần đo 30 phiên của `evals.memory`. Bản cuối mới thử lại 15 câu: 9 câu về tài liệu khác đều tìm, 6 câu còn lại đều không tìm thừa.
+
+Các số trên đo trước khi có tool `create_study`. `evals.routing` và `evals.injection` đã có thêm câu về mindmap, nhưng chưa chạy lại.
 
 Khi đang nhớ 66 đoạn, mỗi câu hỏi tốn khoảng 0,004 đến 0,005 USD.
 

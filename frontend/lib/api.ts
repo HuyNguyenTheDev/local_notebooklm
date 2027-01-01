@@ -48,14 +48,16 @@ export type Source = {
 
 /** One thing that the AI did before it answered. */
 export type Step = {
-  kind: "recalling" | "thinking" | "searching" | "listing" | "reading";
-  /** The thought, the search query or the file name */
+  kind: "recalling" | "thinking" | "searching" | "listing" | "reading" | "creating";
+  /** The thought, the search query or the file names */
   text: string;
   /** Passages, or documents in a list. Null while the step is running, and for thoughts. */
   count: number | null;
   filenames: string[];
   start: number | null;
   total: number | null;
+  /** What the AI is creating. Null if it was not possible. */
+  artifact_id: string | null;
 };
 
 export type ChatMessage = {

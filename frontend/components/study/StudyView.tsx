@@ -13,6 +13,7 @@ import {
   getArtifacts,
   retryArtifact,
 } from "@/lib/api";
+import { getErrorText, isInProgress, STUDY_POLL_MS } from "@/lib/study";
 import { Language, useUi } from "@/lib/ui";
 import CreateStudy from "@/components/study/CreateStudy";
 import MindmapView from "@/components/study/MindmapView";
@@ -25,21 +26,19 @@ type StudyViewProps = {
   documents: DocumentPreview[];
   onAddSource: () => void;
   onAsk: (question: string) => void;
-};
-
-const POLL_MS = 2000;
-
-const ERROR_TEXT: Record<string, string> = {
-  no_ideas: "studyErrorNoIdeas",
-  no_documents: "studyNoDocuments",
+  /** The tab stays in the page while the user is in another one. */
+  isVisible: boolean;
+  /** What to open, chosen in the chat. */
+  openId: string | null;
+  onOpened: () => void;
 };
 
 /** The "Study" tab: what was created on the left, and the open one or a form next to it. */
-export default function StudyView({ workspaceId, documents, onAddSource, onAsk }: StudyViewProps) {
+export default function StudyView({ workspaceId, documents, onAddSource, onAsk, isVisible, openId, onOpened }: StudyViewProps) {
   const { t } = useUi();
   const [artifacts, setArtifacts] = useState<Artifact[] | null>(null);
-  // Nothing active means that the user is about to create something.
-  const [activeId, setActiveId] = useState<string | null>(null);
+  // Null means that the user is about to create something. Undefined until the list is loaded.
+  const [activeId, setActiveId] = useState<string | null>();
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestRef = useRef(0);
@@ -48,31 +47,37 @@ export default function StudyView({ workspaceId, documents, onAddSource, onAsk }
   const load = useCallback(async () => {
     const request = ++requestRef.current;
     const data = await getArtifacts(workspaceId);
-    if (request !== requestRef.current) return null;
+    if (request !== requestRef.current) return;
     setArtifacts(data);
-    return data;
+    setActiveId((current) => (current === undefined ? data[0]?.id ?? null : current));
   }, [workspaceId]);
 
+  // Every time the user comes back, because the chat can create something too.
   useEffect(() => {
-    load().then(
-      (data) => data && setActiveId(data[0]?.id ?? null),
-      (err) => {
-        console.error(err);
-        setArtifacts([]);
-        setError("serverUnavailable");
-      },
-    );
+    if (!isVisible) return;
+    load().catch((err) => {
+      console.error(err);
+      setArtifacts((prev) => prev ?? []);
+      setError("serverUnavailable");
+    });
     return () => {
       requestRef.current++;
     };
-  }, [load]);
+  }, [load, isVisible]);
+
+  useEffect(() => {
+    if (!openId) return;
+    setError(null);
+    setActiveId(openId);
+    onOpened();
+  }, [openId, onOpened]);
 
   const isWaiting = artifacts?.some(isInProgress) ?? false;
   useEffect(() => {
-    if (!isWaiting) return;
-    const timerId = window.setInterval(() => void load().catch(console.error), POLL_MS);
+    if (!isWaiting || !isVisible) return;
+    const timerId = window.setInterval(() => void load().catch(console.error), STUDY_POLL_MS);
     return () => window.clearInterval(timerId);
-  }, [isWaiting, load]);
+  }, [isWaiting, isVisible, load]);
 
   const explain = (err: unknown) => {
     const status = err instanceof ApiError ? err.status : 0;
@@ -134,7 +139,7 @@ export default function StudyView({ workspaceId, documents, onAddSource, onAsk }
       <div className="flex w-72 shrink-0 flex-col overflow-hidden border-r border-outline-variant/10 p-4">
         <StudyList
           artifacts={artifacts}
-          activeId={activeId}
+          activeId={activeId ?? null}
           onNew={() => open(null)}
           onSelect={open}
           onDelete={(id) => void handleDelete(id)}
@@ -158,7 +163,7 @@ export default function StudyView({ workspaceId, documents, onAddSource, onAsk }
             <StudyProgress artifact={active} />
           ) : active.status === "failed" ? (
             <Failed
-              text={t(ERROR_TEXT[active.error_code ?? ""] ?? "studyErrorFailed")}
+              text={t(getErrorText(active))}
               onRetry={() => handleRetry(active.id)}
             />
           ) : (
@@ -174,10 +179,6 @@ export default function StudyView({ workspaceId, documents, onAddSource, onAsk }
       </div>
     </div>
   );
-}
-
-function isInProgress(artifact: Artifact): boolean {
-  return artifact.status === "pending" || artifact.status === "processing";
 }
 
 type FinishedArtifactProps = {

@@ -8,11 +8,13 @@ from langgraph.checkpoint.memory import InMemorySaver
 from backend.ai.agents import chat
 from backend.ai.agents.chat import (
     Answer,
+    Creating,
     Listing,
     Reading,
     Recalling,
     Searching,
     StepResult,
+    StudyRefused,
     Thinking,
     Token,
 )
@@ -33,9 +35,15 @@ def read(document=1, start=1):
     return call(name="read_document", arguments=json.dumps({"document": document, "start": start}))
 
 
+def create(*documents, kind="mindmap", language="vi"):
+    arguments = {"kind": kind, "documents": documents, "language": language}
+    return call(name="create_study", arguments=json.dumps(arguments))
+
+
 class FakeLibrary:
     def __init__(self, results, documents):
         self.results, self.documents = iter(results), documents
+        self.ids = [uuid4() for _ in documents]
         self.searches, self.readings = [], []
 
     async def search(self, query, keywords):
@@ -43,7 +51,10 @@ class FakeLibrary:
         return next(self.results)
 
     async def list_documents(self):
-        return [LibraryDocument(uuid4(), name, len(chunks)) for name, chunks in self.documents]
+        return [
+            LibraryDocument(id, name, len(chunks))
+            for id, (name, chunks) in zip(self.ids, self.documents, strict=True)
+        ]
 
     async def load(self, passage_ids):
         chunks = [chunk for _, chunks in self.documents for chunk in chunks]
@@ -59,7 +70,7 @@ class FakeLibrary:
 def run(monkeypatch):
     """Run the agent with scripted model turns: a string is text, a list is tool calls."""
 
-    async def run(turns, results=(), history=(), documents=()):
+    async def run(turns, results=(), history=(), documents=(), create_study=None):
         turns, requests = iter(turns), []
         library = FakeLibrary(results, documents)
 
@@ -73,8 +84,8 @@ def run(monkeypatch):
                 yield {"role": "assistant", "content": None, "tool_calls": turn}
 
         monkeypatch.setattr(chat, "stream_message", stream_message)
-        steps = [step async for step in chat.run_chat_agent("Q?", list(history), library)]
-        return steps, requests, library
+        agent = chat.run_chat_agent("Q?", list(history), library, create_study=create_study)
+        return [step async for step in agent], requests, library
 
     return run
 
@@ -494,3 +505,76 @@ def test_history_is_trimmed_and_starts_with_the_user():
 
     assert messages[0]["role"] == "system"
     assert [m["content"] for m in messages[1:]] == [*"23456789", "unanswered", "Q?"]
+
+
+NAMES = ["a.md", "b.md", "c.md", "d.md", "e.md"]
+ARTIFACT_ID = uuid4()
+
+
+@pytest.fixture
+def created():
+    return []
+
+
+@pytest.fixture
+def create_study(created):
+    async def create_study(kind, document_ids, language):
+        created.append((kind, document_ids, language))
+        return ARTIFACT_ID
+
+    return create_study
+
+
+@pytest.mark.parametrize(
+    "numbers, chosen, shown",
+    [([2], [1], "b.md"), ([3, 3, 1], [2, 0], "c.md, a.md"), ([], range(5), "a.md, b.md, c.md, +2")],
+)
+async def test_a_mind_map_is_started_for_the_chosen_documents(
+    run, create_study, created, numbers, chosen, shown
+):
+    documents = [(name, [CATS]) for name in NAMES]
+
+    steps, requests, library = await run(
+        [[create(*numbers, language="en")], "Started."],
+        documents=documents,
+        create_study=create_study,
+    )
+
+    assert created == [("mindmap", [library.ids[n] for n in chosen], "en")]
+    assert steps[:2] == [Creating(shown), StepResult(len(chosen), artifact_id=str(ARTIFACT_ID))]
+    assert requests[1][0][-1]["content"].startswith("Started.")
+
+
+async def test_each_question_can_create_only_one(run, create_study, created):
+    turns = [[create(1), create(1)], [create(1)], "Started."]
+
+    _, requests, _ = await run(turns, documents=[("a.md", [CATS])], create_study=create_study)
+
+    assert len(created) == 1
+    for messages, _ in requests[1:]:
+        assert messages[-1]["content"] == "Error: only one can be created for each question."
+
+
+@pytest.mark.parametrize("bad", [create(0), create(2), create(1, kind="poem"), create("1")])
+async def test_a_wrong_request_creates_nothing(run, create_study, created, bad):
+    documents = [("a.md", [CATS])]
+
+    steps, requests, _ = await run(
+        [[bad], "Sorry."], documents=documents, create_study=create_study
+    )
+
+    assert created == []
+    assert not any(isinstance(step, Creating) for step in steps)
+    assert requests[1][0][-1]["content"].startswith("Error: ")
+
+
+async def test_the_model_learns_why_nothing_was_created(run):
+    async def refuse(*_args):
+        raise StudyRefused("no money left.")
+
+    steps, requests, _ = await run(
+        [[create(1)], "Sorry."], documents=[("a.md", [CATS])], create_study=refuse
+    )
+
+    assert steps[:2] == [Creating("a.md"), StepResult(1)]
+    assert requests[1][0][-1]["content"] == "Error: no money left."

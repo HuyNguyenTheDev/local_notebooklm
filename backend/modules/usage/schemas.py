@@ -39,6 +39,10 @@ class Budget(BaseModel):
     limit_usd: float
     spent_usd: float
 
+    @property
+    def is_used_up(self) -> bool:
+        return self.spent_usd >= self.limit_usd
+
 
 class UsageReport(BaseModel):
     chat_model: str

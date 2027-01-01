@@ -1,6 +1,7 @@
-"""Save what an AI run used."""
+"""Save what an AI run used, and what a user may still spend."""
 
 import logging
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import select
@@ -12,9 +13,20 @@ from backend.modules.chat.models import ChatSession
 from backend.modules.documents.models import Document
 from backend.modules.study.models import Artifact
 from backend.modules.usage.models import UsageEvent
+from backend.modules.usage.repository import UsageRepository
+from backend.modules.usage.schemas import Budget
 from backend.modules.workspaces.models import Workspace
 
 logger = logging.getLogger(__name__)
+
+
+async def load_budget(usage: UsageRepository, user_id: UUID) -> Budget | None:
+    """Return what the user may spend and has spent, or None if there is no limit."""
+    limit = get_settings().daily_budget_usd
+    if not limit:
+        return None
+    spent = await usage.cost_since(user_id, datetime.now(UTC) - timedelta(days=1))
+    return Budget(limit_usd=limit, spent_usd=spent)
 
 
 async def save_chat_usage(

@@ -8,10 +8,12 @@ from backend.ai.workflows.mindmap import Branch, Idea, Ideas, Tree
 from backend.core.config import get_settings
 from backend.core.db import open_session
 from backend.infra.llm import LLMUnavailable
+from backend.infra.usage import record
 from backend.modules.study import run as job
 from backend.modules.study import tasks
 from backend.modules.study.models import Artifact
-from tests.integration.conftest import create_mindmap, create_workspace, upload
+from backend.modules.usage.schemas import Budget
+from tests.integration.conftest import ask, create_mindmap, create_workspace, upload
 
 MODEL = "backend.ai.workflows.mindmap.complete"
 
@@ -327,3 +329,59 @@ def test_a_trace_has_no_text_of_the_documents(client, workspace, documents, mind
     children = [step.name for step in traces() if step.parent and step.parent == trace.context]
     assert children == ["find_ideas", "arrange"]
     assert "Cats" not in str([dict(step.attributes) for step in traces()])
+
+
+@pytest.fixture
+def asks_for_mindmap(monkeypatch):
+    """A model that starts a mind map of the first document. Returns what the tool told it."""
+    results = []
+
+    async def stream_message(messages, tools, *, allow_tools):
+        record("chat", {"prompt_tokens": 100, "completion_tokens": 20, "cost": 0.001})
+        if messages[-1]["role"] == "tool":
+            results.append(messages[-1]["content"])
+            yield {"role": "assistant", "content": "Started."}
+            return
+        arguments = '{"kind": "mindmap", "documents": [1], "language": "en"}'
+        function = {"name": "create_study", "arguments": arguments}
+        yield {"role": "assistant", "tool_calls": [{"id": "call", "function": function}]}
+
+    monkeypatch.setattr("backend.ai.agents.chat.stream_message", stream_message)
+    return results
+
+
+def last_step(client, workspace, session_id):
+    messages = client.get(f"{workspace}/chat/sessions/{session_id}/messages").json()
+    return messages[-1]["steps"][-1]
+
+
+def test_the_chat_can_create_a_mind_map(
+    client, workspace, documents, mindmap_calls, asks_for_mindmap
+):
+    dogs = documents[1]["id"]  # The only one that is chosen in the chat, so it is number 1 there
+    events = ask(client, workspace, "Make a mind map", document_ids=[dogs])
+
+    [artifact] = client.get(f"{workspace}/artifacts").json()
+    assert artifact["status"] == "done"
+    step = last_step(client, workspace, events[0]["session_id"])
+    assert (step["kind"], step["text"], step["count"]) == ("creating", "dogs.md", 1)
+    assert step["artifact_id"] == artifact["id"]
+    saved = client.get(f"{workspace}/artifacts/{artifact['id']}").json()["input"]
+    assert saved == {"language": "en", "document_ids": [dogs]}
+    # The chat pays for the question, and the mind map for itself.
+    features = [run["feature"] for run in client.get("/usage/runs").json()]
+    assert sorted(features) == ["chat", "ingest", "ingest", "study"]
+
+
+def test_the_chat_cannot_create_when_the_budget_is_used_up_in_between(
+    client, workspace, documents, mindmap_calls, asks_for_mindmap, monkeypatch
+):
+    async def no_money(*_args):
+        return Budget(limit_usd=1, spent_usd=1)
+
+    monkeypatch.setattr("backend.modules.chat.service.load_budget", no_money)
+    events = ask(client, workspace, "Make a mind map")
+
+    assert client.get(f"{workspace}/artifacts").json() == []
+    assert last_step(client, workspace, events[0]["session_id"])["artifact_id"] is None
+    assert "budget" in asks_for_mindmap[0]

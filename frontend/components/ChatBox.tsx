@@ -18,6 +18,8 @@ type ChatBoxProps = {
   /** A question from another tab. The user can change it before sending it. */
   draft: string | null;
   onDraftUsed: () => void;
+  /** Show something that the AI has created, in the study tab. */
+  onOpenStudy: (artifactId: string) => void;
 };
 
 const ERROR_TEXT = {
@@ -39,6 +41,7 @@ export default function ChatBox({
   searchableCount,
   draft,
   onDraftUsed,
+  onOpenStudy,
 }: ChatBoxProps) {
   const { t } = useUi();
   const [question, setQuestion] = useState("");
@@ -308,7 +311,13 @@ export default function ChatBox({
           <>
             {/* In one list, so an answer keeps its bubble, and what is open in it, when it is done. */}
             {(live ? [...messages, live] : messages).map((message, index) => (
-              <MessageBubble key={index} message={message} isLive={message === live} />
+              <MessageBubble
+                key={index}
+                message={message}
+                workspaceId={workspaceId}
+                onOpenStudy={onOpenStudy}
+                isLive={message === live}
+              />
             ))}
             {suggestions.length > 0 && (
               <div className="pl-[42px]">
