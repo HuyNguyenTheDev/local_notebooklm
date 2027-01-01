@@ -1,3 +1,4 @@
+import asyncio
 import json
 from uuid import uuid4
 
@@ -222,6 +223,42 @@ async def test_a_bad_tool_call_is_reported_back_to_the_model(run, bad):
 async def test_an_empty_answer_is_a_failure(run):
     with pytest.raises(LLMUnavailable):
         await run([""])
+
+
+async def test_text_is_passed_on_at_once_and_leaving_stops_the_model(monkeypatch):
+    stopped = asyncio.Event()
+
+    async def stream_message(_messages, _tools, *, allow_tools):
+        try:
+            yield "First"
+            await asyncio.Event().wait()  # The rest never comes
+        finally:
+            stopped.set()
+
+    monkeypatch.setattr(chat, "stream_message", stream_message)
+    steps = chat.run_chat_agent("Q?", [], None)
+
+    assert await asyncio.wait_for(anext(steps), 5) == Token("First")
+    await steps.aclose()
+    await asyncio.wait_for(stopped.wait(), 5)
+
+
+async def test_questions_at_the_same_time_do_not_mix(monkeypatch):
+    async def stream_message(messages, _tools, *, allow_tools):
+        await asyncio.sleep(0)
+        text = f"About {messages[-1]['content']}"
+        yield text
+        yield {"role": "assistant", "content": text}
+
+    monkeypatch.setattr(chat, "stream_message", stream_message)
+
+    async def answer(question):
+        return [step async for step in chat.run_chat_agent(question, [], None)]
+
+    answers = await asyncio.gather(*(answer(str(number)) for number in range(20)))
+
+    for number, steps in enumerate(answers):
+        assert steps == [Token(f"About {number}"), Answer(f"About {number}", [])]
 
 
 def test_history_is_trimmed_and_starts_with_the_user():

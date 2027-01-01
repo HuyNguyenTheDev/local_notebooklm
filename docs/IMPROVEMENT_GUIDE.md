@@ -45,7 +45,7 @@ Trình duyệt ──► Next.js
 | Vector | Qdrant | Dựng lại được từ Postgres |
 | File | Cloudflare R2 | Bucket riêng tư, tương thích S3 |
 | Job nền | Redis, Taskiq (worker và scheduler) | Hợp với code async |
-| Agent | LangChain `create_agent`, LangGraph | Lưu state bằng Postgres checkpointer |
+| Agent | LangGraph | Lưu state bằng Postgres checkpointer |
 | LLM, embedding | OpenRouter, `BAAI/bge-m3` | LLM bắt buộc hỗ trợ tool calling |
 | Theo dõi AI | Langfuse Cloud, sau đó tự host | Bản tự host cần thêm ClickHouse, Redis, S3 |
 | Chất lượng | pytest, Ruff, mypy, Playwright, GitHub Actions | |
@@ -643,9 +643,9 @@ Mọi URL dữ liệu bắt đầu bằng `/workspaces/{workspace_id}` và đi q
 
 **Học:** tool calling, state, checkpoint, SSE, tracing.
 
-**Đã làm trước Giai đoạn 2** (chưa dùng LangGraph):
+**Đã làm:**
 
-- Agent tự quyết định khi nào tìm tài liệu: `backend/ai/agents/chat.py`. Prompt nằm trong `backend/ai/prompts/`, mô tả tool trong `backend/ai/agents/tools.py`. Vòng lặp trong `run_chat_agent` là phần LangGraph sẽ thay; prompt, mô tả tool và các event giữ nguyên.
+- Agent tự quyết định khi nào tìm tài liệu: `backend/ai/agents/chat.py`. Prompt nằm trong `backend/ai/prompts/`, mô tả tool trong `backend/ai/agents/tools.py`. LangGraph điều phối các bước (mục 4.1).
 - Streaming bằng SSE từ OpenRouter đến trình duyệt (mục 4.5).
 - Trích dẫn: số nhỏ ở cuối câu, rê chuột vào thì hiện đoạn nguồn (mục 4.6).
 - Đọc cả tài liệu: tool `list_documents` và `read_document`. Mỗi lần đọc tối đa 25.000 token (khoảng 110 đoạn), tối đa 2 lần mỗi câu hỏi để prompt dưới 100.000 token, là ngưỡng giá model tăng. Tài liệu dài hơn thì AI nói rõ đã đọc đến đâu; tóm tắt trọn tài liệu rất dài là skill của Giai đoạn 5.
@@ -655,71 +655,33 @@ Mọi URL dữ liệu bắt đầu bằng `/workspaces/{workspace_id}` và đi q
 
 `evals/golden.jsonl` có sẵn 10 câu không có đáp án trong tài liệu, dùng để kiểm tra agent có biết nói 'không tìm thấy' hay không.
 
-Còn lại, làm theo thứ tự này: LangGraph và checkpointer, Langfuse và hạn mức token.
+Còn lại, làm theo thứ tự này: checkpointer, hạn mức token, Langfuse.
 
-### 4.1 Kết nối LLM
+### 4.1 Agent bằng LangGraph (đã làm)
 
-```bash
-uv add langchain langgraph langchain-openai langgraph-checkpoint-postgres "psycopg[binary,pool]" langfuse
+```txt
+START ──► call_model ──► END        AI trả lời xong
+             ▲   │
+             │   └─► run_tools       AI muốn tìm hoặc đọc tài liệu
+             └──────────┘
 ```
 
-```python
-# infra/llm.py
-from langchain_openai import ChatOpenAI
+- **State** (`AgentState`) là dữ liệu các bước chuyển cho nhau: tin nhắn, các đoạn đã tìm được, số lần đã gọi tool và đã đọc.
+- **Node** là một bước. `call_model` gọi AI và gửi từng chữ ra ngoài qua `runtime.stream_writer`. `run_tools` chạy các tool AI yêu cầu.
+- **Edge có điều kiện** (`choose_next_step`) quyết định chạy tool tiếp hay kết thúc.
 
+Chỉ dùng LangGraph, không dùng `ChatOpenAI` hay `create_agent` của LangChain. Node `call_model` gọi `backend/infra/llm.py` trực tiếp, nên giữ được prompt caching, chi phí thật và phần suy nghĩ của Claude (`reasoning_details`), là trường mà `ChatOpenAI` bỏ qua.
 
-def create_chat_model(settings) -> ChatOpenAI:
-    return ChatOpenAI(
-        model=settings.chat_model,
-        api_key=settings.openrouter_api_key,
-        base_url="https://openrouter.ai/api/v1",
-        stream_usage=True,
-        timeout=60,
-        max_retries=2,
-    )
-```
+Chọn model **có hỗ trợ tool calling** trên trang model của OpenRouter.
 
-Chọn model **có hỗ trợ tool calling** trên trang model của OpenRouter. App đã gọi OpenRouter từ trước Giai đoạn 2, qua `CHAT_MODEL` trong `.env`; bước này thay phần gọi trực tiếp bằng LangChain để agent dùng được.
+### 4.2 Ngữ cảnh bảo mật (đã làm)
 
-### 4.2 Tool và ngữ cảnh bảo mật
+**Đây là quy tắc bảo mật quan trọng nhất của agent.** LangGraph tách hai thứ:
 
-```python
-# ai/agents/chat.py
-from dataclasses import dataclass
+- **State**: LLM thấy được phần tin nhắn trong đó.
+- **Context** (`AgentContext`): chỉ code thấy. `Library` nằm ở đây, và đã khóa sẵn workspace cùng các tài liệu được chọn.
 
-from langchain.agents import create_agent
-from langchain.agents.middleware import ModelCallLimitMiddleware
-from langchain.tools import ToolRuntime, tool
-
-
-@dataclass(frozen=True)
-class ChatContext:
-    user_id: str
-    workspace_id: str
-
-
-@tool
-async def search_documents(query: str, runtime: ToolRuntime[ChatContext]) -> str:
-    """Search the user's sources for passages relevant to the query."""
-    chunks = await retriever.search(
-        workspace_id=runtime.context.workspace_id,
-        query=query,
-    )
-    return format_chunks(chunks)
-
-
-def build_chat_agent(model, checkpointer):
-    return create_agent(
-        model,
-        [search_documents],
-        system_prompt=CHAT_SYSTEM_PROMPT,
-        context_schema=ChatContext,
-        checkpointer=checkpointer,
-        middleware=[ModelCallLimitMiddleware(run_limit=6)],
-    )
-```
-
-**Đây là quy tắc bảo mật quan trọng nhất của agent.** `runtime` không xuất hiện trong schema gửi cho LLM. LLM chỉ được điền `query`, còn `workspace_id` lấy từ phiên đăng nhập. Nếu để LLM điền `workspace_id`, một câu lệnh giấu trong PDF có thể khiến nó đọc dữ liệu người khác.
+LLM chỉ điền từ khóa hoặc số thứ tự tài liệu. Nếu để LLM điền `workspace_id`, một câu lệnh giấu trong PDF có thể khiến nó đọc dữ liệu người khác.
 
 Mỗi tool nên trả kết quả có giới hạn độ dài, như `list_documents` và `read_document` hiện nay.
 
@@ -741,7 +703,7 @@ from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
 async with AsyncPostgresSaver.from_conn_string(checkpoint_dsn) as checkpointer:
     await checkpointer.setup()
-    agent = build_chat_agent(model, checkpointer)
+    graph = build_graph(checkpointer)
 ```
 
 - Hai nơi lưu có hai nhiệm vụ: **`messages`** để hiển thị cho user, **checkpointer** để agent nhớ và chạy tiếp.
@@ -749,21 +711,9 @@ async with AsyncPostgresSaver.from_conn_string(checkpoint_dsn) as checkpointer:
 - DSN ở đây dùng `postgresql://` (psycopg), không phải `postgresql+asyncpg://`.
 - Chạy trực tiếp trên Windows, psycopg async cần `WindowsSelectorEventLoopPolicy`. Chạy trong Docker thì không gặp vấn đề này.
 
-### 4.5 Streaming bằng SSE
+### 4.5 Streaming bằng SSE (đã làm)
 
-```python
-async def stream_answer(agent, question: str, context: ChatContext, config: dict):
-    async for mode, data in agent.astream(
-        {"messages": [{"role": "user", "content": question}]},
-        config,
-        context=context,
-        stream_mode=["messages", "updates"],
-    ):
-        if mode == "messages":
-            message, _metadata = data
-            if message.type in ("ai", "AIMessageChunk") and message.text:
-                yield sse("token", {"text": message.text})
-```
+`run_chat_agent` chạy graph với `stream_mode=["custom", "values"]`: `custom` là những gì các node tự gửi ra (đang tìm, đang đọc, từng chữ), `values` là state sau mỗi bước. `backend/modules/chat/service.py` đổi chúng thành event SSE.
 
 Các loại event gửi cho frontend:
 
@@ -824,7 +774,7 @@ Bảng `usage_events` và trang `/usage` đã có từ [Giai đoạn 2](phases/p
 
 Langfuse để **phân tích**, còn `usage_events` để **áp hạn mức**. Hạn mức không được phụ thuộc vào dịch vụ theo dõi.
 
-Khi chuyển sang LangChain, lấy số token từ `usage_metadata` của từng `AIMessage` mới, vì một câu hỏi có thể gọi LLM nhiều lần. Kiểm tra hạn mức **trước** khi gọi LLM, và trả HTTP 429 khi hết.
+Một câu hỏi có thể gọi LLM nhiều lần; `backend/infra/usage.py` đã cộng đủ token và chi phí thật của các lần đó. Kiểm tra hạn mức **trước** khi gọi LLM, và trả HTTP 429 khi hết.
 
 ### Xong khi
 

@@ -7,7 +7,7 @@ dependencies = [
     "asyncpg==0.30.0",
     "fastapi==0.116.1",
     "httpx==0.28.1",
-    "langchain-text-splitters==0.3.8",
+    "langchain-text-splitters==1.2.0",
     "pwdlib[argon2]>=0.4.2",
     "pydantic[email]==2.11.7",
     "pydantic-settings>=2.15.0",
@@ -19,6 +19,7 @@ dependencies = [
     "taskiq>=0.11",
     "taskiq-redis>=1.0",
     "qdrant-client>=1.16",
+    "langgraph>=1.3.6",
 ]
 
 [dependency-groups]

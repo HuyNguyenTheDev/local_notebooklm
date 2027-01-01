@@ -73,6 +73,7 @@ Ask questions against uploaded sources and review answers with retrieved context
 | Background jobs | Redis, `taskiq` (worker and scheduler) |
 | Document parsing | `pypdf`, TXT/Markdown parser, optional external PDF parser API |
 | Chunking | `langchain-text-splitters` |
+| Chat agent | LangGraph |
 | Search | Qdrant: vector search, BM25, and both merged with reciprocal rank fusion |
 | AI models | [OpenRouter](https://openrouter.ai) for chat and embeddings |
 

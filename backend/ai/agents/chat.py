@@ -5,11 +5,23 @@ so only when it needs to, so greetings and follow-ups such as "translate that" a
 
 If the user has selected no documents, there are no tools and the model answers from general
 knowledge.
+
+LangGraph runs the steps:
+
+    START -> call_model -> END
+              ^      |
+              |      v
+             run_tools
 """
 
 import logging
+import operator
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from typing import Annotated, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+from langgraph.runtime import Runtime
 
 from backend.ai.agents.tools import LIBRARY_TOOLS, ListCall, ReadCall, SearchCall, parse_call
 from backend.ai.prompts import load_prompt
@@ -57,64 +69,114 @@ class Answer:
     chunks: list[RetrievedChunk]
 
 
+class AgentState(TypedDict):
+    """What the steps pass on to each other. A step returns only the fields that it changes."""
+
+    messages: Annotated[list[dict], operator.add]  # New messages are added to the earlier ones
+    found: list[RetrievedChunk]  # [c1] refers to the first one
+    used: int  # Tool calls
+    reads: int
+
+
+@dataclass(frozen=True)
+class AgentContext:
+    """What the steps may use. The model never sees it, and it is not part of the state."""
+
+    library: Library | None
+
+
+async def call_model(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
+    tools = LIBRARY_TOOLS if runtime.context.library else []
+    message: dict = {}
+    async for part in stream_message(
+        state["messages"], tools, allow_tools=_may_use_tools(state, runtime)
+    ):
+        if isinstance(part, str):
+            runtime.stream_writer(Token(part))
+        else:
+            message = part
+    return {"messages": [message]}
+
+
+def choose_next_step(state: AgentState, runtime: Runtime[AgentContext]) -> str:
+    wants_tools = bool(state["messages"][-1].get("tool_calls"))
+    return "run_tools" if wants_tools and _may_use_tools(state, runtime) else END
+
+
+async def run_tools(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
+    library, write = runtime.context.library, runtime.stream_writer
+    found, used, reads = list(state["found"]), state["used"], state["reads"]
+    answers = []
+    for call in state["messages"][-1]["tool_calls"]:
+        used += 1
+        action = parse_call(call) if used <= _MAX_TOOL_CALLS else None
+        match action:
+            case SearchCall(query, keywords):
+                write(Searching(query))
+                chunks = await library.search(query, keywords)
+                result = _add_new_chunks(found, chunks) if chunks else "No matching passages."
+            case ListCall():
+                result = _describe_documents(await library.list_documents())
+            case ReadCall(number, start):
+                documents = await library.list_documents()
+                if not 1 <= number <= len(documents):
+                    result = f"Error: there is no document {number}. Call list_documents."
+                elif reads == _MAX_READS:
+                    result = "Error: no reads left for this question. Answer with what you have."
+                else:
+                    reads += 1
+                    document = documents[number - 1]
+                    write(Reading(document.filename))
+                    chunks = await library.read(document, start)
+                    can_continue = reads < _MAX_READS and used < _MAX_TOOL_CALLS
+                    result = _describe_reading(document, start, len(chunks), can_continue)
+                    if chunks:
+                        result += "\n" + _add_new_chunks(found, chunks, is_reading=True)
+            case None if used > _MAX_TOOL_CALLS:
+                result = "Error: tool limit reached. Answer with what you have."
+            case None:
+                result = "Error: unknown tool, or arguments that are missing or wrong."
+        answers.append({"role": "tool", "tool_call_id": call["id"], "content": result})
+    return {"messages": answers, "found": found, "used": used, "reads": reads}
+
+
+def _may_use_tools(state: AgentState, runtime: Runtime[AgentContext]) -> bool:
+    return runtime.context.library is not None and state["used"] < _MAX_TOOL_CALLS
+
+
+def build_graph():
+    graph = StateGraph(AgentState, context_schema=AgentContext)
+    graph.add_node(call_model)
+    graph.add_node(run_tools)
+    graph.add_edge(START, "call_model")
+    graph.add_conditional_edges("call_model", choose_next_step, ["run_tools", END])
+    graph.add_edge("run_tools", "call_model")
+    return graph.compile()
+
+
+_graph = build_graph()
+
+
 async def run_chat_agent(
     question: str, history: list[dict], library: Library | None
 ) -> AsyncIterator[Searching | Reading | Token | Answer]:
     """Yield progress while working, then one Answer. Without a library, there are no tools."""
     messages = build_messages(question, history, SYSTEM_PROMPT if library else GENERAL_PROMPT)
-    tools = LIBRARY_TOOLS if library else []
-    found: list[RetrievedChunk] = []
-    used = reads = 0
-    while True:
-        allow_tools = library is not None and used < _MAX_TOOL_CALLS
-        message: dict = {}
-        async for part in stream_message(messages, tools, allow_tools=allow_tools):
-            if isinstance(part, str):
-                yield Token(part)
-            else:
-                message = part
+    state = AgentState(messages=messages, found=[], used=0, reads=0)
+    # "custom" is what the steps write, "values" is the whole state after each step.
+    async for mode, data in _graph.astream(
+        state, context=AgentContext(library), stream_mode=["custom", "values"]
+    ):
+        if mode == "custom":
+            yield data
+        else:
+            state = data
 
-        calls = message.get("tool_calls", [])
-        if not calls or not allow_tools:
-            break
-        messages.append(message)
-        for call in calls:
-            used += 1
-            action = parse_call(call) if used <= _MAX_TOOL_CALLS else None
-            match action:
-                case SearchCall(query, keywords):
-                    yield Searching(query)
-                    chunks = await library.search(query, keywords)
-                    result = _add_new_chunks(found, chunks) if chunks else "No matching passages."
-                case ListCall():
-                    result = _describe_documents(await library.list_documents())
-                case ReadCall(number, start):
-                    documents = await library.list_documents()
-                    if not 1 <= number <= len(documents):
-                        result = f"Error: there is no document {number}. Call list_documents."
-                    elif reads == _MAX_READS:
-                        result = (
-                            "Error: no reads left for this question. Answer with what you have."
-                        )
-                    else:
-                        reads += 1
-                        document = documents[number - 1]
-                        yield Reading(document.filename)
-                        chunks = await library.read(document, start)
-                        can_continue = reads < _MAX_READS and used < _MAX_TOOL_CALLS
-                        result = _describe_reading(document, start, len(chunks), can_continue)
-                        if chunks:
-                            result += "\n" + _add_new_chunks(found, chunks, is_reading=True)
-                case None if used > _MAX_TOOL_CALLS:
-                    result = "Error: tool limit reached. Answer with what you have."
-                case None:
-                    result = "Error: unknown tool, or arguments that are missing or wrong."
-            messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
-
-    if not message.get("content"):
+    text = state["messages"][-1].get("content")
+    if not text:
         logger.error("The model returned no text")
         raise LLMUnavailable
-    yield Answer(clean_citations(message["content"], len(found)), found)
+    yield Answer(clean_citations(text, len(state["found"])), state["found"])
 
 
 def build_messages(
