@@ -182,7 +182,9 @@ def test_an_answer_is_counted_when_the_user_leaves(client, workspace, run, monke
     monkeypatch.setattr(usage, "_LOOKUP_DELAYS", (0,))
 
     async def leave():
-        events = stream_answer(UUID(workspace.split("/")[-1]), uuid4(), "Hello", [], "hybrid", None)
+        events = stream_answer(
+            uuid4(), UUID(workspace.split("/")[-1]), uuid4(), "Hello", [], "hybrid", None
+        )
         started = asyncio.Event()
 
         async def read():

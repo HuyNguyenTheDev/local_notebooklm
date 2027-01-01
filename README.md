@@ -16,6 +16,7 @@ Local NotebookLM is a self-hosted document Q&A app inspired by NotebookLM. It le
 - The assistant remembers the passages it found last, so follow-up questions need no new search.
 - Token usage page: tokens, real cost, speed and success rate per task and model, with CSV export.
 - Optional spending limit per user for any 24 hours (`DAILY_BUDGET_USD`).
+- Optional traces in [Langfuse](https://langfuse.com): every step of an answer with its time, tokens and cost.
 - Hybrid search in Qdrant: by meaning (vectors) and by exact words (BM25), with a measured quality.
 - Choose which documents a question is about, or search all of them.
 - Ask for a detail, or for a summary of a whole document. Very long documents are read in part, and the answer says how far.
@@ -183,6 +184,8 @@ Both ways need an [OpenRouter](https://openrouter.ai/settings/keys) API key and 
 Create a root `.env` from `.env.example`.
 
 The file explains each value. The API does not start without `POSTGRES_PASSWORD` and `JWT_SECRET`; `OPENROUTER_API_KEY` is needed to process files and chat, and the `R2_` values are needed to upload. Set `CHAT_MODEL` to change the chat model. Set `DAILY_BUDGET_USD` to limit what each user may spend on AI in any 24 hours; without it there is no limit.
+
+With `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL`, the app sends a trace of every question to Langfuse: names of steps, numbers and IDs, but no texts. `LANGFUSE_SEND_CONTENT=true` adds questions, answers and passages, which stay in Langfuse even after you delete them here. Tell the users of your app before you turn it on.
 
 Create the R2 API token with "Object Read & Write" permission for this one bucket. The browser uploads directly to the bucket, so add this CORS policy in the bucket settings:
 

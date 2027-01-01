@@ -35,6 +35,13 @@ class Settings(BaseSettings):
     openrouter_site_url: str = ""
     openrouter_site_name: str = ""
 
+    # Langfuse shows every step of the AI. Nothing is sent without both keys.
+    langfuse_public_key: str = ""
+    langfuse_secret_key: SecretStr = SecretStr("")
+    langfuse_base_url: str = "https://cloud.langfuse.com"
+    # Also send questions, answers and passages. Otherwise only names of steps, numbers and IDs.
+    langfuse_send_content: bool = False
+
     # Cloudflare R2 keeps the uploaded files.
     r2_account_id: str = ""
     r2_bucket: str = ""

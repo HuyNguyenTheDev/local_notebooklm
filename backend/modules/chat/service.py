@@ -32,6 +32,7 @@ from backend.ai.rag.retrieval import (
 from backend.core.db import SessionDep, open_session
 from backend.infra.checkpoints import get_checkpointer
 from backend.infra.llm import LLMUnavailable
+from backend.infra.tracing import start_trace
 from backend.infra.usage import look_up_unfinished, start_recording
 from backend.modules.chat.models import ChatSession
 from backend.modules.chat.repository import ChatRepository
@@ -123,6 +124,7 @@ def _to_source(number: int, chunk: RetrievedChunk) -> Source:
 
 
 async def stream_answer(
+    user_id: UUID,
     workspace_id: UUID,
     session_id: UUID,
     question: str,
@@ -136,6 +138,13 @@ async def stream_answer(
     """
     library = None if document_ids == [] else Library(workspace_id, search_mode, document_ids)
     calls = start_recording()
+    trace = start_trace(
+        "chat",
+        user_id=user_id,
+        session_id=session_id,
+        input=question,
+        metadata={"workspace_id": str(workspace_id), "search_mode": search_mode},
+    )
     started = time.monotonic()
     steps: list[dict] = []
     is_counted = False
@@ -167,6 +176,7 @@ async def stream_answer(
 
     async def stop_and_save() -> None:
         await agent.aclose()
+        trace.end("The user left", level="WARNING")
         if calls:  # Otherwise nothing was spent
             await save_usage("failed")
 
@@ -194,6 +204,8 @@ async def stream_answer(
                         await ChatRepository(session).add_message(
                             session_id, "assistant", text, [chunk.id for chunk in chunks], steps
                         )
+                    trace.update(output=text)
+                    trace.end()
                     # Before the last events, because the browser may leave once it has them.
                     await save_usage("completed")
                     sources = [
@@ -217,6 +229,7 @@ async def stream_answer(
         # The response has already started, so an HTTP error status is no longer possible.
         logger.exception("Chat failed")
         error_code = "internal"
+    trace.end(error_code)
     await save_usage("failed")
     yield {"type": "error", "code": error_code}
 

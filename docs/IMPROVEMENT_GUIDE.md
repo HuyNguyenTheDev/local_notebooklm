@@ -655,7 +655,7 @@ Mọi URL dữ liệu bắt đầu bằng `/workspaces/{workspace_id}` và đi q
 
 `evals/golden.jsonl` có sẵn 10 câu không có đáp án trong tài liệu, dùng để kiểm tra agent có biết nói 'không tìm thấy' hay không.
 
-Còn lại: Langfuse.
+Còn lại: thử Langfuse với dịch vụ thật.
 
 ### 4.1 Agent bằng LangGraph (đã làm)
 
@@ -751,27 +751,16 @@ Giới hạn:
 - Code chỉ bảo đảm nguồn có tồn tại, không bảo đảm nguồn chứng minh đúng ý đó.
 - Xóa hoặc xử lý lại tài liệu sẽ thay các chunk, nên trích dẫn cũ tới tài liệu đó bị ẩn.
 
-### 4.7 Langfuse
+### 4.7 Langfuse (đã có code, chưa thử với dịch vụ thật)
 
-```python
-from langfuse.langchain import CallbackHandler
+Mỗi câu hỏi tạo một **trace**, tức bản ghi gồm các bước AI đã làm: `recall`, mỗi lần gọi model và mỗi tool. Mỗi bước có thời gian chạy; lần gọi model có thêm token, token từ cache và chi phí thật.
 
-config = {
-    "configurable": {"thread_id": str(session_id)},
-    "callbacks": [CallbackHandler()],
-    "metadata": {
-        "langfuse_user_id": str(user_id),
-        "langfuse_session_id": str(session_id),
-        "langfuse_tags": ["chat"],
-    },
-}
-```
-
-Đặt `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` trong `.env`.
-
-- Chỉ gửi `user_id` dạng UUID, không gửi email.
-- Trace chứa cả câu hỏi lẫn nội dung tài liệu. Dùng tham số `mask` của `Langfuse(...)` để che dữ liệu nhạy cảm, và nói rõ với user là bạn dùng dịch vụ này.
-- Langfuse lỗi thì chat vẫn phải chạy.
+- `backend/infra/tracing.py` là nơi duy nhất dùng thư viện `langfuse`. Không dùng `CallbackHandler` của LangChain, vì app tự gọi OpenRouter nên nó không thấy token và chi phí.
+- Đặt `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` trong `.env`. Không có khóa thì không gửi gì.
+- **Mặc định không gửi nội dung:** chỉ có tên bước, số liệu và UUID, không có email, câu hỏi, tên file, đoạn tài liệu hay câu trả lời. `LANGFUSE_SEND_CONTENT=true` thì gửi cả nội dung. Chỉ bật với tài liệu không riêng tư, vì xóa chat hay tài liệu trong app không xóa bản đã gửi. Nếu app có người khác dùng thì phải nói rõ với họ.
+- Langfuse lỗi thì chat vẫn chạy: dữ liệu được gửi ở luồng riêng, và mọi lỗi của thư viện chỉ ghi vào log.
+- Câu trả lời bị ngắt giữa chừng có trace nhưng không có chi phí. Chi phí của nó nằm ở `/usage`.
+- Chưa theo dõi worker xử lý tài liệu.
 
 ### 4.8 Hạn mức chi tiêu (đã làm)
 
@@ -1053,10 +1042,10 @@ Kiểm tra ngày 29/12/2026, trên bản sao tạm của repo.
 | Graph quiz | Đã chạy với Postgres thật và LLM giả |
 | OpenRouter (31/12/2026) | Đã gọi thật: chat bằng `anthropic/claude-sonnet-5.5`, embedding bằng `BAAI/bge-m3`, và luồng tải file rồi hỏi trên Compose; chưa thử qua LangChain |
 | Streaming và router (31/12/2026) | Đã chạy thật với `anthropic/claude-haiku-5.5` trên Compose và trình duyệt Edge; router đúng 20/20 câu mẫu, chạy một lần |
-| Langfuse | Chỉ kiểm tra thư viện và tham số, chưa gọi dịch vụ thật |
+| Langfuse 5.4.0 | Có test với thư viện thật, dữ liệu giữ trong bộ nhớ. Chưa gửi tới dịch vụ thật |
 | Các đoạn code còn lại | Mẫu, chưa chạy |
 
-Phiên bản đã thử: LangGraph 1.3.6, LangChain 1.7.1, langfuse 5.3.0, qdrant-client 1.21.0, taskiq 0.13.0, taskiq-redis 1.2.4.
+Phiên bản đã thử: LangGraph 1.3.6, LangChain 1.7.1, langfuse 5.4.0, qdrant-client 1.21.0, taskiq 0.13.0, taskiq-redis 1.2.4.
 
 ### Tài liệu chính thức
 

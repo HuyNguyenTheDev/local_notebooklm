@@ -8,6 +8,7 @@ from fastapi.responses import StreamingResponse
 
 from backend.core.db import SessionDep
 from backend.infra.checkpoints import forget_chats
+from backend.modules.auth.dependencies import CurrentUser
 from backend.modules.chat.models import ChatSession
 from backend.modules.chat.repository import ChatRepository
 from backend.modules.chat.schemas import (
@@ -39,7 +40,10 @@ ChatSessionDep = Annotated[ChatSession, Depends(get_chat_session)]
 
 @router.post("", response_class=StreamingResponse, dependencies=[Depends(check_budget)])
 async def ask_question(
-    workspace: CurrentWorkspace, body: ChatRequest, chat: Annotated[ChatService, Depends()]
+    user: CurrentUser,
+    workspace: CurrentWorkspace,
+    body: ChatRequest,
+    chat: Annotated[ChatService, Depends()],
 ) -> StreamingResponse:
     """Answer a question as a stream of server-sent events.
 
@@ -52,7 +56,13 @@ async def ask_question(
         raise HTTPException(status_code=404, detail="Chat session not found") from exc
 
     events = stream_answer(
-        workspace.id, session_id, body.question, history, body.search_mode, body.document_ids
+        user.id,
+        workspace.id,
+        session_id,
+        body.question,
+        history,
+        body.search_mode,
+        body.document_ids,
     )
     return StreamingResponse(
         (f"data: {json.dumps(event, ensure_ascii=False)}\n\n" async for event in events),

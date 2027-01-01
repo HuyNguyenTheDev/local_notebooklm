@@ -38,6 +38,7 @@ from backend.ai.rag.context import build_context, build_memory, build_reading, q
 from backend.ai.rag.library import Library, LibraryDocument
 from backend.ai.rag.retrieval import RetrievedChunk
 from backend.infra.llm import LLMUnavailable, Thought, stream_message
+from backend.infra.tracing import trace_step
 
 logger = logging.getLogger(__name__)
 
@@ -138,7 +139,11 @@ async def recall(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
     """Put what the model found for an earlier question back into the conversation."""
     library = runtime.context.library
     ids = [UUID(id) for id in state.get("memory", [])]
-    chunks = _limit_chars(await library.load(ids)) if library and ids else []
+    if not library or not ids:
+        return {}
+    with trace_step("recall", "retriever") as step:
+        chunks = _limit_chars(await library.load(ids))
+        step.update(output=_list_passages(chunks), metadata={"passages": len(chunks)})
     if not chunks:
         return {}
     runtime.stream_writer(Recalling())
@@ -200,7 +205,10 @@ async def run_tools(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
         match action:
             case SearchCall(query, keywords):
                 write(Searching(query))
-                chunks = await library.search(query, keywords)
+                words = {"query": query, "keywords": keywords}
+                with trace_step("search_documents", "tool", input=words) as step:
+                    chunks = await library.search(query, keywords)
+                    step.update(output=_list_passages(chunks), metadata={"passages": len(chunks)})
                 looked_up += [chunk.id for chunk in chunks]
                 write(StepResult(len(chunks), _list_filenames(chunks)))
                 if chunks:
@@ -209,7 +217,10 @@ async def run_tools(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
                     result = "No matching passages."
             case ListCall():
                 write(Listing())
-                documents = await library.list_documents()
+                with trace_step("list_documents", "tool") as step:
+                    documents = await library.list_documents()
+                    names = [document.filename for document in documents]
+                    step.update(output=names, metadata={"documents": len(documents)})
                 write(StepResult(len(documents)))
                 result = _describe_documents(documents)
             case ReadCall(number, start):
@@ -222,7 +233,10 @@ async def run_tools(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
                     reads += 1
                     document = documents[number - 1]
                     write(Reading(document.filename))
-                    chunks = await library.read(document, start)
+                    with trace_step("read_document", "tool", input=document.filename) as step:
+                        chunks = await library.read(document, start)
+                        numbers = {"passages": len(chunks), "start": start}
+                        step.update(output=_list_passages(chunks), metadata=numbers)
                     write(StepResult(len(chunks), start=start, total=document.passage_count))
                     looked_up += [chunk.id for chunk in chunks]
                     if _count_chars(found[forgotten:]) + _count_chars(chunks) > _MAX_PASSAGE_CHARS:
@@ -248,6 +262,10 @@ async def run_tools(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
     if len(found) > state["recalled"]:  # Otherwise the earlier passages were all that it needed
         update["memory"] = [str(id) for id in dict.fromkeys(looked_up)]
     return update
+
+
+def _list_passages(chunks: list[RetrievedChunk]) -> list[dict]:
+    return [{"filename": chunk.filename, "content": chunk.content} for chunk in chunks]
 
 
 def _may_use_tools(state: AgentState, runtime: Runtime[AgentContext]) -> bool:
