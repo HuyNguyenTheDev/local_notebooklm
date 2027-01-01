@@ -16,7 +16,7 @@ File này là kế hoạch. Khi xong một giai đoạn, phần mô tả những
 6. [Giai đoạn 2: Upload R2 và worker](#giai-đoạn-2-upload-r2-và-worker)
 7. [Giai đoạn 3: RAG với Qdrant và đo chất lượng](#giai-đoạn-3-rag-với-qdrant-và-đo-chất-lượng)
 8. [Giai đoạn 4: Chat agent, streaming, Langfuse](#giai-đoạn-4-chat-agent-streaming-langfuse)
-9. [Giai đoạn 5: Skill tạo bộ câu hỏi và các skill khác](#giai-đoạn-5-skill-tạo-bộ-câu-hỏi-và-các-skill-khác)
+9. [Giai đoạn 5: Skill mindmap và trắc nghiệm](#giai-đoạn-5-skill-mindmap-và-trắc-nghiệm)
 10. [Giai đoạn 6: Đưa lên production](#giai-đoạn-6-đưa-lên-production)
 11. [Checklist bảo mật](#checklist-bảo-mật)
 12. [Cách học và những thứ chưa nên làm](#cách-học-và-những-thứ-chưa-nên-làm)
@@ -33,7 +33,7 @@ Trình duyệt ──► Next.js
      └──► FastAPI ──► PostgreSQL   user, tài liệu, chat, quiz, usage
              │  ├───► Qdrant       vector dense + BM25
              │  ├───► LangGraph ─► LLM qua OpenRouter
-             │  └───► Redis ─────► Worker (ingest, quiz, tóm tắt)
+             │  └───► Redis ─────► Worker (ingest, mindmap, quiz)
              └──────► Langfuse ◄── Worker
 ```
 
@@ -96,11 +96,11 @@ apps/
 │   │   │   ├── workspaces/
 │   │   │   ├── documents/        # router, schemas, service, repository, models, tasks
 │   │   │   ├── chat/
-│   │   │   ├── study/            # quiz, flashcard, tóm tắt
+│   │   │   ├── study/            # mindmap, quiz
 │   │   │   └── usage/
 │   │   ├── ai/
 │   │   │   ├── agents/           # chat agent và tools
-│   │   │   ├── workflows/        # quiz, summary
+│   │   │   ├── workflows/        # mindmap, quiz
 │   │   │   ├── rag/              # parsing, chunking, retrieval
 │   │   │   └── prompts/
 │   │   └── infra/                # storage, qdrant, queue, llm, embeddings
@@ -655,157 +655,209 @@ Mọi URL dữ liệu bắt đầu bằng `/workspaces/{workspace_id}` và đi q
 
 ---
 
-## Giai đoạn 5: Skill tạo bộ câu hỏi và các skill khác
+## Giai đoạn 5: Skill mindmap và trắc nghiệm
 
-**Mục tiêu:** tạo quiz chất lượng, và thêm skill mới mà không sửa phần lõi.
+**Mục tiêu:** từ tài liệu trong workspace, tạo mindmap để nắm tổng quan và quiz để tự kiểm tra. Thêm skill mới mà không sửa phần lõi.
 
-**Học:** workflow so với agent, structured output, chạy song song, tự kiểm tra và sửa.
+**Học:** workflow so với agent, map-reduce, structured output, chạy song song, dùng AI kiểm tra AI.
 
-### 5.1 Hai loại skill
+### 5.1 Chia việc
 
-| Loại | Ví dụ | Chạy ở đâu |
+Mỗi nhóm là một pull request riêng, xong nhóm nào merge nhóm đó.
+
+| Nhóm | Làm gì | Xong thì thấy gì |
 |---|---|---|
-| Tool nhanh | Tìm tài liệu, đọc trang | Trong agent chat |
-| Workflow dài | Quiz, flashcard, tóm tắt, study guide | Worker, có trạng thái |
+| **0** (xong) | README bản tiếng Việt | Đổi ngôn ngữ ngay đầu README |
+| **A** | Khung chạy skill và workflow mindmap (AI, backend) | Tạo được mindmap qua trang `/docs` của API |
+| **B** | Tab Học tập và giao diện mindmap (frontend) | Xem cây, bấm vào ý để đọc nguồn |
+| **C** | Quiz: tạo câu hỏi, làm bài, chấm ngay từng câu | Làm quiz trọn vẹn |
+| **D** | Đo chất lượng và sửa prompt | Biết bao nhiêu câu hỏi và ý dùng được |
 
-Quiz là **workflow cố định**, không phải agent tự do, vì các bước đã biết trước. Cách này rẻ hơn, dễ test hơn và kết quả ổn định hơn.
+Làm mindmap trước vì không phải giấu đáp án hay lưu bài làm. Quiz đến sau là phép thử: nếu phải sửa endpoint hay job để thêm quiz thì khung ở nhóm A có vấn đề.
 
-### 5.2 Khai báo skill
+Flashcard và tóm tắt tài liệu dài để sau nhóm D.
 
-```python
-# ai/workflows/registry.py
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+### 5.2 Những điều đã chốt
 
-from pydantic import BaseModel
+- **Dùng mọi tài liệu đã sẵn sàng trong workspace.** Màn hình tạo không có phần chọn tài liệu.
+- **Quiz chấm ngay từng câu.** Câu đã trả lời thì khóa, không đổi được.
+- **Chạy trong worker.** Đóng trình duyệt thì vẫn được tạo tiếp.
+- **Workflow, không phải agent.** Chat là agent vì không biết trước người dùng hỏi gì. Các bước tạo mindmap và quiz luôn giống nhau, nên code định sẵn các bước, AI chỉ viết nội dung trong từng bước. Cách này rẻ, dễ test và ổn định hơn.
 
+### 5.3 Phần AI
 
-@dataclass(frozen=True)
-class Skill:
-    name: str
-    description: str
-    input_schema: type[BaseModel]
-    output_schema: type[BaseModel]
-    run: Callable[..., Awaitable[BaseModel]]
+**Bước chung: chia tài liệu thành các phần.** Code làm việc này, không gọi AI (`ai/workflows/sections.py`).
 
+- Mỗi phần gồm các đoạn liền nhau, tối đa 4.000 token.
+- Mindmap đọc tối đa khoảng 40.000 token. Dưới mức đó thì đọc hết. Trên mức đó, tài liệu nào cũng có ít nhất một phần, tài liệu dài được nhiều phần hơn, và các phần trải đều từ đầu đến cuối.
+- Quiz có một phần cho mỗi 2 câu hỏi.
+- Kết quả luôn ghi "đã đọc X trên Y đoạn", để người dùng biết chỗ nào chưa được đọc.
 
-SKILLS: dict[str, Skill] = {}
-
-
-def register(skill: Skill) -> None:
-    if skill.name in SKILLS:
-        raise ValueError(f"Duplicate skill: {skill.name}")
-    SKILLS[skill.name] = skill
-```
-
-Chỉ cần **một** endpoint và **một** job cho mọi skill:
+**Mindmap** dùng map-reduce: xử lý từng phần rồi gộp lại.
 
 ```txt
-POST /workspaces/{id}/artifacts   {"kind": "quiz", "input": {...}}  → 202 + artifact_id
-GET  /workspaces/{id}/artifacts/{artifact_id}                       → status + output
+chia phần ─┬► rút ý phần 1 ─┐
+           ├► rút ý phần 2 ─┼► gộp thành cây ─► kiểm tra ─► lưu
+           └► rút ý phần N ─┘
 ```
 
-### 5.3 Workflow tạo quiz
+1. **Rút ý:** mỗi phần cho 3–8 ý ngắn. Đoạn tài liệu được đánh số 1, 2, 3..., và AI ghi số của đoạn làm nguồn. Không bắt AI chép UUID, vì dài và dễ sai.
+2. **Gộp:** AI chỉ nhận danh sách ý đã đánh số, không đọc lại tài liệu, rồi xếp **số của ý** vào nhánh. Nhờ vậy nó không thể thêm một ý không có nguồn.
+3. **Kiểm tra bằng code:** số có thật, mỗi ý chỉ nằm ở một chỗ, tối đa 3 tầng dưới gốc và khoảng 40 ô. Sai thì yêu cầu AI xếp lại một lần.
+
+**Quiz**
 
 ```txt
-chọn tài liệu → lập danh sách chủ đề ─┬► sinh câu hỏi chủ đề 1 ─┐
-                                      ├► sinh câu hỏi chủ đề 2 ─┼► bỏ trùng → lưu
-                                      └► sinh câu hỏi chủ đề N ─┘
-                                           └─ sai thì sinh lại, tối đa 3 lần
+chia phần ─┬► viết 2 câu cho phần 1 ─► kiểm tra ─┐
+           ├► viết 2 câu cho phần 2 ─► kiểm tra ─┼► bỏ trùng ─► lưu
+           └► viết 2 câu cho phần N ─► kiểm tra ─┘
 ```
 
+- **Kiểm tra bằng code:** đủ 4 lựa chọn khác nhau, đáp án hợp lệ, có nguồn thật. Câu hỏng thì viết lại một lần.
+- **Code xáo trộn các lựa chọn,** vì AI hay đặt đáp án đúng ở cùng một vị trí.
+- Chỉ được 8 trên 10 câu thì vẫn lưu và báo "8/10". Không được câu nào thì báo lỗi.
+
+**Schema AI phải trả về**
+
 ```python
-# ai/workflows/quiz.py
-import operator
-from typing import Annotated, TypedDict
+class Idea(BaseModel):
+    title: str
+    evidence: list[int]  # số của các đoạn tài liệu
 
-from langgraph.graph import END, START, StateGraph
-from langgraph.types import Send
-from pydantic import BaseModel, Field
 
-MAX_ATTEMPTS = 3
+class Group(BaseModel):
+    title: str
+    ideas: list[int]  # số của các ý
+
+
+class Branch(BaseModel):
+    title: str
+    ideas: list[int]
+    groups: list[Group]
 
 
 class Question(BaseModel):
-    topic: str
     prompt: str
-    options: list[str] = Field(min_length=4, max_length=4)
-    correct_index: int = Field(ge=0, le=3)
+    options: list[str]  # 4 lựa chọn
+    correct_index: int  # 0 đến 3
     explanation: str
-    evidence_chunk_ids: list[str] = Field(min_length=1)
-
-
-class QuizState(TypedDict):
-    document_ids: list[str]
-    topics: list[str]
-    drafts: Annotated[list[Question], operator.add]
-    accepted: list[Question]
-
-
-class TopicState(TypedDict):
-    topic: str
-
-
-def is_valid(question: Question, known_chunk_ids: set[str]) -> bool:
-    has_evidence = set(question.evidence_chunk_ids) <= known_chunk_ids
-    has_unique_options = len(set(question.options)) == 4
-    return has_evidence and has_unique_options
-
-
-def build_quiz_graph(plan, generate, known_chunk_ids: set[str]):
-    async def plan_topics(state: QuizState):
-        return {"topics": await plan(state["document_ids"])}
-
-    def fan_out(state: QuizState):
-        return [Send("write_question", {"topic": topic}) for topic in state["topics"]]
-
-    async def write_question(state: TopicState):
-        for _ in range(MAX_ATTEMPTS):
-            question = await generate(state["topic"])
-            if is_valid(question, known_chunk_ids):
-                return {"drafts": [question]}
-        return {"drafts": []}
-
-    async def finalize(state: QuizState):
-        unique = {q.prompt.strip().casefold(): q for q in state["drafts"]}
-        return {"accepted": list(unique.values())}
-
-    graph = StateGraph(QuizState)
-    graph.add_node("plan_topics", plan_topics)
-    graph.add_node("write_question", write_question)
-    graph.add_node("finalize", finalize)
-    graph.add_edge(START, "plan_topics")
-    graph.add_conditional_edges("plan_topics", fan_out, ["write_question"])
-    graph.add_edge("write_question", "finalize")
-    graph.add_edge("finalize", END)
-    return graph.compile()
+    evidence: list[int]
 ```
 
-- **`plan`** đọc tóm tắt của từng phần, không dùng top-5 chunk như chat. Quiz cần bao phủ cả tài liệu.
-- **`generate`** tìm chunk của chủ đề, rồi yêu cầu LLM trả đúng schema `Question`. Gọi qua `backend/infra/llm.py` như chat, không dùng `with_structured_output` của LangChain. Client này hiện chỉ trả chữ và tool call, nên cần thêm phần trả theo schema.
-- Worker chưa nối với Langfuse. Muốn có trace của quiz thì gọi `tracing.connect()` khi worker khởi động.
-- `plan` và `generate` được truyền từ ngoài vào, nên test graph không cần LLM thật.
-- Giới hạn số nhánh chạy cùng lúc bằng `max_concurrency` trong config, để không vượt hạn mức của OpenRouter.
+Thêm hàm `complete(messages, schema)` vào `infra/llm.py`, dùng `response_format` của OpenRouter. Model hiện tại có hỗ trợ. Schema chỉ bảo đảm đúng **dạng**, nên code vẫn phải kiểm tra nội dung.
 
-Sau khi bản đầu chạy tốt, thêm một bước nữa: cho LLM **làm thử** câu hỏi chỉ với đoạn bằng chứng. Nếu đáp án khác `correct_index` thì loại câu đó.
+**Prompt** nằm trong `ai/prompts/`, mỗi bước một file. Đoạn tài liệu là dữ liệu, không phải mệnh lệnh, như trong chat. Kết quả viết theo ngôn ngữ của giao diện.
 
-### 5.4 Giao diện làm bài
+LangGraph chạy các phần song song, tối đa 4 phần cùng lúc. Không dùng checkpointer: worker tắt giữa chừng thì làm lại từ đầu, vì mỗi lần chạy rất rẻ.
 
-- Màn hình tạo: chọn tài liệu, số câu, độ khó.
-- Màn hình làm bài: từng câu, chấm điểm, hiện giải thích kèm link tới trang nguồn.
-- Bảng `quiz_attempts` lưu kết quả, để sau này gợi ý ôn lại câu sai.
-- API **không gửi `correct_index`** cho trình duyệt trước khi user nộp bài.
+### 5.4 Phần backend
 
-### 5.5 Thêm skill mới
+**Hai bảng mới**
 
-Thứ tự nên làm: tóm tắt → flashcard → study guide. Mỗi skill gồm schema, prompt, graph, bộ eval nhỏ và một component hiển thị. Nếu phải sửa endpoint hay worker để thêm skill, thiết kế registry đang có vấn đề.
+| Bảng | Cột chính |
+|---|---|
+| `artifacts` | `workspace_id`, `kind`, `title`, `status`, `progress`, `input`, `output`, `error_code`, `attempts`, `next_check_at` |
+| `quiz_attempts` | `artifact_id`, `answers` (câu số mấy, chọn gì), `created_at` |
+
+- `status` là `pending`, `processing`, `done` hoặc `failed`. `progress` giữ bước đang chạy và số phần đã xong.
+- `output` chỉ lưu **ID của đoạn nguồn**, như tin nhắn chat. Nội dung được đọc từ bảng `chunks` khi hiển thị. Xóa tài liệu thì đoạn nguồn cũng mất, và giao diện ghi rõ "tài liệu đã bị xóa".
+
+**Endpoint**, đều bắt đầu bằng `/workspaces/{workspace_id}`:
+
+| Endpoint | Method | Việc |
+|---|---|---|
+| `/artifacts` | POST | `{"kind": "mindmap", "input": {...}}`, trả 202 và thêm job |
+| `/artifacts` | GET | Danh sách và trạng thái |
+| `/artifacts/{id}` | GET, DELETE | Nội dung, xóa |
+| `/artifacts/{id}/retry` | POST | Chạy lại skill bị lỗi |
+| `/artifacts/{id}/attempts` | POST | Bắt đầu một lần làm quiz |
+| `/artifacts/{id}/attempts/{attempt_id}/answers` | POST | Gửi một lựa chọn, nhận đúng hay sai, giải thích và nguồn |
+
+Bốn dòng đầu dùng chung cho mọi skill. Hai dòng cuối chỉ của quiz.
+
+**Khai báo skill** là một `dict`, nên thêm skill không phải sửa endpoint hay job:
+
+```python
+@dataclass(frozen=True)
+class Skill:
+    input_schema: type[BaseModel]
+    run: Callable[..., Awaitable[BaseModel]]
+    show: Callable[[BaseModel], dict]  # phần được phép gửi cho trình duyệt
+
+
+SKILLS = {"mindmap": Skill(...), "quiz": Skill(...)}
+```
+
+**Giữ kín đáp án:** `show` của quiz chỉ trả câu hỏi và lựa chọn. Server lưu lựa chọn của người học **trước**, rồi mới trả đáp án của riêng câu đó. Gửi lại câu đã làm thì nhận kết quả cũ, không đổi được.
+
+**Job** đi theo cách của việc xử lý tài liệu: worker nhận việc, báo còn sống mỗi 30 giây, lỗi tạm thời thì thử lại tối đa 2 lần, và job dọn dẹp mỗi phút tìm những việc bị bỏ dở.
+
+**Nối với phần đã có**
+
+- Chi phí: thêm `feature = "study"` vào `usage_events`. Hết hạn mức thì trả 429 trước khi tạo.
+- Langfuse: gọi `tracing.connect()` khi worker khởi động. Mỗi lần tạo là một trace.
+- Worker đang chạy tối đa 2 job cùng lúc, chung với việc xử lý tài liệu. Tải nhiều file thì mindmap phải chờ. Giữ nguyên, chỉ tăng nếu thấy chậm.
+
+### 5.5 Phần frontend
+
+Tab **Học tập** nằm cạnh Hỏi đáp và Nguồn tài liệu. Cột trái là danh sách "Đã tạo", giữa là nội dung.
+
+| Màn hình | Cách hoạt động |
+|---|---|
+| Tạo mới | Chọn Mindmap hoặc Trắc nghiệm. Quiz có thêm số câu (5, 10, 15) và độ khó |
+| Đang tạo | Hỏi trạng thái mỗi 2 giây, hiện từng bước và số phần đã xong |
+| Mindmap | Mở, đóng nhánh, phóng to, kéo, tải ảnh PNG. Bấm vào ý thì nguồn hiện ở cột phải |
+| Làm quiz | Bấm đáp án là chấm ngay, hiện giải thích và đoạn nguồn. Ô số cho biết câu đúng, sai, chưa làm |
+| Kết quả | Điểm, xem riêng câu sai, làm lại |
+
+- Nút **"Hỏi AI về ý này"** sang tab Hỏi đáp với câu viết sẵn. Người dùng tự bấm gửi, nên không tốn tiền ngoài ý muốn.
+- **Tự vẽ cây** bằng SVG và nút HTML. Cây chỉ có 4 cột nên cách tính vị trí ngắn. Thư viện như React Flow mạnh hơn mức cần và làm trang nặng thêm.
+- Đủ tiếng Anh, tiếng Việt, nền sáng và nền tối như phần còn lại của app.
+- Chưa có tài liệu nào sẵn sàng thì nút tạo bị khóa, kèm link sang Nguồn tài liệu.
+
+### 5.6 File sẽ thêm và sửa
+
+```txt
+backend/
+├── infra/llm.py                     # thêm complete()
+├── ai/workflows/                    # mới: sections.py, mindmap.py, quiz.py
+├── ai/prompts/                      # thêm mindmap_ideas.md, mindmap_tree.md, quiz.md
+├── modules/study/                   # mới: models, schemas, repository, service, router, tasks, skills
+├── modules/usage/                   # thêm "study"
+├── migrations/versions/             # bảng artifacts (nhóm A), quiz_attempts (nhóm C)
+└── worker.py                        # đăng ký job mới, nối Langfuse
+frontend/
+├── components/study/                # mới: danh sách, tạo mới, tiến độ, mindmap, quiz
+├── lib/mindmap.ts                   # mới: tính vị trí các ô
+├── lib/api.ts, lib/ui.tsx           # endpoint mới, chữ Anh và Việt
+└── app/workspace/[workspaceId]/     # thêm tab
+evals/quiz.py, evals/mindmap.py      # mới, nhóm D
+```
+
+### 5.7 Kiểm tra và chất lượng
+
+- **Test tự động** dùng model giả, không tốn tiền: chia phần, kiểm tra cây và câu hỏi, job bị mất, quyền truy cập, hạn mức, và việc đáp án không lộ trước khi trả lời.
+- **Trình duyệt:** thử luồng chính với dữ liệu mẫu, ở cả nền sáng và nền tối.
+- **Chạy thật** một lần cuối mỗi nhóm A, B, C để xem kết quả, hỏi trước khi chạy.
+- **Nhóm D:** tạo 30 câu hỏi và 3 mindmap từ tài liệu mẫu, tự đọc và ghi tỷ lệ dùng được. Sau đó thử thêm bước **làm thử**: AI trả lời câu hỏi mà chỉ thấy đoạn nguồn, sai đáp án thì loại câu đó. Nếu tỷ lệ không tốt hơn rõ thì bỏ bước này.
+
+**Chi phí ước tính** theo giá của `claude-haiku-5.5` ngày 01/01/2027 (0,10 USD cho một triệu token vào, 0,50 USD cho một triệu token ra). Số thật sẽ đo ở nhóm A.
+
+| Việc | Chi phí |
+|---|---|
+| Mindmap | Khoảng 0,005 USD, tối đa khoảng 0,01 USD |
+| Quiz 10 câu | Khoảng 0,005 USD |
+| Một lượt eval của nhóm D | Khoảng 0,05 USD |
 
 ### Xong khi
 
-- [ ] Tạo quiz 10 câu, câu nào cũng có trang nguồn.
-- [ ] Tự đọc 30 câu và ghi lại tỷ lệ câu dùng được.
-- [ ] Đóng trình duyệt khi đang tạo, mở lại vẫn thấy kết quả.
-- [ ] Thêm flashcard mà không sửa endpoint hay worker.
+- [x] README có bản tiếng Việt, và `CLAUDE.md` quy định cập nhật cả hai bản.
+- [ ] Tạo mindmap từ workspace có nhiều tài liệu, ý nào cũng có nguồn.
+- [ ] Đóng trình duyệt hoặc khởi động lại worker khi đang tạo, mở lại vẫn thấy kết quả.
+- [ ] Tạo quiz 10 câu, câu nào cũng có nguồn: trang với PDF, đoạn với TXT và Markdown.
+- [ ] Trình duyệt không nhận được đáp án của câu chưa trả lời.
+- [ ] Thêm quiz mà không sửa endpoint chung hay job.
+- [ ] Tự đọc 30 câu hỏi và 3 mindmap, ghi lại tỷ lệ dùng được.
 
 ---
 
@@ -912,7 +964,7 @@ Kiểm tra ngày 29/12/2026, trên bản sao tạm của repo.
 | Giai đoạn 2 (31/12/2026) | Đã chạy thật trên Compose: upload lên R2 từ trình duyệt Edge, tắt worker giữa chừng, xóa file trên R2; lỗi tạm thời chỉ thử trong test |
 | Giai đoạn 3 (31/12/2026) | Đã đo với embedding thật, nâng cấp database thật, và chạy trên Compose bằng Edge; chưa thử với lượng dữ liệu lớn |
 | Giai đoạn 4 (01/01/2027) | Đã chạy thật trên Compose với `anthropic/claude-haiku-5.5` và Langfuse Cloud, có phép đo với LLM thật; hạn mức và chi phí của câu bị ngắt chỉ thử trong test |
-| Graph quiz | Đã chạy với Postgres thật và LLM giả |
+| Workflow mindmap và quiz | Chưa code. Đã xem danh sách model của OpenRouter: model hiện tại có hỗ trợ trả lời theo schema |
 | OpenRouter (31/12/2026) | Đã gọi thật: chat bằng `anthropic/claude-sonnet-5.5`, embedding bằng `BAAI/bge-m3`, và luồng tải file rồi hỏi trên Compose; chưa thử qua LangChain |
 | Các đoạn code còn lại | Mẫu, chưa chạy |
 
