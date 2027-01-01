@@ -231,7 +231,7 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
             <StudyView
               key={workspaceId}
               workspaceId={workspaceId}
-              documentCount={searchable.length}
+              documents={searchable}
               onAddSource={() => setShowUploadModal(true)}
               onAsk={handleAsk}
             />

@@ -326,9 +326,14 @@ export function getArtifact(id: string, workspaceId: string): Promise<ArtifactDe
   return request(`/workspaces/${workspaceId}/artifacts/${id}`);
 }
 
-/** Start creating a mind map of all documents. The titles in it are in the given language. */
-export function createMindmap(workspaceId: string, language: "en" | "vi"): Promise<Artifact> {
-  return request(`/workspaces/${workspaceId}/artifacts`, json("POST", { kind: "mindmap", input: { language } }));
+/** Start creating a mind map. Its titles are in the given language. Null means every document. */
+export function createMindmap(
+  workspaceId: string,
+  language: "en" | "vi",
+  documentIds: string[] | null,
+): Promise<Artifact> {
+  const input = { language, document_ids: documentIds };
+  return request(`/workspaces/${workspaceId}/artifacts`, json("POST", { kind: "mindmap", input }));
 }
 
 export function retryArtifact(id: string, workspaceId: string): Promise<void> {

@@ -99,7 +99,7 @@ See the tokens and the real cost of every run, set a spending limit per user, an
 - A new chat starts with questions to choose from, and every answer suggests up to three more.
 - Ask for a detail, or for a summary of a whole document. Very long documents are read in part, and the answer says how far.
 - Turn off Hybrid to search only by meaning, without exact words.
-- Turn all documents of a workspace into a mind map in the Study tab. Open its branches, click an idea to read its sources or ask the AI about it, and save the map as a PNG image.
+- Turn all documents of a workspace, or only the ones you choose, into a mind map in the Study tab. Open its branches, click an idea to read its sources or ask the AI about it, and save the map as a PNG image.
 
 **Accounts and costs**
 
@@ -349,7 +349,7 @@ These paths start with `/workspaces/{workspace_id}`:
 | `/chat/sessions` | GET | List chat sessions |
 | `/chat/sessions/{session_id}` | PATCH, DELETE | Rename or delete chat session |
 | `/chat/sessions/{session_id}/messages` | GET | Read chat messages, with the steps and the sources of each answer |
-| `/artifacts` | POST | Create a mind map in the background: `{"kind": "mindmap", "input": {"language": "en"}}`. HTTP 429 if the spending limit is reached |
+| `/artifacts` | POST | Create a mind map in the background: `{"kind": "mindmap", "input": {"language": "en"}}`. It uses all documents, unless `input` has a list of `document_ids`. HTTP 429 if the spending limit is reached |
 | `/artifacts` | GET | List mind maps with their status and progress |
 | `/artifacts/{artifact_id}` | GET, DELETE | Read a mind map with its sources, or delete it |
 | `/artifacts/{artifact_id}/retry` | POST | Try a failed one again |

@@ -8,6 +8,7 @@ import {
   ArtifactDetail,
   createMindmap,
   deleteArtifact,
+  DocumentPreview,
   getArtifact,
   getArtifacts,
   retryArtifact,
@@ -21,7 +22,7 @@ import StudyProgress from "@/components/study/StudyProgress";
 type StudyViewProps = {
   workspaceId: string;
   /** Documents that are ready. */
-  documentCount: number;
+  documents: DocumentPreview[];
   onAddSource: () => void;
   onAsk: (question: string) => void;
 };
@@ -34,7 +35,7 @@ const ERROR_TEXT: Record<string, string> = {
 };
 
 /** The "Study" tab: what was created on the left, and the open one or a form next to it. */
-export default function StudyView({ workspaceId, documentCount, onAddSource, onAsk }: StudyViewProps) {
+export default function StudyView({ workspaceId, documents, onAddSource, onAsk }: StudyViewProps) {
   const { language, t } = useUi();
   const [artifacts, setArtifacts] = useState<Artifact[] | null>(null);
   // Nothing active means that the user is about to create something.
@@ -88,11 +89,11 @@ export default function StudyView({ workspaceId, documentCount, onAddSource, onA
     setActiveId(id);
   };
 
-  const handleCreate = async () => {
+  const handleCreate = async (documentIds: string[] | null) => {
     setError(null);
     setIsCreating(true);
     try {
-      const created = await createMindmap(workspaceId, language);
+      const created = await createMindmap(workspaceId, language, documentIds);
       requestRef.current++;
       setArtifacts((prev) => [created, ...(prev ?? [])]);
       setActiveId(created.id);
@@ -148,9 +149,9 @@ export default function StudyView({ workspaceId, documentCount, onAddSource, onA
           )}
           {artifacts === null ? null : active === null ? (
             <CreateStudy
-              hasDocuments={documentCount > 0}
+              documents={documents}
               isCreating={isCreating}
-              onCreate={() => void handleCreate()}
+              onCreate={(documentIds) => void handleCreate(documentIds)}
               onAddSource={onAddSource}
             />
           ) : isInProgress(active) ? (
@@ -165,7 +166,7 @@ export default function StudyView({ workspaceId, documentCount, onAddSource, onA
               key={active.id}
               artifact={active}
               workspaceId={workspaceId}
-              documentCount={documentCount}
+              documentCount={documents.length}
               onAsk={onAsk}
             />
           )}

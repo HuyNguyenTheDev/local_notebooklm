@@ -681,7 +681,7 @@ Flashcard và tóm tắt tài liệu dài để sau nhóm E.
 ### 5.2 Những điều đã chốt
 
 - **Có hai lối vào:** tab Học tập và chat. Cả hai gọi cùng một hàm tạo.
-- **Tab Học tập dùng mọi tài liệu đã sẵn sàng trong workspace.** Màn hình tạo không có phần chọn tài liệu. Tạo từ chat thì dùng các tài liệu đang chọn.
+- **Màn hình tạo cho chọn tài liệu, mặc định là tất cả.** Chỉ hiện những tài liệu đã sẵn sàng. Tạo từ chat thì dùng các tài liệu đang chọn.
 - **Quiz chấm ngay từng câu.** Câu đã trả lời thì khóa, không đổi được.
 - **Chạy trong worker.** Đóng trình duyệt thì vẫn được tạo tiếp.
 - **Workflow, không phải agent.** Chat là agent vì không biết trước người dùng hỏi gì. Các bước tạo mindmap và quiz luôn giống nhau, nên code định sẵn các bước, AI chỉ viết nội dung trong từng bước. Cách này rẻ, dễ test và ổn định hơn.
