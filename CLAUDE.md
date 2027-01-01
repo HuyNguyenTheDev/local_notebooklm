@@ -9,6 +9,7 @@ Repo được phát triển theo từng giai đoạn, vừa làm vừa học. T�
 | `docs/IMPROVEMENT_GUIDE.md` | Kế hoạch: việc **sẽ làm**, tiêu chí "Xong khi" | Tiếng Việt |
 | `docs/phases/phase-N-<tên>.md` | Kết quả: việc **đã làm** và cách nó hoạt động | Tiếng Việt |
 | `README.md` | Cách cài, chạy và dùng bản hiện tại | Tiếng Anh |
+| `README.vi.md` | Bản dịch của `README.md` | Tiếng Việt |
 
 Code, comment và commit viết bằng tiếng Anh.
 
@@ -23,6 +24,8 @@ Giai đoạn chỉ được coi là xong khi đã làm đủ các bước sau, t
    - Thay phần thiết kế chi tiết của giai đoạn đó bằng link tới tài liệu mới.
    - Sửa bảng "Hiện trạng cần sửa", "Trạng thái kiểm chứng" và những giai đoạn sau bị ảnh hưởng.
 4. Cập nhật `README.md` nếu có thay đổi về tính năng, endpoint, biến môi trường, container hoặc cách chạy. Cập nhật cả `.env.example` nếu có biến mới.
+
+Sửa `README.md` thì sửa luôn `README.vi.md` trong cùng commit. Hai bản phải có cùng nội dung và cùng thứ tự mục.
 
 ## Khi sửa code của giai đoạn đã xong
 

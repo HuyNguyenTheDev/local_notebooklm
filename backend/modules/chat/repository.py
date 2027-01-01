@@ -42,6 +42,7 @@ class ChatRepository:
         content: str,
         source_chunks: list[UUID] | None = None,
         steps: list[dict] | None = None,
+        suggestions: list[str] | None = None,
     ) -> None:
         self.session.add(
             Message(
@@ -50,6 +51,7 @@ class ChatRepository:
                 content=content,
                 source_chunks=source_chunks or [],
                 steps=steps or [],
+                suggestions=suggestions or [],
             )
         )
         await self.session.flush()

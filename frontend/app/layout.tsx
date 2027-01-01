@@ -24,7 +24,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className="bg-surface text-on-surface dark:bg-slate-950 dark:text-slate-100 overflow-hidden">
+      <body className="bg-surface text-on-surface overflow-hidden">
         <UiProvider>
           <AuthProvider>
             <div className="flex h-screen w-full overflow-hidden">

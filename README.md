@@ -4,6 +4,8 @@
 
 # Local NotebookLM
 
+**English** · [Tiếng Việt](README.vi.md)
+
 **Chat with your own documents, and see where every answer comes from.**
 
 A self-hosted document Q&A app inspired by NotebookLM. Upload PDF, TXT or Markdown files, ask questions in your own language,<br>and check each statement against the passage it was taken from.
@@ -86,7 +88,7 @@ See the tokens and the real cost of every run, set a spending limit per user, an
 
 **Documents**
 
-- `.pdf`, `.txt` and `.md`, several at a time, up to 50 MB and 1,000 PDF pages per file.
+- `.pdf`, `.txt` and `.md`, several at a time, up to 50 MB and 1,000 PDF pages per file. Use **Add Source**, or drop the files on the Knowledge Base panel.
 - View the content, view the chunks with PDF page numbers, rename, delete, and retry failed files.
 - Files that cannot be read show the reason, such as a password or no text.
 
@@ -94,8 +96,11 @@ See the tokens and the real cost of every run, set a spending limit per user, an
 
 - Chat sessions are saved per workspace, with the steps and the sources of each answer.
 - Choose which documents a question is about, or search all of them. With none selected, the AI answers from general knowledge.
+- A new chat starts with questions to choose from, and every answer suggests up to three more.
 - Ask for a detail, or for a summary of a whole document. Very long documents are read in part, and the answer says how far.
 - Turn off Hybrid to search only by meaning, without exact words.
+- Turn all documents of a workspace, or only the ones you choose, into a mind map in the Study tab, in English or Vietnamese. Open its branches, click an idea to read its sources or ask the AI about it, and save the map as a PNG image.
+- Or ask for a mind map in the chat. A card below the answer shows the progress and opens the map.
 
 **Accounts and costs**
 
@@ -229,9 +234,11 @@ local_notebooklm/
 │   │   ├── workspaces/          # Also the permission check for everything inside
 │   │   ├── documents/           # Upload, and the jobs that process the files
 │   │   ├── chat/
+│   │   ├── study/               # Mind maps: the job that creates them, and their endpoints
 │   │   └── usage/               # Tokens and cost of every AI run, and the spending limit
 │   ├── ai/
 │   │   ├── agents/              # Chat agent: decides when to search the documents
+│   │   ├── workflows/           # Fixed steps that turn documents into a mind map
 │   │   ├── prompts/             # Instructions for the models
 │   │   └── rag/                 # Parsing, chunking, retrieval, citations
 │   ├── infra/                   # OpenRouter, Qdrant, agent memory, traces, file storage, job queue
@@ -253,6 +260,7 @@ local_notebooklm/
 │   ├── IMPROVEMENT_GUIDE.md     # Roadmap (Vietnamese)
 │   ├── phases/                  # How each finished phase works (Vietnamese)
 │   └── images/features/         # README screenshots
+├── README.vi.md                 # This document in Vietnamese
 ├── CLAUDE.md                    # Rules for keeping the documents up to date
 ├── compose.yaml                 # Containers for the whole stack
 ├── compose.override.yaml        # Live reload for local development
@@ -273,7 +281,7 @@ All settings are in the root `.env`, and [.env.example](.env.example) explains e
 | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Uploading files |
 | `CHAT_MODEL`, `EMBED_MODEL` | Choosing other models |
 | `DAILY_BUDGET_USD` | Limiting what each user may spend on AI in any 24 hours. Without it there is no limit |
-| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` | Sending a trace of every question to Langfuse: names of steps, numbers and IDs, but no texts |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` | Sending a trace of every question and mind map to Langfuse: names of steps, numbers and IDs, but no texts |
 | `LANGFUSE_SEND_CONTENT` | Adding questions, answers and passages to the traces |
 
 > [!WARNING]
@@ -342,6 +350,10 @@ These paths start with `/workspaces/{workspace_id}`:
 | `/chat/sessions` | GET | List chat sessions |
 | `/chat/sessions/{session_id}` | PATCH, DELETE | Rename or delete chat session |
 | `/chat/sessions/{session_id}/messages` | GET | Read chat messages, with the steps and the sources of each answer |
+| `/artifacts` | POST | Create a mind map in the background: `{"kind": "mindmap", "input": {"language": "en"}}`. It uses all documents, unless `input` has a list of `document_ids`. HTTP 429 if the spending limit is reached |
+| `/artifacts` | GET | List mind maps with their status and progress |
+| `/artifacts/{artifact_id}` | GET, DELETE | Read a mind map with its sources, or delete it |
+| `/artifacts/{artifact_id}/retry` | POST | Try a failed one again |
 
 </details>
 
@@ -431,7 +443,7 @@ These call the real AI models, so they cost money. All of them except `routing` 
 
 ## Project status
 
-Version `3.0.0`. The project is developed in phases, while learning. The [roadmap](docs/IMPROVEMENT_GUIDE.md) and a [description of each finished phase](docs/phases/) are in Vietnamese. Next comes creating quizzes from documents.
+Version `3.0.0`. The project is developed in phases, while learning. The [roadmap](docs/IMPROVEMENT_GUIDE.md) and a [description of each finished phase](docs/phases/) are in Vietnamese. Next come mind maps and quizzes made from the documents.
 
 > [!CAUTION]
 > The app is made for local development and learning. Before production, generate a `JWT_SECRET`, serve over HTTPS with `COOKIE_SECURE=true`, and add request rate limits (especially on login), email verification, password reset, monitoring, backup jobs and secret rotation.

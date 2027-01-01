@@ -17,6 +17,7 @@ from backend.infra.storage import StorageError
 from backend.modules.auth.router import router as auth_router
 from backend.modules.chat.router import router as chat_router
 from backend.modules.documents.router import router as documents_router
+from backend.modules.study.router import router as study_router
 from backend.modules.usage.router import router as usage_router
 from backend.modules.workspaces.router import router as workspaces_router
 
@@ -56,6 +57,7 @@ app.include_router(auth_router)
 app.include_router(workspaces_router)
 app.include_router(documents_router)
 app.include_router(chat_router)
+app.include_router(study_router)
 app.include_router(usage_router)
 
 

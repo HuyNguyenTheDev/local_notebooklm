@@ -2,6 +2,7 @@
 
 There is no separate router. The model can search for a detail or read a whole document, and does
 so only when it needs to, so greetings and follow-ups such as "translate that" are answered at once.
+It can also start a mind map, which a workflow then creates in the background.
 
 If the user has selected no documents, there are no tools and the model answers from general
 knowledge.
@@ -19,7 +20,7 @@ The next question starts with them, so the model does not have to look them up a
 
 import json
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import aclosing
 from dataclasses import dataclass, field
 from itertools import accumulate
@@ -31,7 +32,16 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 
-from backend.ai.agents.tools import LIBRARY_TOOLS, ListCall, ReadCall, SearchCall, parse_call
+from backend.ai.agents.suggestions import SuggestionFilter, split_suggestions
+from backend.ai.agents.tools import (
+    LIBRARY_TOOLS,
+    STUDY_TOOL,
+    CreateCall,
+    ListCall,
+    ReadCall,
+    SearchCall,
+    parse_call,
+)
 from backend.ai.prompts import load_prompt
 from backend.ai.rag.citations import cited_numbers, clean_citations, remove_citations
 from backend.ai.rag.context import build_context, build_memory, build_reading, quote
@@ -47,6 +57,7 @@ _MAX_HISTORY_MESSAGES = 10
 _MAX_TOOL_CALLS = 6
 _MAX_READS = 2  # Two readings stay below 100,000 tokens, where the price of the model goes up
 _MAX_LISTED = 100
+_MAX_NAMES = 3  # In the step that the user sees
 # All passages in one prompt, about as much as two readings. Remembered ones have to make room.
 _MAX_PASSAGE_CHARS = 150_000
 _MEMORY_CALL_ID = "memory"
@@ -55,6 +66,12 @@ _MEMORY_CALL_ID = "memory"
 _MEMORY_NOTE = (
     "(Note from the app: the user has more documents than the passages above. If the question is "
     "about something else, call search_documents before you answer.)"
+)
+
+_STUDY_STARTED = (
+    "Started. The user sees a card with the progress below your answer, and can open the result "
+    "there when it is ready. Tell them so in one or two sentences. Do not write the content of the "
+    "mind map yourself."
 )
 
 SYSTEM_PROMPT = load_prompt("chat")
@@ -91,6 +108,13 @@ class Reading:
 
 
 @dataclass(frozen=True)
+class Creating:
+    """Something to study with, made from these documents."""
+
+    filenames: str
+
+
+@dataclass(frozen=True)
 class StepResult:
     """What came out of the step that started last."""
 
@@ -98,6 +122,7 @@ class StepResult:
     filenames: list[str] = field(default_factory=list)  # Where a search found them
     start: int | None = None  # The first passage of a reading
     total: int | None = None  # All passages of the document
+    artifact_id: str | None = None  # What is being created. Missing if it was refused.
 
 
 @dataclass(frozen=True)
@@ -109,6 +134,15 @@ class Token:
 class Answer:
     text: str  # [c1] refers to the first chunk
     chunks: list[RetrievedChunk]
+    suggestions: list[str] = field(default_factory=list)  # Questions to ask next
+
+
+class StudyRefused(Exception):
+    """The text tells the model why."""
+
+
+# Gets the kind, the documents and the language. Returns the ID of what will be created.
+CreateStudy = Callable[[str, list[UUID], str], Awaitable[UUID]]
 
 
 class AgentState(TypedDict):
@@ -126,6 +160,7 @@ class AgentState(TypedDict):
     looked_up: Annotated[list[UUID], UntrackedValue]  # Found for this question, new or not
     used: Annotated[int, UntrackedValue]  # Tool calls
     reads: Annotated[int, UntrackedValue]
+    created: Annotated[bool, UntrackedValue]  # One for each question, because it costs money
 
 
 @dataclass(frozen=True)
@@ -133,6 +168,7 @@ class AgentContext:
     """What the steps may use. The model never sees it, and it is not part of the state."""
 
     library: Library | None
+    create_study: CreateStudy | None = None
 
 
 async def recall(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
@@ -166,9 +202,12 @@ async def recall(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
 
 async def call_model(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
     tools = LIBRARY_TOOLS if runtime.context.library else []
+    if tools and runtime.context.create_study:
+        tools = [*tools, STUDY_TOOL]
     write = runtime.stream_writer
     message: dict = {}
     thought = ""
+    visible = SuggestionFilter()
     async for part in stream_message(
         state["messages"], tools, allow_tools=_may_use_tools(state, runtime)
     ):
@@ -179,11 +218,14 @@ async def call_model(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
                 if thought.strip():
                     write(Thinking(thought.strip()))
                 thought = ""
-                write(Token(text))
+                if text := visible.feed(text):
+                    write(Token(text))
             case _:
                 message = part
+    if text := visible.finish():
+        write(Token(text))
     if message.get("tool_calls"):
-        for text in (thought, message.get("content") or ""):
+        for text in (thought, split_suggestions(message.get("content") or "")[0]):
             if text.strip():
                 write(Thinking(text.strip()))
     return {"messages": [*state["messages"], message]}
@@ -198,7 +240,8 @@ async def run_tools(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
     library, write = runtime.context.library, runtime.stream_writer
     messages, found = list(state["messages"]), list(state["found"])
     looked_up, forgotten = list(state["looked_up"]), state["forgotten"]
-    used, reads = state["used"], state["reads"]
+    used, reads, created = state["used"], state["reads"], state["created"]
+    create_study = runtime.context.create_study
     for call in state["messages"][-1]["tool_calls"]:
         used += 1
         action = parse_call(call) if used <= _MAX_TOOL_CALLS else None
@@ -246,9 +289,26 @@ async def run_tools(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
                     result = _describe_reading(document, start, len(chunks), can_continue)
                     if chunks:
                         result += "\n" + _add_new_chunks(found, chunks, forgotten, is_reading=True)
+            case CreateCall(kind, numbers, language) if create_study:
+                chosen = _choose_documents(await library.list_documents(), numbers)
+                if created:
+                    result = "Error: only one can be created for each question."
+                elif not chosen:
+                    result = "Error: there are no documents with these numbers."
+                else:
+                    write(Creating(_list_some([document.filename for document in chosen])))
+                    details = {"kind": kind, "documents": len(chosen)}
+                    with trace_step("create_study", "tool", metadata=details):
+                        try:
+                            ids = [document.id for document in chosen]
+                            artifact_id = str(await create_study(kind, ids, language))
+                            created, result = True, _STUDY_STARTED
+                        except StudyRefused as exc:
+                            artifact_id, result = None, f"Error: {exc}"
+                    write(StepResult(len(chosen), artifact_id=artifact_id))
             case None if used > _MAX_TOOL_CALLS:
                 result = "Error: tool limit reached. Answer with what you have."
-            case None:
+            case _:
                 result = "Error: unknown tool, or arguments that are missing or wrong."
         messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
     update = {
@@ -258,10 +318,25 @@ async def run_tools(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
         "forgotten": forgotten,
         "used": used,
         "reads": reads,
+        "created": created,
     }
     if len(found) > state["recalled"]:  # Otherwise the earlier passages were all that it needed
         update["memory"] = [str(id) for id in dict.fromkeys(looked_up)]
     return update
+
+
+def _choose_documents(
+    documents: list[LibraryDocument], numbers: list[int]
+) -> list[LibraryDocument]:
+    """No numbers mean every document. A wrong one means that the model did not look them up."""
+    if not all(1 <= number <= len(documents) for number in numbers):
+        return []
+    return [documents[number - 1] for number in dict.fromkeys(numbers)] or documents
+
+
+def _list_some(filenames: list[str]) -> str:
+    rest = len(filenames) - _MAX_NAMES
+    return ", ".join([*filenames[:_MAX_NAMES], *([f"+{rest}"] if rest > 0 else [])])
 
 
 def _list_passages(chunks: list[RetrievedChunk]) -> list[dict]:
@@ -291,8 +366,9 @@ async def run_chat_agent(
     *,
     checkpointer: BaseCheckpointSaver | None = None,
     session_id: UUID | None = None,
+    create_study: CreateStudy | None = None,
 ) -> AsyncIterator[
-    Recalling | Thinking | Searching | Listing | Reading | StepResult | Token | Answer
+    Recalling | Thinking | Searching | Listing | Reading | Creating | StepResult | Token | Answer
 ]:
     """Yield progress while working, then one Answer. Without a library, there are no tools.
 
@@ -308,12 +384,13 @@ async def run_chat_agent(
         "looked_up": [],
         "used": 0,
         "reads": 0,
+        "created": False,
     }
     # "custom" is what the steps write, "values" is the whole state after each step.
     steps = build_graph(checkpointer).astream(
         state,
         {"configurable": {"thread_id": str(session_id)}},
-        context=AgentContext(library),
+        context=AgentContext(library, create_study),
         stream_mode=["custom", "values"],
         durability="exit" if checkpointer else None,  # Save once, at the end
     )
@@ -324,15 +401,15 @@ async def run_chat_agent(
             else:
                 state = data
 
-    text = state["messages"][-1].get("content")
+    text, suggestions = split_suggestions(state["messages"][-1].get("content") or "")
     if not text:
         logger.error("The model returned no text")
         raise LLMUnavailable
     text = clean_citations(text, len(state["found"]))
     if cited_numbers(text):
-        yield Answer(text, state["found"])
+        yield Answer(text, state["found"], suggestions)
     else:  # Then the passages from the memory were not needed
-        yield Answer(text, state["found"][state["recalled"] :])
+        yield Answer(text, state["found"][state["recalled"] :], suggestions)
 
 
 def build_messages(

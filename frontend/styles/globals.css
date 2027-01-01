@@ -5,62 +5,62 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ── Light mode Design System tokens ── */
+/*
+ * Every color of the app, as red, green and blue. tailwind.config.ts turns them into classes
+ * such as bg-surface, so components need no `dark:` colors for surfaces, text and borders.
+ */
 :root {
   color-scheme: light;
 
-  --color-surface: #f7f9fb;
-  --color-background: #f7f9fb;
-  --color-on-surface: #2a3439;
-  --color-on-background: #2a3439;
-  --color-on-surface-variant: #566166;
-  --color-surface-container-lowest: #ffffff;
-  --color-surface-container-low: #f0f4f7;
-  --color-surface-container: #e8eff3;
-  --color-surface-container-high: #e1e9ee;
-  --color-surface-container-highest: #d9e4ea;
-  --color-surface-bright: #f7f9fb;
-  --color-surface-dim: #cfdce3;
-  --color-outline-variant: #a9b4b9;
-  --color-outline: #717c82;
-  --color-secondary-container: #d3e4fe;
-  --color-on-secondary-container: #435368;
-  --color-primary-container: #e2dfff;
-  --color-on-primary-container: #3f33d6;
-  --color-tertiary-container: #d2d9f8;
-  --color-on-tertiary-container: #444c65;
-  --color-secondary: #506076;
-  --color-tertiary: #575e78;
-  --color-error: #9e3f4e;
+  --surface: 230 234 244; /* #e6eaf4 */
+  --surface-container-lowest: 255 255 255; /* #ffffff */
+  --surface-container-low: 242 244 250; /* #f2f4fa */
+  --surface-container: 223 228 240; /* #dfe4f0 */
+  --surface-container-high: 211 217 232; /* #d3d9e8 */
+  --surface-container-highest: 198 206 224; /* #c6cee0 */
+  --well: 242 244 250; /* #f2f4fa */
+  --raised: 255 255 255; /* #ffffff */
+  --on-surface: 19 26 44; /* #131a2c */
+  --on-surface-variant: 70 80 104; /* #465068 */
+  --outline-variant: 195 203 220; /* #c3cbdc */
+  --outline: 127 138 163; /* #7f8aa3 */
+  --primary: 67 56 202; /* #4338ca */
+  --primary-dim: 55 45 171; /* #372dab */
+  --primary-text: 67 56 202; /* #4338ca */
+  --on-primary: 255 255 255; /* #ffffff */
+  --primary-container: 220 217 255; /* #dcd9ff */
+  --on-primary-container: 49 42 158; /* #312a9e */
+  --inverse-primary: 143 138 245; /* #8f8af5 */
+  --secondary: 80 96 118; /* #506076 */
+  --tertiary: 87 94 120; /* #575e78 */
+  --error: 179 38 30; /* #b3261e */
 }
 
-/* ── Dark mode Design System tokens ── */
 .dark {
   color-scheme: dark;
 
-  --color-surface: #0f172a;
-  --color-background: #0f172a;
-  --color-on-surface: #e2e8f0;
-  --color-on-background: #e2e8f0;
-  --color-on-surface-variant: #94a3b8;
-  --color-surface-container-lowest: #1e293b;
-  --color-surface-container-low: #1e293b;
-  --color-surface-container: #263244;
-  --color-surface-container-high: #334155;
-  --color-surface-container-highest: #3d4f66;
-  --color-surface-bright: #1e293b;
-  --color-surface-dim: #111827;
-  --color-outline-variant: #334155;
-  --color-outline: #475569;
-  --color-secondary-container: #1e3a5f;
-  --color-on-secondary-container: #bfdbfe;
-  --color-primary-container: #1e1b4b;
-  --color-on-primary-container: #c7d2fe;
-  --color-tertiary-container: #1e2044;
-  --color-on-tertiary-container: #c7d2fe;
-  --color-secondary: #94a3b8;
-  --color-tertiary: #a5b4fc;
-  --color-error: #f87171;
+  --surface: 8 12 24; /* #080c18 */
+  --surface-container-lowest: 32 43 73; /* #202b49 */
+  --surface-container-low: 40 53 88; /* #283558 */
+  --surface-container: 48 62 102; /* #303e66 */
+  --surface-container-high: 59 75 121; /* #3b4b79 */
+  --surface-container-highest: 72 90 140; /* #485a8c */
+  --well: 13 20 39; /* #0d1427 */
+  --raised: 59 75 121; /* #3b4b79 */
+  --on-surface: 241 244 251; /* #f1f4fb */
+  --on-surface-variant: 174 185 208; /* #aeb9d0 */
+  --outline-variant: 70 86 131; /* #465683 */
+  --outline: 127 143 188; /* #7f8fbc */
+  --primary: 91 80 238; /* #5b50ee */
+  --primary-dim: 75 64 217; /* #4b40d9 */
+  --primary-text: 179 188 255; /* #b3bcff */
+  --on-primary: 255 255 255; /* #ffffff */
+  --primary-container: 45 42 114; /* #2d2a72 */
+  --on-primary-container: 220 223 255; /* #dcdfff */
+  --inverse-primary: 165 160 255; /* #a5a0ff */
+  --secondary: 148 163 184; /* #94a3b8 */
+  --tertiary: 165 180 252; /* #a5b4fc */
+  --error: 255 138 138; /* #ff8a8a */
 }
 
 * {
@@ -72,58 +72,20 @@ body {
   margin: 0;
   padding: 0;
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background-color: var(--color-surface);
-  color: var(--color-on-surface);
+  background-color: rgb(var(--surface));
+  color: rgb(var(--on-surface));
   transition: background-color 220ms ease, color 220ms ease;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* ── Override Tailwind static color utilities with CSS variables ── */
-/* These ensure design-system token classes respond to dark mode */
-.bg-surface                  { background-color: var(--color-surface) !important; }
-.bg-background               { background-color: var(--color-background) !important; }
-.bg-surface-bright           { background-color: var(--color-surface-bright) !important; }
-.bg-surface-dim              { background-color: var(--color-surface-dim) !important; }
-.bg-surface-container-lowest { background-color: var(--color-surface-container-lowest) !important; }
-.bg-surface-container-low    { background-color: var(--color-surface-container-low) !important; }
-.bg-surface-container        { background-color: var(--color-surface-container) !important; }
-.bg-surface-container-high   { background-color: var(--color-surface-container-high) !important; }
-.bg-surface-container-highest{ background-color: var(--color-surface-container-highest) !important; }
-.bg-outline-variant          { background-color: var(--color-outline-variant) !important; }
-.bg-secondary-container      { background-color: var(--color-secondary-container) !important; }
-.bg-primary-container        { background-color: var(--color-primary-container) !important; }
-.bg-tertiary-container       { background-color: var(--color-tertiary-container) !important; }
-
-.text-on-surface             { color: var(--color-on-surface) !important; }
-.text-on-background          { color: var(--color-on-background) !important; }
-.text-on-surface-variant     { color: var(--color-on-surface-variant) !important; }
-.text-on-secondary-container { color: var(--color-on-secondary-container) !important; }
-.text-on-primary-container   { color: var(--color-on-primary-container) !important; }
-.text-on-tertiary-container  { color: var(--color-on-tertiary-container) !important; }
-.text-outline-variant        { color: var(--color-outline-variant) !important; }
-.text-outline                { color: var(--color-outline) !important; }
-.text-secondary              { color: var(--color-secondary) !important; }
-.text-tertiary               { color: var(--color-tertiary) !important; }
-.text-error                  { color: var(--color-error) !important; }
-
-.border-outline-variant      { border-color: var(--color-outline-variant) !important; }
-.border-outline              { border-color: var(--color-outline) !important; }
-
-/* Opacity variants that use the tokens */
-.border-outline-variant\/10  { border-color: color-mix(in srgb, var(--color-outline-variant) 10%, transparent) !important; }
-.border-outline-variant\/20  { border-color: color-mix(in srgb, var(--color-outline-variant) 20%, transparent) !important; }
-.border-outline-variant\/30  { border-color: color-mix(in srgb, var(--color-outline-variant) 30%, transparent) !important; }
-.border-outline-variant\/40  { border-color: color-mix(in srgb, var(--color-outline-variant) 40%, transparent) !important; }
-.border-outline-variant\/50  { border-color: color-mix(in srgb, var(--color-outline-variant) 50%, transparent) !important; }
-
-/* Scrollbar */
 .material-symbols-outlined {
   font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
   vertical-align: middle;
   line-height: 1;
 }
 
+/* Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -134,12 +96,12 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--color-outline-variant);
+  background: rgb(var(--outline-variant));
   border-radius: 10px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--color-outline);
+  background: rgb(var(--outline));
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -169,6 +131,44 @@ body {
 .dark .glass-panel {
   background: rgba(15, 23, 42, 0.85);
   backdrop-filter: blur(12px);
+}
+
+/* A light that moves over the gray shapes of content that is loading */
+.skeleton {
+  background: linear-gradient(
+      90deg,
+      rgb(var(--surface-container-high)) 35%,
+      rgb(var(--surface-container)) 50%,
+      rgb(var(--surface-container-high)) 65%
+    )
+    0 0 / 300% 100%;
+  animation: skeleton 1.4s linear infinite;
+}
+
+@keyframes skeleton {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* Waits a moment, so that fast answers do not make the screen flash */
+.animate-appear {
+  animation: fadeIn 200ms 150ms ease-out both;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
 }
 
 @layer utilities {

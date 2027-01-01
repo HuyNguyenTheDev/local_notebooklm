@@ -10,13 +10,15 @@ import {
   getDocumentContent,
   renameDocument,
 } from "@/lib/api";
-import { INGEST_ERRORS, isSearchable, STATUS_STYLES } from "@/lib/documents";
+import { SkeletonText } from "@/components/Skeleton";
+import { FILE_BADGE_COLORS, FILE_ICONS, INGEST_ERRORS, isSearchable, STATUS_STYLES } from "@/lib/documents";
 import { useUi } from "@/lib/ui";
 
 type KnowledgeListProps = {
   workspaceId: string;
   documents: DocumentPreview[];
   onDeleted: () => void;
+  onAddSource: () => void;
   /** The documents that the chat must not search. */
   deselectedIds: ReadonlySet<string>;
   onDeselectedChange: (ids: ReadonlySet<string>) => void;
@@ -24,22 +26,11 @@ type KnowledgeListProps = {
 
 const CHECKBOX = "h-4 w-4 shrink-0 cursor-pointer accent-primary";
 
-const FILE_ICONS: Record<string, string> = {
-  pdf: "picture_as_pdf",
-  txt: "text_snippet",
-  md: "article",
-};
-
-const BADGE_COLORS: Record<string, string> = {
-  pdf: "bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-400",
-  txt: "bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400",
-  md: "bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-400",
-};
-
 export default function KnowledgeList({
   workspaceId,
   documents,
   onDeleted,
+  onAddSource,
   deselectedIds,
   onDeselectedChange,
 }: KnowledgeListProps) {
@@ -150,10 +141,20 @@ export default function KnowledgeList({
         <div className="flex-1 min-w-0">
           <h2 className="font-bold text-on-surface text-sm font-headline">{t("knowledgeTitle")}</h2>
         </div>
-        <span className="text-[10px] font-bold bg-primary-container text-on-primary-container px-2 py-0.5 rounded-full">
+        <span className="text-xs font-bold bg-primary-container text-on-primary-container px-2 py-0.5 rounded-full">
           {documents.length}
         </span>
       </div>
+
+      <button
+        type="button"
+        onClick={onAddSource}
+        className="flex w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-3 py-2.5 text-xs font-bold text-on-primary shadow-sm transition-colors hover:bg-primary-dim"
+      >
+        <span aria-hidden="true" className="material-symbols-outlined text-[16px]">upload_file</span>
+        {t("addSource")}
+      </button>
+      <p className="mb-3 mt-1.5 shrink-0 text-center text-xs text-on-surface-variant">{t("dropHint")}</p>
 
       {searchable.length > 0 && (
         <label className="mb-2 flex shrink-0 cursor-pointer items-center justify-end gap-3 pr-3.5 text-xs font-medium text-on-surface">
@@ -182,12 +183,12 @@ export default function KnowledgeList({
           documents.map((doc, index) => (
             <article
               key={doc.id}
-              className="group rounded-xl bg-surface-container-low dark:bg-slate-800/60 hover:bg-surface-container dark:hover:bg-slate-800 p-3 transition-all animate-fadeIn"
+              className="group rounded-xl border border-outline-variant bg-surface-container-low hover:bg-surface-container p-3 transition-all animate-fadeIn"
               style={{ animationDelay: `${index * 40}ms` }}
             >
               <div className="flex items-start gap-2.5">
                 {/* Icon */}
-                <div className="w-8 h-8 rounded-lg bg-white dark:bg-slate-700 flex items-center justify-center shrink-0 shadow-sm">
+                <div className="w-8 h-8 rounded-lg bg-surface-container-lowest flex items-center justify-center shrink-0 shadow-sm">
                   <span className="material-symbols-outlined text-primary text-[16px]">
                     {FILE_ICONS[doc.file_type.toLowerCase()] ?? "description"}
                   </span>
@@ -202,7 +203,7 @@ export default function KnowledgeList({
                       value={editingName}
                       onChange={(e) => setEditingName(e.target.value)}
                       placeholder={t("renamePlaceholder")}
-                      className="w-full rounded-lg border border-primary/50 bg-white dark:bg-slate-800 px-2 py-1 text-xs font-semibold outline-none focus:ring-2 focus:ring-primary/20"
+                      className="w-full rounded-lg border border-primary/50 bg-surface-container-lowest px-2 py-1 text-xs font-semibold outline-none focus:ring-2 focus:ring-primary/20"
                       onKeyDown={(e) => {
                         if (e.key === "Enter") void handleRenameSubmit(doc.id);
                         if (e.key === "Escape") setEditingId(null);
@@ -213,17 +214,17 @@ export default function KnowledgeList({
                       {doc.filename}
                     </p>
                   )}
-                  <div className="flex items-center gap-1.5 mt-1">
-                    <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${BADGE_COLORS[doc.file_type.toLowerCase()] ?? "bg-surface-container text-on-surface-variant"}`}>
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                    <span className={`text-xs font-semibold px-1.5 py-0.5 rounded ${FILE_BADGE_COLORS[doc.file_type.toLowerCase()] ?? "bg-surface-container text-on-surface-variant"}`}>
                       {doc.file_type.toUpperCase()}
                     </span>
-                    <span className={`whitespace-nowrap text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${STATUS_STYLES[doc.parse_status].color}`}>
+                    <span className={`whitespace-nowrap text-xs font-semibold px-1.5 py-0.5 rounded ${STATUS_STYLES[doc.parse_status].color}`}>
                       {t(STATUS_STYLES[doc.parse_status].label)}
                     </span>
-                    <span className="text-[10px] text-on-surface-variant">{formatDate(doc.created_at)}</span>
+                    <span className="text-xs text-on-surface-variant">{formatDate(doc.created_at)}</span>
                   </div>
                   {doc.error_code && (
-                    <p className="mt-1 text-[11px] text-error">{t(INGEST_ERRORS[doc.error_code])}</p>
+                    <p className="mt-1 text-xs text-error">{t(INGEST_ERRORS[doc.error_code])}</p>
                   )}
                 </div>
 
@@ -235,7 +236,7 @@ export default function KnowledgeList({
                         type="button"
                         onClick={() => void handleRenameSubmit(doc.id)}
                         disabled={isRenaming}
-                        className="px-2 py-1 bg-primary text-on-primary rounded-lg text-[10px] font-bold hover:bg-primary-dim transition-colors disabled:opacity-50"
+                        className="px-2 py-1 bg-primary text-on-primary rounded-lg text-xs font-bold hover:bg-primary-dim transition-colors disabled:opacity-50"
                       >
                         OK
                       </button>
@@ -243,7 +244,7 @@ export default function KnowledgeList({
                         type="button"
                         onClick={() => setEditingId(null)}
                         disabled={isRenaming}
-                        className="px-2 py-1 bg-surface-container text-on-surface-variant rounded-lg text-[10px] font-medium hover:bg-surface-container-high transition-colors"
+                        className="px-2 py-1 bg-surface-container text-on-surface-variant rounded-lg text-xs font-medium hover:bg-surface-container-high transition-colors"
                       >
                         ✕
                       </button>
@@ -260,7 +261,7 @@ export default function KnowledgeList({
                         </svg>
                       </button>
                       {openMenuId === doc.id && (
-                        <div className="absolute right-0 z-50 mt-1 w-44 overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900 shadow-xl animate-slideIn">
+                        <div className="absolute right-0 z-50 mt-1 w-44 overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest shadow-xl animate-slideIn">
                           <button
                             type="button"
                             onClick={() => void handleViewContent(doc)}
@@ -323,7 +324,7 @@ export default function KnowledgeList({
         onClick={() => setViewing(null)}
       >
         <div
-          className="bg-white dark:bg-slate-900 rounded-xxl shadow-2xl p-6 w-full max-w-3xl mx-4 animate-rise"
+          className="bg-surface-container-lowest rounded-xxl shadow-2xl p-6 w-full max-w-3xl mx-4 animate-rise"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex items-center justify-between mb-4">
@@ -331,7 +332,7 @@ export default function KnowledgeList({
               <h3 className="font-bold text-lg font-headline truncate">{viewing.filename}</h3>
               {viewing.mode === "chunks" && !viewing.loading && (
                 <p className="text-xs text-on-surface-variant mt-0.5">
-                  {viewing.chunks.length} chunks
+                  {viewing.chunks.length} {t("chunks")}
                 </p>
               )}
             </div>
@@ -344,26 +345,24 @@ export default function KnowledgeList({
             </button>
           </div>
 
-          <div className="border-2 border-dashed rounded-[1.2rem] p-5 bg-surface-container-lowest dark:bg-slate-950/40">
+          <div className="border-2 border-dashed rounded-[1.2rem] p-5 bg-surface-container-lowest">
             {viewing.loading ? (
-              <div className="text-sm text-on-surface-variant">
-                Loading {viewing.mode === "chunks" ? "chunks" : "content"}...
-              </div>
+              <SkeletonText />
             ) : viewing.mode === "chunks" ? (
               <div className="max-h-[60vh] overflow-y-auto space-y-3 pr-1">
                 {viewing.chunks.length > 0 ? (
                   viewing.chunks.map((chunk) => (
                     <section
                       key={chunk.id}
-                      className="rounded-xl border border-outline-variant/20 bg-white/70 dark:bg-slate-900/70 p-4"
+                      className="rounded-xl border border-outline-variant bg-surface-container-low p-4"
                     >
                       <div className="flex items-center justify-between gap-3 mb-2">
                         <span className="text-xs font-bold text-primary">
-                          Chunk #{chunk.chunk_index + 1}
+                          {t("chunk")} {chunk.chunk_index + 1}
                           {chunk.page_start !== null && ` · ${t("page")} ${chunk.page_start}`}
                           {chunk.page_end !== chunk.page_start && `–${chunk.page_end}`}
                         </span>
-                        <span className="text-[11px] text-on-surface-variant shrink-0">
+                        <span className="text-xs text-on-surface-variant shrink-0">
                           {chunk.token_count ?? 0} tokens
                         </span>
                       </div>
@@ -373,12 +372,12 @@ export default function KnowledgeList({
                     </section>
                   ))
                 ) : (
-                  <div className="text-sm text-on-surface-variant">No chunks available.</div>
+                  <div className="text-sm text-on-surface-variant">{t("noContent")}</div>
                 )}
               </div>
             ) : (
               <pre className="text-xs text-on-surface whitespace-pre-wrap max-h-[60vh] overflow-y-auto">
-{viewing.content || "No content available."}
+{viewing.content || t("noContent")}
               </pre>
             )}
           </div>

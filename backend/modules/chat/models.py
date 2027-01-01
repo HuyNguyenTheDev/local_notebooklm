@@ -34,6 +34,8 @@ class Message(Base):
     source_chunks: Mapped[list[UUID]] = mapped_column(ARRAY(Uuid), default=list)
     # What the AI did before it answered. See `Step` in schemas.py.
     steps: Mapped[list[dict]] = mapped_column(JSONB, default=list, server_default="[]")
+    # Questions that the user may want to ask next.
+    suggestions: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

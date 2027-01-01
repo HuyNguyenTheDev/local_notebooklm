@@ -1,6 +1,7 @@
-"""Save what an AI run used."""
+"""Save what an AI run used, and what a user may still spend."""
 
 import logging
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import select
@@ -10,10 +11,22 @@ from backend.core.db import open_session
 from backend.infra.usage import ModelCall
 from backend.modules.chat.models import ChatSession
 from backend.modules.documents.models import Document
+from backend.modules.study.models import Artifact
 from backend.modules.usage.models import UsageEvent
+from backend.modules.usage.repository import UsageRepository
+from backend.modules.usage.schemas import Budget
 from backend.modules.workspaces.models import Workspace
 
 logger = logging.getLogger(__name__)
+
+
+async def load_budget(usage: UsageRepository, user_id: UUID) -> Budget | None:
+    """Return what the user may spend and has spent, or None if there is no limit."""
+    limit = get_settings().daily_budget_usd
+    if not limit:
+        return None
+    spent = await usage.cost_since(user_id, datetime.now(UTC) - timedelta(days=1))
+    return Budget(limit_usd=limit, spent_usd=spent)
 
 
 async def save_chat_usage(
@@ -34,6 +47,14 @@ async def save_ingest_usage(
 ) -> None:
     source = {"document_id": select(Document.id).where(Document.id == document_id)}
     event = _event("ingest", get_settings().embed_model, calls, latency_ms, status)
+    await _save(workspace_id, [event], source)
+
+
+async def save_study_usage(
+    workspace_id: UUID, artifact_id: UUID, calls: list[ModelCall], latency_ms: int, status: str
+) -> None:
+    source = {"artifact_id": select(Artifact.id).where(Artifact.id == artifact_id)}
+    event = _event("study", get_settings().chat_model, calls, latency_ms, status)
     await _save(workspace_id, [event], source)
 
 
@@ -64,7 +85,7 @@ async def _save(workspace_id: UUID, events: list[UsageEvent], source: dict) -> N
                 event.user_id = owner_id
                 event.workspace_id = workspace_id
                 for column, query in source.items():
-                    # Empty if the user deleted the document or chat in the meantime
+                    # Empty if the user deleted it in the meantime
                     setattr(event, column, await session.scalar(query))
             session.add_all(events)
     except Exception:

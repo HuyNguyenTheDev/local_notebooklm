@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict
 
 
 class Totals(BaseModel):
-    """Runs are answered questions and processed documents."""
+    """Runs are answered questions, processed documents and created study material."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -39,6 +39,10 @@ class Budget(BaseModel):
     limit_usd: float
     spent_usd: float
 
+    @property
+    def is_used_up(self) -> bool:
+        return self.spent_usd >= self.limit_usd
+
 
 class UsageReport(BaseModel):
     chat_model: str
@@ -54,7 +58,7 @@ class UsageRun(BaseModel):
 
     id: UUID
     feature: str
-    title: str | None  # Empty if the document or chat was deleted
+    title: str | None  # Empty if it was deleted
     model: str
     status: str
     input_tokens: int

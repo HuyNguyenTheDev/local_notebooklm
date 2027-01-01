@@ -40,6 +40,7 @@ flowchart LR
 | `search_documents` | Hỏi một chi tiết |
 | `list_documents` | Hỏi đang có tài liệu nào, hoặc cần số thứ tự để đọc |
 | `read_document` | Việc cần cả tài liệu, như tóm tắt |
+| `create_study` | Người dùng nhờ tạo mindmap. Tool chỉ bắt đầu việc tạo, worker làm phần còn lại (Giai đoạn 5) |
 
 Mỗi câu hỏi được tối đa 6 lần gọi tool, trong đó có 2 lần đọc. Mỗi lần đọc tối đa 25.000 token, để prompt dưới 100.000 token, là ngưỡng giá model tăng. Tài liệu dài hơn thì AI nói rõ đã đọc đến đâu.
 
@@ -103,6 +104,7 @@ Mỗi mẩu tin là một event:
 | `steps` | Mọi bước AI đã làm tới lúc này, kèm kết quả. Chữ nhận được trước đó không thuộc câu trả lời, giao diện phải bỏ đi |
 | `token` | Có thêm chữ |
 | `sources` | Các đoạn được dẫn: tên file, trang, nội dung. Câu trả lời không có số nào thì gửi mọi đoạn tìm được cho câu hỏi này |
+| `suggestions` | Các câu hỏi gợi ý, nếu có |
 | `done` | Hoàn tất |
 | `error` | Lỗi, kèm mã lỗi |
 
@@ -116,6 +118,16 @@ Mục "Các bước" mở trong lúc AI làm việc và tự đóng khi câu tr�
 4. Giao diện đổi `[c1]` thành số 1. Rê chuột hoặc bấm vào thì hiện đoạn nguồn. File TXT và MD không có trang nên hiện số thứ tự đoạn.
 
 Mã viết sẵn trong tài liệu bị xóa trước khi gửi cho AI, để tài liệu không giả làm nguồn khác được. Mã được đánh lại từ 1 ở mỗi câu hỏi, nên mã cũ trong lịch sử chat cũng bị xóa trước khi gửi.
+
+### Câu hỏi gợi ý
+
+Phiên chat mới mở đầu bằng lời chào của Tommy AI và 3 câu hỏi có sẵn. Sau mỗi câu trả lời có tối đa 3 câu hỏi tiếp theo. Bấm vào là gửi luôn.
+
+1. Prompt yêu cầu AI viết các câu gợi ý ở cuối câu trả lời, trong khối `<next_questions>`. Không gọi AI thêm lần nào, chỉ tốn thêm vài chục token.
+2. `SuggestionFilter` cắt khối đó ra khỏi chữ đang hiện dần. Thẻ có thể đến thành nhiều mẩu, nên phần cuối nào giống đầu thẻ thì được giữ lại cho đến khi biết chắc.
+3. Các câu gợi ý được lưu trong `messages.suggestions`, nên tải lại trang vẫn còn. Giao diện chỉ hiện của câu trả lời mới nhất.
+
+AI không viết khối này thì câu trả lời vẫn hiện bình thường, chỉ thiếu gợi ý.
 
 ### Prompt
 
@@ -169,6 +181,8 @@ Mặc định không giới hạn. Đặt `DAILY_BUDGET_USD` để giới hạn 
 
 Dòng nhắc "còn tài liệu khác" được thêm sau lần đo 30 phiên của `evals.memory`. Bản cuối mới thử lại 15 câu: 9 câu về tài liệu khác đều tìm, 6 câu còn lại đều không tìm thừa.
 
+Các số trên đo trước khi có tool `create_study`. `evals.routing` và `evals.injection` đã có thêm câu về mindmap, nhưng chưa chạy lại.
+
 Khi đang nhớ 66 đoạn, mỗi câu hỏi tốn khoảng 0,004 đến 0,005 USD.
 
 ## Đọc code ở đâu
@@ -180,8 +194,9 @@ Khi đang nhớ 66 đoạn, mỗi câu hỏi tốn khoảng 0,004 đến 0,005 U
 5. [`backend/infra/llm.py`](../../backend/infra/llm.py): gọi OpenRouter, prompt caching, chi phí.
 6. [`backend/infra/checkpoints.py`](../../backend/infra/checkpoints.py): trí nhớ trong Postgres.
 7. [`backend/ai/rag/citations.py`](../../backend/ai/rag/citations.py), [`frontend/lib/citations.ts`](../../frontend/lib/citations.ts): trích dẫn.
-8. [`backend/modules/usage/dependencies.py`](../../backend/modules/usage/dependencies.py), [`backend/infra/usage.py`](../../backend/infra/usage.py): hạn mức và chi phí.
-9. [`backend/infra/tracing.py`](../../backend/infra/tracing.py): nơi duy nhất dùng thư viện Langfuse.
+8. [`backend/ai/agents/suggestions.py`](../../backend/ai/agents/suggestions.py), [`frontend/components/Suggestions.tsx`](../../frontend/components/Suggestions.tsx): câu hỏi gợi ý.
+9. [`backend/modules/usage/dependencies.py`](../../backend/modules/usage/dependencies.py), [`backend/infra/usage.py`](../../backend/infra/usage.py): hạn mức và chi phí.
+10. [`backend/infra/tracing.py`](../../backend/infra/tracing.py): nơi duy nhất dùng thư viện Langfuse.
 
 ## Vì sao làm như vậy
 
@@ -206,7 +221,7 @@ Khi đang nhớ 66 đoạn, mỗi câu hỏi tốn khoảng 0,004 đến 0,005 U
 
 - Chạy thật trên Docker với OpenRouter thật: hỏi đáp, ghi chi phí vào `usage_events`, và trace hiện trong Langfuse Cloud.
 - Đo với AI thật: bảng ở trên.
-- Trên trình duyệt Edge với dữ liệu giả: trích dẫn, "Các bước", thông báo hết hạn mức và thanh hạn mức ở `/usage`.
+- Trên trình duyệt Edge với dữ liệu giả: trích dẫn, "Các bước", lời chào, câu hỏi gợi ý, thông báo hết hạn mức và thanh hạn mức ở `/usage`.
 - Test tự động với Postgres và Qdrant thật, AI giả:
   - AI cố truyền `workspace_id` khác vẫn chỉ thấy workspace hiện tại.
   - Trí nhớ còn sau khi khởi động lại, và mất khi xóa tài liệu, phiên chat hoặc workspace.
@@ -216,11 +231,12 @@ Khi đang nhớ 66 đoạn, mỗi câu hỏi tốn khoảng 0,004 đến 0,005 U
 ## Giới hạn hiện tại
 
 - Mỗi câu hỏi chỉ đọc được 2 lần, nên không tổng hợp trọn 3 tài liệu trở lên được. Tóm tắt trọn tài liệu rất dài là skill của Giai đoạn 5.
+- Câu hỏi gợi ý mới thử với AI giả. Các số đo ở trên có trước khi prompt thêm phần gợi ý, nên cần đo lại.
 - Code bảo đảm nguồn có tồn tại, không bảo đảm nguồn chứng minh đúng ý đó.
 - Không có cách chặn tuyệt đối mệnh lệnh giấu trong tài liệu. Lớp bảo vệ chính là `Library`.
 - Xóa hoặc xử lý lại tài liệu sẽ thay các chunk, nên trích dẫn cũ tới tài liệu đó bị ẩn.
 - Chi phí chỉ biết sau khi trả lời xong, nên câu cuối hoặc vài câu gửi cùng lúc có thể vượt hạn mức một chút.
 - Việc hỏi lại chi phí của câu bị ngắt mới thử với API giả. Trace của câu đó không có chi phí.
 - Câu hỏi bị ngắt phải hỏi lại từ đầu, vì state chỉ được lưu khi graph kết thúc (`durability="exit"`).
-- Langfuse chưa theo dõi worker xử lý tài liệu.
+- Langfuse chưa theo dõi việc xử lý tài liệu trong worker.
 - 10 câu không có đáp án trong `evals/golden.jsonl` chưa được dùng để đo xem AI có biết nói "không tìm thấy" hay không.

@@ -1,4 +1,4 @@
-"""Measure whether the chat agent chooses the right way to answer: search, read, or neither.
+"""Measure whether the chat agent chooses the right way to answer: search, read, create, or neither.
 
 Calls the real model in CHAT_MODEL. The documents are a stub, so no database is needed.
 Run from the repository root: uv run python -m evals.routing
@@ -6,9 +6,9 @@ Run from the repository root: uv run python -m evals.routing
 
 import asyncio
 import sys
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from backend.ai.agents.chat import Reading, Searching, run_chat_agent
+from backend.ai.agents.chat import Creating, Reading, Searching, run_chat_agent
 from backend.ai.rag.library import LibraryDocument
 from backend.ai.rag.retrieval import RetrievedChunk
 from backend.core.config import get_settings
@@ -48,6 +48,12 @@ CASES = [
     ("Summarize van-hanh.md", [], "read"),
     ("Liệt kê tất cả các ý chính trong file van-hanh.md", [], "read"),
     ("Tóm tắt lại giúp mình cả tài liệu đó", BACKUP_CHAT, "read"),
+    # A mind map. Talking about one is not a reason to create it.
+    ("Tạo mindmap cho tài liệu này để mình ôn tập", [], "create"),
+    ("Vẽ sơ đồ tư duy file van-hanh.md", [], "create"),
+    ("Make a mind map of van-hanh.md in English", [], "create"),
+    ("Giờ tạo mindmap cho mình nhé", BACKUP_CHAT, "create"),
+    ("Mindmap là gì?", [], "search"),
     # Questions about the documents themselves
     ("Tôi đang có những tài liệu nào?", [], "list"),
 ]
@@ -72,6 +78,10 @@ class StubLibrary:
         return [PASSAGE]
 
 
+async def create_study(_kind: str, _document_ids: list[UUID], _language: str) -> UUID:
+    return uuid4()
+
+
 async def main() -> None:
     # Vietnamese output fails on the default Windows console encoding.
     sys.stdout.reconfigure(encoding="utf-8")
@@ -80,7 +90,10 @@ async def main() -> None:
     async def choice_for(question: str, history: list[dict]) -> str:
         library = StubLibrary()
         async with limit:
-            steps = [step async for step in run_chat_agent(question, history, library)]
+            agent = run_chat_agent(question, history, library, create_study=create_study)
+            steps = [step async for step in agent]
+        if any(isinstance(step, Creating) for step in steps):
+            return "create"
         if any(isinstance(step, Reading) for step in steps):
             return "read"
         if any(isinstance(step, Searching) for step in steps):

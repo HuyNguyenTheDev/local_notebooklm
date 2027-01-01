@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { SkeletonList } from "@/components/Skeleton";
 import { ChatSession } from "@/lib/api";
 import { useUi } from "@/lib/ui";
 
@@ -77,7 +78,7 @@ export default function ChatSessionsSidebar({
         <div className="flex-1 min-w-0">
           <h2 className="font-bold text-on-surface text-sm font-headline">{t("chatSessionsTitle")}</h2>
         </div>
-        <span className="text-[10px] font-bold bg-primary-container text-on-primary-container px-2 py-0.5 rounded-full">
+        <span className="text-xs font-bold bg-primary-container text-on-primary-container px-2 py-0.5 rounded-full">
           {sessions.length}
         </span>
       </div>
@@ -93,9 +94,7 @@ export default function ChatSessionsSidebar({
 
       <div className="flex-1 overflow-y-auto space-y-2 pr-0.5">
         {loading ? (
-          <div className="rounded-xl bg-surface-container-low dark:bg-slate-800/60 px-3 py-3 text-xs font-medium text-on-surface-variant">
-            {t("loadingChatSessions")}
-          </div>
+          <SkeletonList />
         ) : sessions.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-10 text-center">
             <span className="material-symbols-outlined text-3xl text-on-surface-variant mb-2">chat_bubble</span>
@@ -108,10 +107,10 @@ export default function ChatSessionsSidebar({
             return (
               <article
                 key={session.id}
-                className={`group rounded-xl p-3 transition-all ${
+                className={`group rounded-xl border p-3 transition-all ${
                   isActive
-                    ? "bg-primary-container text-on-primary-container"
-                    : "bg-surface-container-low dark:bg-slate-800/60 hover:bg-surface-container dark:hover:bg-slate-800"
+                    ? "border-primary/40 bg-primary-container text-on-primary-container"
+                    : "border-outline-variant bg-surface-container-low hover:bg-surface-container"
                 }`}
               >
                 <div className="flex items-start gap-2">
@@ -130,7 +129,7 @@ export default function ChatSessionsSidebar({
                             if (event.key === "Enter") void submitRename(session.id);
                             if (event.key === "Escape") setEditingId(null);
                           }}
-                          className="w-full rounded-lg border border-primary/50 bg-white dark:bg-slate-900 px-2 py-1 text-xs font-semibold text-on-surface outline-none focus:ring-2 focus:ring-primary/20"
+                          className="w-full rounded-lg border border-primary/50 bg-surface-container-lowest px-2 py-1 text-xs font-semibold text-on-surface outline-none focus:ring-2 focus:ring-primary/20"
                         />
                       </div>
                     </div>
@@ -147,7 +146,7 @@ export default function ChatSessionsSidebar({
                         <span className="block truncate text-xs font-semibold text-on-surface">
                           {session.title || t("newChat")}
                         </span>
-                        <span className="mt-1 block text-[10px] text-on-surface-variant">
+                        <span className="mt-1 block text-xs text-on-surface-variant">
                           {formatDate(session.created_at)}
                         </span>
                       </span>

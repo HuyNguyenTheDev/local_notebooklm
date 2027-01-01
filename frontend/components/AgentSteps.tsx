@@ -7,6 +7,7 @@ const STEPS = {
   searching: { icon: "search", label: "stepSearching" },
   listing: { icon: "list_alt", label: "stepListing" },
   reading: { icon: "menu_book", label: "stepReading" },
+  creating: { icon: "account_tree", label: "mindmapCreate" },
 } as const satisfies Record<Step["kind"], { icon: string; label: string }>;
 
 type AgentStepsProps = {
@@ -25,24 +26,24 @@ export default function AgentSteps({ steps, isWorking }: AgentStepsProps) {
   if (steps.length === 0) return isThinking ? <Pending text={t("stepPending")} /> : null;
   return (
     // Closes by itself when the answer starts. After that it only moves when the user clicks it.
-    <details open={isWorking} className="mb-3 text-xs text-on-surface-variant dark:text-slate-300">
-      <summary className="cursor-pointer text-[11px] font-semibold hover:text-primary">
+    <details open={isWorking} className="mb-3 text-xs text-on-surface-variant">
+      <summary className="cursor-pointer text-xs font-semibold hover:text-primary">
         {t("stepsTitle")} ({steps.length})
       </summary>
-      <ol className="mt-2 space-y-2 border-l-2 border-outline-variant/20 pl-3">
+      <ol className="mt-2 space-y-2 border-l-2 border-outline-variant pl-3">
         {steps.map((step, index) => (
           <li key={index} className="flex items-start gap-2 animate-fadeIn">
-            <span aria-hidden className="material-symbols-outlined shrink-0 text-[16px] text-primary dark:text-indigo-300">
+            <span aria-hidden className="material-symbols-outlined shrink-0 text-[16px] text-primary">
               {STEPS[step.kind].icon}
             </span>
             <div className="min-w-0 break-words leading-relaxed">
-              <span className="font-semibold text-on-surface dark:text-slate-100">{t(STEPS[step.kind].label)}</span>
+              <span className="font-semibold text-on-surface">{t(STEPS[step.kind].label)}</span>
               {step.text && (step.kind === "thinking" ? (
                 <p className="max-h-40 overflow-y-auto whitespace-pre-wrap italic">{step.text}</p>
               ) : (
                 <span>: {step.text}</span>
               ))}
-              {step.count !== null && <p className="text-[11px] opacity-80">{describeResult(step, t)}</p>}
+              {step.count !== null && <p className="text-xs opacity-80">{describeResult(step, t)}</p>}
               {isWorking && step === last && !isThinking && <> <Dots /></>}
             </div>
           </li>
@@ -60,7 +61,8 @@ export default function AgentSteps({ steps, isWorking }: AgentStepsProps) {
 function describeResult(step: Step, t: (key: string) => string): string {
   const count = step.count ?? 0;
   if (count === 0) return t("stepNothing");
-  if (step.kind === "listing") return `${t("stepDocuments")}: ${count}`;
+  if (step.kind === "creating" && !step.artifact_id) return t("stepNotCreated");
+  if (step.kind === "listing" || step.kind === "creating") return `${t("stepDocuments")}: ${count}`;
   if (step.kind === "reading" && step.start !== null) {
     return `${t("stepPassages")} ${step.start}–${step.start + count - 1} / ${step.total}`;
   }
@@ -70,7 +72,7 @@ function describeResult(step: Step, t: (key: string) => string): string {
 
 function Pending({ text }: { text: string }) {
   return (
-    <span className="flex items-center gap-2 text-xs text-on-surface-variant dark:text-slate-300">
+    <span className="flex items-center gap-2 text-xs text-on-surface-variant">
       <Dots />
       {text}
     </span>

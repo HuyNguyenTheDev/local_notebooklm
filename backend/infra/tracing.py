@@ -22,7 +22,7 @@ from backend.core.config import get_settings
 
 logger = logging.getLogger(__name__)
 
-StepKind = Literal["agent", "generation", "retriever", "tool"]
+StepKind = Literal["agent", "chain", "generation", "retriever", "tool"]
 
 _client: Langfuse | None = None
 
@@ -109,6 +109,20 @@ def trace_step(name: str, kind: StepKind, **details: Any) -> Iterator[Step]:
         raise
     finally:
         step.end()
+
+
+@contextmanager
+def trace_group(name: str, **details: Any) -> Iterator[Step]:
+    """Like `trace_step`, but the steps inside it belong to it instead of the whole trace.
+
+    Not for generators: another task may close them, and the trace could then not be put back.
+    """
+    with trace_step(name, "chain", **details) as step:
+        token = _trace.set(step)
+        try:
+            yield step
+        finally:
+            _trace.reset(token)
 
 
 def _start(parent: Any, name: str, kind: StepKind, owner: dict, input: Any, details: dict) -> Step:

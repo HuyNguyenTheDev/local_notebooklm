@@ -8,6 +8,7 @@ from sqlalchemy import Date, Row, cast, func, select
 from backend.core.db import SessionDep
 from backend.modules.chat.models import ChatSession
 from backend.modules.documents.models import Document
+from backend.modules.study.models import Artifact
 from backend.modules.usage.models import UsageEvent
 
 _IS_RUN = UsageEvent.feature != "search"  # A search is part of the run that answers the question
@@ -75,10 +76,11 @@ class UsageRepository:
         rows = await self.session.execute(
             select(
                 *(column for column in UsageEvent.__table__.columns),
-                func.coalesce(Document.filename, ChatSession.title).label("title"),
+                func.coalesce(Document.filename, ChatSession.title, Artifact.title).label("title"),
             )
             .outerjoin(Document, Document.id == UsageEvent.document_id)
             .outerjoin(ChatSession, ChatSession.id == UsageEvent.chat_session_id)
+            .outerjoin(Artifact, Artifact.id == UsageEvent.artifact_id)
             .where(*_in_period(user_id, start, end), _IS_RUN)
             .order_by(UsageEvent.created_at.desc())
             .limit(limit)

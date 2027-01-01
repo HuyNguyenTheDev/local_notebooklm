@@ -68,21 +68,21 @@ export default function TopBar() {
   }, [user, workspaceId]);
 
   return (
-    <header className="flex justify-between items-center px-6 py-3 w-full border-b border-slate-200/50 dark:border-slate-800/50 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md sticky top-0 z-40 font-manrope">
+    <header className="flex justify-between items-center gap-4 px-4 sm:px-6 py-3 w-full border-b border-outline-variant bg-surface-container-lowest backdrop-blur-md sticky top-0 z-40 font-manrope">
       {/* Left: Title + workspace breadcrumb + search */}
       <div className="flex items-center gap-6 flex-1 min-w-0">
         <Link
           href="/"
-          className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-slate-50 tracking-tight hover:text-primary transition-colors shrink-0"
+          className="flex items-center gap-2 text-base font-bold text-on-surface tracking-tight hover:text-primary transition-colors shrink-0"
         >
           <Image src="/notebooklm.png" alt="NotebookLM" width={28} height={28} className="rounded" priority />
-          {t("appTitle")}
+          <span className="hidden sm:inline">{t("appTitle")}</span>
         </Link>
 
         {workspaceName && (
           <>
-            <div className="h-4 w-px bg-slate-200 dark:bg-slate-700" />
-            <div className="flex items-center gap-2 text-on-surface-variant font-medium text-sm min-w-0">
+            <div className="h-4 w-px shrink-0 bg-outline-variant" />
+            <div className="flex items-center gap-2 text-on-surface-variant font-medium text-sm min-w-0 max-w-[240px]" title={workspaceName}>
               <span className="material-symbols-outlined text-[16px] shrink-0">description</span>
               <span className="truncate">{workspaceName}</span>
             </div>
@@ -91,7 +91,7 @@ export default function TopBar() {
 
         {/* Search */}
         {user && (
-          <div ref={searchRef} className="hidden lg:block ml-4 relative max-w-xs w-full">
+          <div ref={searchRef} className="hidden lg:block relative max-w-xs flex-1 min-w-[180px]">
             <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px]">
               search
             </span>
@@ -101,10 +101,10 @@ export default function TopBar() {
               onChange={(e) => setSearchQuery(e.target.value)}
               onFocus={() => searchQuery.trim() && setSearchOpen(true)}
               placeholder={t("searchPlaceholder")}
-              className="w-full bg-surface-container-low dark:bg-slate-800 border-none rounded-xl pl-9 pr-4 py-2 text-sm focus:ring-2 focus:ring-primary/20 outline-none placeholder:text-on-surface-variant"
+              className="w-full bg-surface-container-low border border-outline-variant focus:border-primary rounded-xl pl-9 pr-4 py-2 text-sm focus:ring-2 focus:ring-primary/20 outline-none placeholder:text-on-surface-variant"
             />
             {searchOpen && searchResults.length > 0 && (
-              <div className="absolute top-full mt-1.5 left-0 w-full bg-white dark:bg-slate-900 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700 overflow-hidden z-50">
+              <div className="absolute top-full mt-1.5 left-0 w-full bg-surface-container-lowest rounded-xl shadow-lg border border-outline-variant overflow-hidden z-50">
                 {searchResults.map((ws) => (
                   <button
                     key={ws.id}
@@ -114,16 +114,16 @@ export default function TopBar() {
                       setSearchQuery("");
                       setSearchOpen(false);
                     }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm text-left hover:bg-surface-container-low dark:hover:bg-slate-800 transition-colors"
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm text-left hover:bg-surface-container-low transition-colors"
                   >
                     <span className="material-symbols-outlined text-[16px] text-on-surface-variant shrink-0">description</span>
-                    <span className="truncate text-on-surface dark:text-slate-200">{ws.name}</span>
+                    <span className="truncate text-on-surface">{ws.name}</span>
                   </button>
                 ))}
               </div>
             )}
             {searchOpen && searchResults.length === 0 && searchQuery.trim() !== "" && (
-              <div className="absolute top-full mt-1.5 left-0 w-full bg-white dark:bg-slate-900 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700 px-3 py-2.5 z-50">
+              <div className="absolute top-full mt-1.5 left-0 w-full bg-surface-container-lowest rounded-xl shadow-lg border border-outline-variant px-3 py-2.5 z-50">
                 <p className="text-xs text-on-surface-variant">{t("noWorkspace")}</p>
               </div>
             )}
@@ -134,7 +134,7 @@ export default function TopBar() {
       {/* Right: Controls */}
       <div className="flex items-center gap-2 shrink-0">
         {/* AI status */}
-        <div className="hidden sm:flex items-center gap-2 rounded-full bg-surface-container-low dark:bg-slate-800 px-3 py-1.5">
+        <div className="hidden xl:flex items-center gap-2 rounded-full bg-surface-container-low px-3 py-1.5">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
           <span className="text-xs font-medium text-on-surface-variant">{t("aiActive")}</span>
         </div>
@@ -147,7 +147,7 @@ export default function TopBar() {
           <select
             value={language}
             onChange={(e) => setLanguage(e.target.value as "en" | "vi")}
-            className="appearance-none cursor-pointer rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 pl-8 pr-6 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none hover:border-primary/50 focus:border-primary focus:ring-2 focus:ring-primary/15 transition-all"
+            className="appearance-none cursor-pointer rounded-xl border border-outline-variant bg-surface-container-lowest pl-8 pr-6 py-1.5 text-xs font-semibold text-on-surface outline-none hover:border-primary/50 focus:border-primary focus:ring-2 focus:ring-primary/15 transition-all"
             aria-label={t("lang")}
           >
             <option value="vi">VI</option>
@@ -162,7 +162,7 @@ export default function TopBar() {
         <button
           type="button"
           onClick={() => setTheme(theme === "light" ? "dark" : "light")}
-          className="flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-primary/50 transition-all"
+          className="flex items-center gap-1.5 rounded-xl border border-outline-variant bg-surface-container-lowest px-3 py-1.5 text-xs font-semibold text-on-surface hover:border-primary/50 transition-all"
           aria-label={theme === "light" ? t("dark") : t("light")}
         >
           {theme === "light" ? (
@@ -180,7 +180,7 @@ export default function TopBar() {
 
         {/* Account */}
         {user && (
-          <div className="flex items-center gap-2 border-l border-slate-200 dark:border-slate-700 pl-2">
+          <div className="flex items-center gap-2 border-l border-outline-variant pl-2">
             <Link
               href="/usage"
               className={`flex hover:text-primary transition-colors p-1.5 rounded-lg hover:bg-surface-container-low ${
@@ -194,11 +194,11 @@ export default function TopBar() {
             <button
               type="button"
               className="flex text-on-surface-variant hover:text-primary transition-colors p-1.5 rounded-lg hover:bg-surface-container-low"
-              aria-label="Notifications"
+              aria-label={t("notifications")}
             >
               <span className="material-symbols-outlined text-[20px]">notifications</span>
             </button>
-            <span className="hidden md:inline max-w-[180px] truncate text-xs text-on-surface-variant" title={user.email}>
+            <span className="hidden xl:inline max-w-[180px] truncate text-xs text-on-surface-variant" title={user.email}>
               {user.email}
             </span>
             <button
