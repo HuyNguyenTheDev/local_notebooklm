@@ -121,7 +121,7 @@ Mã viết sẵn trong tài liệu bị xóa trước khi gửi cho AI, để t�
 
 ### Câu hỏi gợi ý
 
-Phiên chat mới mở đầu bằng lời chào của Tommy AI và 3 câu hỏi có sẵn. Sau mỗi câu trả lời có tối đa 3 câu hỏi tiếp theo. Bấm vào là gửi luôn.
+Phiên chat mới mở đầu bằng lời chào của Tommy và 3 câu hỏi có sẵn. Sau mỗi câu trả lời có tối đa 3 câu hỏi tiếp theo. Bấm vào là gửi luôn.
 
 1. Prompt yêu cầu AI viết các câu gợi ý ở cuối câu trả lời, trong khối `<next_questions>`. Không gọi AI thêm lần nào, chỉ tốn thêm vài chục token.
 2. `SuggestionFilter` cắt khối đó ra khỏi chữ đang hiện dần. Thẻ có thể đến thành nhiều mẩu, nên phần cuối nào giống đầu thẻ thì được giữ lại cho đến khi biết chắc.

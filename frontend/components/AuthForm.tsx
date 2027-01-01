@@ -52,7 +52,7 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
       <section className="flex flex-col bg-surface-container-lowest p-5 sm:p-8">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 font-headline text-lg font-bold">
-            <Image src="/notebooklm.png" alt="" width={28} height={28} className="rounded" priority />
+            <Image src="/citemate.png" alt="" width={32} height={32} priority />
             {t("appTitle")}
           </div>
           <DisplayControls />
