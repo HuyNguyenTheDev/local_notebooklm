@@ -100,6 +100,8 @@ export type WorkspacePreview = {
   created_at: string;
 };
 
+export type WorkspaceSummary = WorkspacePreview & { document_count: number };
+
 type UsageTotals = {
   input_tokens: number;
   output_tokens: number;
@@ -171,6 +173,9 @@ export type ArtifactDetail = Artifact & {
 // Use "localhost", not "127.0.0.1": browsers treat them as different sites and would not
 // send the login cookies from http://localhost:3000.
 const API_BASE_URL = process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:8000";
+
+/** Fired on `window` with the new workspace, because the top bar also shows its name. */
+export const WORKSPACE_RENAMED_EVENT = "workspace-renamed";
 
 /** Fired on `window` when the login has ended and the user must log in again. */
 export const LOGGED_OUT_EVENT = "logged-out";
@@ -250,7 +255,7 @@ export function getCurrentUser(): Promise<User> {
 
 // Workspaces
 
-export function getWorkspaces(query = ""): Promise<WorkspacePreview[]> {
+export function getWorkspaces(query = ""): Promise<WorkspaceSummary[]> {
   return request(`/workspaces?${new URLSearchParams({ q: query })}`);
 }
 
@@ -260,6 +265,12 @@ export function getWorkspace(workspaceId: string): Promise<WorkspacePreview> {
 
 export function createWorkspace(name: string): Promise<WorkspacePreview> {
   return request("/workspaces", json("POST", { name }));
+}
+
+export async function renameWorkspace(workspaceId: string, name: string): Promise<WorkspacePreview> {
+  const workspace = await request<WorkspacePreview>(`/workspaces/${workspaceId}`, json("PATCH", { name }));
+  window.dispatchEvent(new CustomEvent(WORKSPACE_RENAMED_EVENT, { detail: workspace }));
+  return workspace;
 }
 
 export function deleteWorkspace(workspaceId: string): Promise<void> {

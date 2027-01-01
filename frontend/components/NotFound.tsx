@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import WorkspaceIcon from "@/components/WorkspaceIcon";
 import { getWorkspaces } from "@/lib/api";
 import type { WorkspacePreview } from "@/lib/api";
 import { useUi } from "@/lib/ui";
@@ -58,7 +59,7 @@ export default function NotFound() {
 
       {workspaces.length > 0 && (
         <section className="mt-12 w-full max-w-3xl text-left animate-appear">
-          <h2 className="text-sm font-semibold text-on-surface-variant">{t("pickWorkspace")}</h2>
+          <h2 className="text-sm font-semibold text-on-surface-variant">{t("yourWorkspaces")}</h2>
           <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
             {workspaces.map((workspace) => (
               <li key={workspace.id}>
@@ -66,9 +67,7 @@ export default function NotFound() {
                   href={`/workspace/${workspace.id}`}
                   className="flex items-center gap-3 rounded-2xl bg-surface-container-lowest p-4 outline-none transition-colors hover:bg-surface-container focus-visible:ring-2 focus-visible:ring-primary"
                 >
-                  <span className="material-symbols-outlined flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-container text-[20px] text-on-primary-container">
-                    description
-                  </span>
+                  <WorkspaceIcon name={workspace.name} />
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold" title={workspace.name}>
                       {workspace.name}

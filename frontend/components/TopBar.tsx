@@ -6,7 +6,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import DisplayControls from "@/components/DisplayControls";
-import { getWorkspace, getWorkspaces } from "@/lib/api";
+import { getWorkspace, getWorkspaces, WORKSPACE_RENAMED_EVENT } from "@/lib/api";
 import type { WorkspacePreview } from "@/lib/api";
 import { PUBLIC_PATHS, useAuth } from "@/lib/auth";
 import { useUi } from "@/lib/ui";
@@ -63,8 +63,13 @@ export default function TopBar() {
       },
       () => {}, // The workspace page handles errors
     );
+    const handleRenamed = (event: Event) => {
+      setWorkspaceName((event as CustomEvent<WorkspacePreview>).detail.name);
+    };
+    window.addEventListener(WORKSPACE_RENAMED_EVENT, handleRenamed);
     return () => {
       cancelled = true;
+      window.removeEventListener(WORKSPACE_RENAMED_EVENT, handleRenamed);
     };
   }, [user, workspaceId]);
 
@@ -72,9 +77,9 @@ export default function TopBar() {
   if (PUBLIC_PATHS.includes(pathname)) return null;
 
   return (
-    <header className="flex justify-between items-center gap-4 px-4 sm:px-6 py-3 w-full border-b border-outline-variant bg-surface-container-lowest backdrop-blur-md sticky top-0 z-40 font-manrope">
-      {/* Left: Title + workspace breadcrumb + search */}
-      <div className="flex items-center gap-6 flex-1 min-w-0">
+    <header className="flex items-center justify-between gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem_minmax(max-content,1fr)] px-4 sm:px-6 py-3 w-full border-b border-outline-variant bg-surface-container-lowest backdrop-blur-md sticky top-0 z-40 font-manrope">
+      {/* Left: Title + workspace breadcrumb */}
+      <div className="flex items-center gap-6 min-w-0">
         <Link
           href="/"
           className="flex items-center gap-2 text-base font-bold text-on-surface tracking-tight hover:text-primary transition-colors shrink-0"
@@ -92,10 +97,12 @@ export default function TopBar() {
             </div>
           </>
         )}
+      </div>
 
-        {/* Search */}
+      {/* Middle: Search. Without a user, this empty cell keeps the controls on the right. */}
+      <div className="hidden lg:block">
         {user && (
-          <div ref={searchRef} className="hidden lg:block relative max-w-xs flex-1 min-w-[180px]">
+          <div ref={searchRef} className="relative">
             <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px]">
               search
             </span>
@@ -136,7 +143,7 @@ export default function TopBar() {
       </div>
 
       {/* Right: Controls */}
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex shrink-0 items-center justify-end gap-2">
         {/* AI status */}
         <div className="hidden xl:flex items-center gap-2 rounded-full bg-surface-container-low px-3 py-1.5">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -165,7 +172,7 @@ export default function TopBar() {
             >
               <span className="material-symbols-outlined text-[20px]">notifications</span>
             </button>
-            <span className="hidden xl:inline max-w-[180px] truncate text-xs text-on-surface-variant" title={user.email}>
+            <span className="hidden 2xl:inline max-w-[180px] truncate text-xs text-on-surface-variant" title={user.email}>
               {user.email}
             </span>
             <button

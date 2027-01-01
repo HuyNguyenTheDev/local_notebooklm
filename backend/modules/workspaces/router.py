@@ -2,6 +2,8 @@ from collections.abc import Sequence
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import Row
+from sqlalchemy.exc import IntegrityError
 
 from backend.core.db import SessionDep
 from backend.infra.checkpoints import forget_chats
@@ -10,15 +12,22 @@ from backend.modules.chat.repository import ChatRepository
 from backend.modules.documents.repository import DocumentRepository
 from backend.modules.workspaces.dependencies import CurrentWorkspace, WorkspaceRepositoryDep
 from backend.modules.workspaces.models import Workspace
-from backend.modules.workspaces.schemas import WorkspaceCreate, WorkspacePreview
+from backend.modules.workspaces.schemas import (
+    WorkspaceCreate,
+    WorkspacePreview,
+    WorkspaceRename,
+    WorkspaceSummary,
+)
 
 router = APIRouter(prefix="/workspaces", tags=["workspaces"])
 
+_NAME_TAKEN = HTTPException(status_code=409, detail="You already have a workspace with this name")
 
-@router.get("", response_model=list[WorkspacePreview])
+
+@router.get("", response_model=list[WorkspaceSummary])
 async def list_workspaces(
     user: CurrentUser, workspaces: WorkspaceRepositoryDep, q: str = ""
-) -> Sequence[Workspace]:
+) -> Sequence[Row]:
     return await workspaces.list_by_owner(user.id, q.strip())
 
 
@@ -31,13 +40,26 @@ async def create_workspace(
 ) -> Workspace:
     workspace = await workspaces.add(user.id, body.name)
     if workspace is None:
-        raise HTTPException(status_code=409, detail="You already have a workspace with this name")
+        raise _NAME_TAKEN
     await session.commit()
     return workspace
 
 
 @router.get("/{workspace_id}", response_model=WorkspacePreview)
 async def get_workspace(workspace: CurrentWorkspace) -> Workspace:
+    return workspace
+
+
+@router.patch("/{workspace_id}", response_model=WorkspacePreview)
+async def rename_workspace(
+    workspace: CurrentWorkspace, body: WorkspaceRename, session: SessionDep
+) -> Workspace:
+    workspace.name = body.name
+    try:
+        await session.commit()
+    except IntegrityError:
+        await session.rollback()
+        raise _NAME_TAKEN from None
     return workspace
 
 

@@ -150,6 +150,32 @@ body {
   }
 }
 
+/* Blurred color and small dots, see components/Backdrop.tsx */
+.soft-glow {
+  --glow-start: rgb(77 68 227 / 0.26);
+  --glow-middle: rgb(99 140 255 / 0.2);
+  --glow-end: rgb(246 190 80 / 0.34);
+  --glow-dot: rgb(77 68 227 / 0.2);
+  background: radial-gradient(760px 430px at 17% 150px, var(--glow-start), transparent 72%),
+    radial-gradient(640px 340px at 52% 0, var(--glow-middle), transparent 72%),
+    radial-gradient(720px 430px at 83% 170px, var(--glow-end), transparent 72%);
+}
+
+.dark .soft-glow {
+  --glow-start: rgb(112 100 245 / 0.3);
+  --glow-middle: rgb(80 120 230 / 0.18);
+  --glow-end: rgb(217 160 70 / 0.12);
+  --glow-dot: rgb(188 192 245 / 0.13);
+}
+
+.soft-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(var(--glow-dot) 1.3px, transparent 1.6px) 0 0 / 24px 24px;
+  mask-image: linear-gradient(black 35%, transparent 90%);
+}
+
 /* Draws the pen line of the login page from left to right */
 .pen-stroke {
   animation: draw 1.4s 200ms cubic-bezier(0.3, 0.7, 0.2, 1) backwards;

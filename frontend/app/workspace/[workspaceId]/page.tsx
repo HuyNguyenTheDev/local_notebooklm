@@ -10,6 +10,7 @@ import ChatSessionsSidebar from "@/components/ChatSessionsSidebar";
 import FileDropZone from "@/components/FileDropZone";
 import FileUpload from "@/components/FileUpload";
 import KnowledgeList from "@/components/KnowledgeList";
+import WorkspaceNameInput from "@/components/WorkspaceNameInput";
 import NotFound from "@/components/NotFound";
 import StudyView from "@/components/study/StudyView";
 import {
@@ -28,8 +29,8 @@ import { useUi } from "@/lib/ui";
 
 const VIEWS = [
   { name: "chat", icon: "chat" },
-  { name: "sources", icon: "book" },
   { name: "study", icon: "school" },
+  { name: "sources", icon: "book" },
 ] as const;
 
 type WorkspaceEntryPageProps = {
@@ -44,6 +45,7 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
   const { workspaceId } = use(params);
 
   const [workspaceName, setWorkspaceName] = useState("");
+  const [isRenaming, setIsRenaming] = useState(false);
   const [isMissing, setIsMissing] = useState(false);
   const [documents, setDocuments] = useState<DocumentPreview[]>([]);
   const [loading, setLoading] = useState(true);
@@ -185,10 +187,39 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
       {/* Page header */}
       <div className="px-8 pt-4 pb-2 border-b border-outline-variant">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5">
-          <div>
-            <h1 className="text-3xl font-extrabold text-on-surface tracking-tight font-headline mb-1">
-              {workspaceName || <Skeleton className="my-1 h-7 w-48" />}
-            </h1>
+          <div className="min-w-0 flex-1">
+            {isRenaming ? (
+              <div className="mb-1 max-w-xl">
+                <WorkspaceNameInput
+                  workspaceId={workspaceId}
+                  name={workspaceName}
+                  onRenamed={(workspace) => setWorkspaceName(workspace.name)}
+                  onClose={() => setIsRenaming(false)}
+                  className="-ml-[9px] text-3xl font-extrabold tracking-tight"
+                />
+              </div>
+            ) : (
+              <h1 className="text-3xl font-extrabold text-on-surface tracking-tight font-headline mb-1">
+                {workspaceName ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsRenaming(true)}
+                    title={t("renameWorkspace")}
+                    className="group flex max-w-full items-center gap-2 rounded-lg text-left outline-none transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <span className="truncate">{workspaceName}</span>
+                    <span
+                      aria-hidden="true"
+                      className="material-symbols-outlined shrink-0 text-[20px] text-on-surface-variant opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                    >
+                      edit
+                    </span>
+                  </button>
+                ) : (
+                  <Skeleton className="my-1 h-7 w-48" />
+                )}
+              </h1>
+            )}
             <p className="text-on-surface-variant text-sm">
               {!loading && `${searchable.length}/${documents.length} ${t("sourcesReady")} • `}
               {t("workspaceHint")}
@@ -660,7 +691,7 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
           {t("uploadNewSource")}
         </p>
         <p className="text-xs text-on-surface-variant text-center px-2">
-          {t("dragDropHint")}
+          {t("fileTypesHint")}
         </p>
       </button>
       </div>

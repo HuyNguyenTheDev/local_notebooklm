@@ -154,7 +154,11 @@ export default function KnowledgeList({
         <span aria-hidden="true" className="material-symbols-outlined text-[16px]">upload_file</span>
         {t("addSource")}
       </button>
-      <p className="mb-3 mt-1.5 shrink-0 text-center text-xs text-on-surface-variant">{t("dropHint")}</p>
+      <p className="mb-3 mt-1.5 shrink-0 text-center text-xs leading-relaxed text-on-surface-variant">
+        {t("dropHint")}
+        <br />
+        {t("fileTypesHint")}
+      </p>
 
       {searchable.length > 0 && (
         <label className="mb-2 flex shrink-0 cursor-pointer items-center justify-end gap-3 pr-3.5 text-xs font-medium text-on-surface">

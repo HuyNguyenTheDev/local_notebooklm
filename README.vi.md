@@ -152,7 +152,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-**4. Mở <http://localhost:3000>**, tạo tài khoản và workspace, rồi bấm **Thêm nguồn** (Add Source). Khi file hiện `Sẵn sàng` (Indexed), bạn có thể hỏi về nó.
+**4. Mở <http://localhost:3000>**, tạo tài khoản và một không gian học tập (workspace), rồi bấm **Thêm nguồn** (Add Source). Khi file hiện `Sẵn sàng` (Indexed), bạn có thể hỏi về nó.
 
 > [!IMPORTANT]
 > Dùng `localhost`, không dùng `127.0.0.1`. Trình duyệt coi đó là hai trang khác nhau nên sẽ không gửi cookie đăng nhập.
@@ -334,7 +334,7 @@ Mọi endpoint đều cần đăng nhập, trừ kiểm tra hoạt động, đă
 | `/usage/runs?days=30&limit=10` | GET | Các lần chạy AI gần nhất |
 | `/workspaces?q=...` | GET | Liệt kê hoặc tìm workspace của tôi |
 | `/workspaces` | POST | Tạo workspace |
-| `/workspaces/{workspace_id}` | GET, DELETE | Xem hoặc xóa workspace |
+| `/workspaces/{workspace_id}` | GET, PATCH, DELETE | Xem, đổi tên hoặc xóa workspace |
 
 Các đường dẫn sau bắt đầu bằng `/workspaces/{workspace_id}`:
 

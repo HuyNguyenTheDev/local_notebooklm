@@ -12,12 +12,32 @@ def test_blank_name_is_rejected(client):
     assert client.post("/workspaces", json={"name": "  "}).status_code == 422
 
 
+def test_rename_a_workspace(client, other_client):
+    create_workspace(client, "Taken")
+    workspace = create_workspace(client, "Old")
+
+    assert client.patch(workspace, json={"name": " New "}).json()["name"] == "New"
+    assert client.patch(workspace, json={"name": "New"}).status_code == 200
+    assert client.patch(workspace, json={"name": "Taken"}).status_code == 409
+    assert client.patch(workspace, json={"name": " "}).status_code == 422
+    assert other_client.patch(workspace, json={"name": "Stolen"}).status_code == 404
+    assert client.get(workspace).json()["name"] == "New"
+
+
 def test_list_shows_only_my_workspaces_newest_first(client, other_client):
     create_workspace(client, "First")
     create_workspace(client, "Second")
     create_workspace(other_client, "Not mine")
 
     assert [item["name"] for item in client.get("/workspaces").json()] == ["Second", "First"]
+
+
+def test_list_counts_the_documents_of_each_workspace(client):
+    create_workspace(client, "Empty")
+    upload(client, create_workspace(client, "Full"), ("a.txt", "One."), ("b.txt", "Two."))
+
+    counts = {item["name"]: item["document_count"] for item in client.get("/workspaces").json()}
+    assert counts == {"Empty": 0, "Full": 2}
 
 
 def test_search_finds_part_of_a_name_and_treats_percent_literally(client):
