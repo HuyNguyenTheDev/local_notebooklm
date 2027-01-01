@@ -31,7 +31,7 @@ export default function StudyList({ artifacts, activeId, onNew, onSelect, onDele
       <div className="mb-3 flex shrink-0 items-center gap-2">
         <span className="material-symbols-outlined text-[20px] text-primary">school</span>
         <h2 className="flex-1 font-headline text-sm font-bold text-on-surface">{t("studyCreated")}</h2>
-        <span className="rounded-full bg-primary-container px-2 py-0.5 text-[10px] font-bold text-on-primary-container">
+        <span className="rounded-full bg-primary-container px-2 py-0.5 text-xs font-bold text-on-primary-container">
           {artifacts?.length ?? 0}
         </span>
       </div>
@@ -77,7 +77,7 @@ export default function StudyList({ artifacts, activeId, onNew, onSelect, onDele
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-2 break-words text-xs font-semibold text-on-surface">{artifact.title}</span>
-                  <span className={`mt-1 block text-[10px] ${artifact.status === "failed" ? "text-error" : "text-on-surface-variant"}`}>
+                  <span className={`mt-1 block text-xs ${artifact.status === "failed" ? "text-error" : "text-on-surface-variant"}`}>
                     {describe(artifact)}
                   </span>
                 </span>

@@ -32,7 +32,7 @@ export default function Sidebar() {
             <h2 className="font-black text-indigo-600 dark:text-indigo-400 leading-tight text-base">
               {workspaceName ?? t("appTitle")}
             </h2>
-            <p className="text-[10px] text-on-surface-variant tracking-wider uppercase">
+            <p className="text-xs text-on-surface-variant tracking-wider uppercase">
               AI Workspace
             </p>
           </div>

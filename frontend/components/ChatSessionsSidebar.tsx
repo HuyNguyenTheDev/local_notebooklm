@@ -78,7 +78,7 @@ export default function ChatSessionsSidebar({
         <div className="flex-1 min-w-0">
           <h2 className="font-bold text-on-surface text-sm font-headline">{t("chatSessionsTitle")}</h2>
         </div>
-        <span className="text-[10px] font-bold bg-primary-container text-on-primary-container px-2 py-0.5 rounded-full">
+        <span className="text-xs font-bold bg-primary-container text-on-primary-container px-2 py-0.5 rounded-full">
           {sessions.length}
         </span>
       </div>
@@ -146,7 +146,7 @@ export default function ChatSessionsSidebar({
                         <span className="block truncate text-xs font-semibold text-on-surface">
                           {session.title || t("newChat")}
                         </span>
-                        <span className="mt-1 block text-[10px] text-on-surface-variant">
+                        <span className="mt-1 block text-xs text-on-surface-variant">
                           {formatDate(session.created_at)}
                         </span>
                       </span>

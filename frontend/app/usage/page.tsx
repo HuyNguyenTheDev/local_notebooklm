@@ -250,7 +250,7 @@ function ByModel({ report: { by_model, chat_model } }: { report: UsageReport }) 
       </div>
       <div className="mt-6 rounded-xl bg-surface-container-low p-4">
         <p className="text-xs font-semibold text-on-surface">{t("usageCurrentModel")}</p>
-        <p className="mt-0.5 break-all text-[11px] text-on-surface-variant">{chat_model}</p>
+        <p className="mt-0.5 break-all text-xs text-on-surface-variant">{chat_model}</p>
       </div>
     </div>
   );

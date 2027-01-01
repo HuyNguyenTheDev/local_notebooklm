@@ -141,7 +141,7 @@ export default function KnowledgeList({
         <div className="flex-1 min-w-0">
           <h2 className="font-bold text-on-surface text-sm font-headline">{t("knowledgeTitle")}</h2>
         </div>
-        <span className="text-[10px] font-bold bg-primary-container text-on-primary-container px-2 py-0.5 rounded-full">
+        <span className="text-xs font-bold bg-primary-container text-on-primary-container px-2 py-0.5 rounded-full">
           {documents.length}
         </span>
       </div>
@@ -154,7 +154,7 @@ export default function KnowledgeList({
         <span aria-hidden="true" className="material-symbols-outlined text-[16px]">upload_file</span>
         {t("addSource")}
       </button>
-      <p className="mb-3 mt-1.5 shrink-0 text-center text-[11px] text-on-surface-variant">{t("dropHint")}</p>
+      <p className="mb-3 mt-1.5 shrink-0 text-center text-xs text-on-surface-variant">{t("dropHint")}</p>
 
       {searchable.length > 0 && (
         <label className="mb-2 flex shrink-0 cursor-pointer items-center justify-end gap-3 pr-3.5 text-xs font-medium text-on-surface">
@@ -215,16 +215,16 @@ export default function KnowledgeList({
                     </p>
                   )}
                   <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                    <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${FILE_BADGE_COLORS[doc.file_type.toLowerCase()] ?? "bg-surface-container text-on-surface-variant"}`}>
+                    <span className={`text-xs font-semibold px-1.5 py-0.5 rounded ${FILE_BADGE_COLORS[doc.file_type.toLowerCase()] ?? "bg-surface-container text-on-surface-variant"}`}>
                       {doc.file_type.toUpperCase()}
                     </span>
-                    <span className={`whitespace-nowrap text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${STATUS_STYLES[doc.parse_status].color}`}>
+                    <span className={`whitespace-nowrap text-xs font-semibold px-1.5 py-0.5 rounded ${STATUS_STYLES[doc.parse_status].color}`}>
                       {t(STATUS_STYLES[doc.parse_status].label)}
                     </span>
-                    <span className="text-[10px] text-on-surface-variant">{formatDate(doc.created_at)}</span>
+                    <span className="text-xs text-on-surface-variant">{formatDate(doc.created_at)}</span>
                   </div>
                   {doc.error_code && (
-                    <p className="mt-1 text-[11px] text-error">{t(INGEST_ERRORS[doc.error_code])}</p>
+                    <p className="mt-1 text-xs text-error">{t(INGEST_ERRORS[doc.error_code])}</p>
                   )}
                 </div>
 
@@ -236,7 +236,7 @@ export default function KnowledgeList({
                         type="button"
                         onClick={() => void handleRenameSubmit(doc.id)}
                         disabled={isRenaming}
-                        className="px-2 py-1 bg-primary text-on-primary rounded-lg text-[10px] font-bold hover:bg-primary-dim transition-colors disabled:opacity-50"
+                        className="px-2 py-1 bg-primary text-on-primary rounded-lg text-xs font-bold hover:bg-primary-dim transition-colors disabled:opacity-50"
                       >
                         OK
                       </button>
@@ -244,7 +244,7 @@ export default function KnowledgeList({
                         type="button"
                         onClick={() => setEditingId(null)}
                         disabled={isRenaming}
-                        className="px-2 py-1 bg-surface-container text-on-surface-variant rounded-lg text-[10px] font-medium hover:bg-surface-container-high transition-colors"
+                        className="px-2 py-1 bg-surface-container text-on-surface-variant rounded-lg text-xs font-medium hover:bg-surface-container-high transition-colors"
                       >
                         ✕
                       </button>
@@ -362,7 +362,7 @@ export default function KnowledgeList({
                           {chunk.page_start !== null && ` · ${t("page")} ${chunk.page_start}`}
                           {chunk.page_end !== chunk.page_start && `–${chunk.page_end}`}
                         </span>
-                        <span className="text-[11px] text-on-surface-variant shrink-0">
+                        <span className="text-xs text-on-surface-variant shrink-0">
                           {chunk.token_count ?? 0} tokens
                         </span>
                       </div>

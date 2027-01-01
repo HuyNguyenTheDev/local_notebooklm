@@ -247,7 +247,7 @@ export default function ChatBox({
         </div>
         <div className="flex-1 min-w-0">
           <h2 className="font-bold text-on-surface text-sm font-headline">{t("chatTitle")}</h2>
-          <p className="hidden lg:block text-[11px] text-on-surface-variant">{t("chatHint")}</p>
+          <p className="hidden lg:block text-xs text-on-surface-variant">{t("chatHint")}</p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -255,7 +255,7 @@ export default function ChatBox({
             onClick={() => setIsHybridSearch((value) => !value)}
             aria-pressed={isHybridSearch}
             title={t(isHybridSearch ? "hybridOn" : "hybridOff")}
-            className={`h-8 inline-flex items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
+            className={`h-8 inline-flex items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
               isHybridSearch
                 ? "border-primary/30 bg-primary text-on-primary shadow-sm"
                 : "border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-primary/30 hover:text-primary"
@@ -268,7 +268,7 @@ export default function ChatBox({
             <button
               type="button"
               onClick={handleNewChat}
-              className="text-[11px] font-medium text-on-surface-variant hover:text-error transition-colors px-2 py-1 rounded-lg hover:bg-surface-container-low"
+              className="text-xs font-medium text-on-surface-variant hover:text-error transition-colors px-2 py-1 rounded-lg hover:bg-surface-container-low"
             >
               {t("clearChat")}
             </button>
@@ -370,7 +370,7 @@ export default function ChatBox({
             <span className="material-symbols-outlined text-[20px]">send</span>
           </button>
         </form>
-        {/* <p className="text-[10px] text-on-surface-variant mt-2 text-center">
+        {/* <p className="text-xs text-on-surface-variant mt-2 text-center">
           {t("chatInputHint")}
         </p> */}
       </div>

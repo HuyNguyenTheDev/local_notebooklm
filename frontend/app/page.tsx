@@ -168,7 +168,7 @@ export default function HomePage() {
               >
                 lightbulb
               </span>
-              <p className="text-[11px] font-medium text-on-primary-container leading-relaxed">
+              <p className="text-xs font-medium text-on-primary-container leading-relaxed">
                 {t("tipSeparateWorkspaces")}
               </p>
             </div>
@@ -259,7 +259,7 @@ export default function HomePage() {
                       {pickIcon(workspace.name)}
                     </div>
                     <div className="flex-1 min-w-0 pr-7">
-                      <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-0.5">
+                      <p className="text-xs font-bold uppercase tracking-widest text-on-surface-variant mb-0.5">
                         {t("workspace")}
                       </p>
                       <h3 className="font-bold text-on-surface group-hover:text-primary transition-colors truncate text-sm">
@@ -269,7 +269,7 @@ export default function HomePage() {
                   </div>
 
                   <div className="flex items-center justify-between mt-auto pt-3 border-t border-outline-variant">
-                    <p className="text-[11px] text-on-surface-variant">
+                    <p className="text-xs text-on-surface-variant">
                       {t("workspaceCreatedAt")}: {formatDate(workspace.created_at)}
                     </p>
                     <span className="material-symbols-outlined text-[16px] text-on-surface-variant group-hover:text-primary transition-colors">

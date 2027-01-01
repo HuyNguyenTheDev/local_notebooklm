@@ -13,7 +13,7 @@ export default function UsageChart({ daily }: { daily: DailyUsage[] }) {
   return (
     <div className="mt-6">
       <div className="flex gap-3">
-        <div className="flex h-56 lg:h-80 w-10 shrink-0 flex-col justify-between text-right text-[11px] text-on-surface-variant">
+        <div className="flex h-56 lg:h-80 w-10 shrink-0 flex-col justify-between text-right text-xs text-on-surface-variant">
           <span className="-translate-y-1/2">{formatCompact(highest, language)}</span>
           <span className="translate-y-1/2">0</span>
         </div>
@@ -47,8 +47,8 @@ export default function UsageChart({ daily }: { daily: DailyUsage[] }) {
                 <div
                   className={`pointer-events-none absolute top-1 z-10 hidden whitespace-nowrap rounded-lg bg-surface-container-lowest px-3 py-1.5 shadow-lg group-hover:block group-focus-visible:block ${side}`}
                 >
-                  <p className="text-[11px] font-bold text-on-surface">{label}</p>
-                  <p className="text-[10px] text-on-surface-variant">{details}</p>
+                  <p className="text-xs font-bold text-on-surface">{label}</p>
+                  <p className="text-xs text-on-surface-variant">{details}</p>
                 </div>
               </div>
             );
@@ -60,7 +60,7 @@ export default function UsageChart({ daily }: { daily: DailyUsage[] }) {
           <div key={day.day} className="relative h-4 flex-1">
             {/* Counted from today, so the last day always has a label */}
             {(daily.length - 1 - index) % labelEvery === 0 && (
-              <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-[11px] text-on-surface-variant">
+              <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-xs text-on-surface-variant">
                 {formatDay(day.day, language)}
               </span>
             )}

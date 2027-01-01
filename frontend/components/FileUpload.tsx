@@ -109,7 +109,7 @@ export default function FileUpload({ workspaceId, onUploaded }: FileUploadProps)
             <button
               type="button"
               onClick={() => setFiles([])}
-              className="text-[11px] text-on-surface-variant hover:text-error transition-colors font-medium"
+              className="text-xs text-on-surface-variant hover:text-error transition-colors font-medium"
             >
               {t("clearAll")}
             </button>

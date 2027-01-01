@@ -103,7 +103,7 @@ export default function Citation({ source }: { source: Source }) {
             className="fixed z-50 flex max-w-[calc(100vw-16px)] flex-col rounded-2xl border border-outline-variant bg-surface-container-lowest p-4 text-left shadow-2xl animate-fadeIn"
           >
             <p className="break-words text-sm font-semibold text-on-surface">{source.filename}</p>
-            <p className="mt-0.5 text-[11px] font-medium text-primary">
+            <p className="mt-0.5 text-xs font-medium text-primary">
               {formatLocation(source, t)}
             </p>
             <p ref={textRef} className="mt-2 min-h-0 overflow-y-auto whitespace-pre-wrap break-words text-xs leading-relaxed text-on-surface-variant">
@@ -117,4 +117,4 @@ export default function Citation({ source }: { source: Source }) {
 }
 
 export const CITATION_STYLE =
-  "mx-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-surface-container px-1.5 align-middle text-[10px] font-semibold leading-none text-on-surface-variant";
+  "mx-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-surface-container px-1.5 align-middle text-xs font-semibold leading-none text-on-surface-variant";

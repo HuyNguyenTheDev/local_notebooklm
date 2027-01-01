@@ -201,7 +201,7 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
                     activeView === view.name ? "text-primary" : "text-on-surface-variant hover:text-on-surface"
                   }`}
                 >
-                  <span aria-hidden="true" className="material-symbols-outlined hidden text-[16px] sm:inline">{view.icon}</span>
+                  <span aria-hidden="true" className="material-symbols-outlined hidden text-[16px] lg:inline">{view.icon}</span>
                   {t(view.name)}
                 </button>
               ))}
@@ -585,10 +585,10 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
                   </h3>
                 )}
                 <div className="flex gap-1.5 mt-2 flex-wrap">
-                  <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${getBadgeColors(doc.file_type)}`}>
+                  <span className={`text-xs font-semibold px-1.5 py-0.5 rounded ${getBadgeColors(doc.file_type)}`}>
                     {doc.file_type.toUpperCase()}
                   </span>
-                  <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${STATUS_STYLES[doc.parse_status].color}`}>
+                  <span className={`text-xs font-semibold px-1.5 py-0.5 rounded ${STATUS_STYLES[doc.parse_status].color}`}>
                     {t(STATUS_STYLES[doc.parse_status].label)}
                   </span>
                 </div>
@@ -601,7 +601,7 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
 
           {/* Footer */}
           <div className="flex items-center justify-between mt-auto pt-3 border-t border-outline-variant">
-            <div className="text-[11px] text-on-surface-variant">
+            <div className="text-xs text-on-surface-variant">
               <p className="font-semibold">{formatDate(doc.created_at)}</p>
             </div>
             {canRetry(doc) && editingId !== doc.id && (
@@ -651,7 +651,7 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
         <p className="font-bold text-on-surface-variant group-hover:text-primary transition-colors text-sm">
           {t("uploadNewSource")}
         </p>
-        <p className="text-[11px] text-on-surface-variant text-center px-2">
+        <p className="text-xs text-on-surface-variant text-center px-2">
           {t("dragDropHint")}
         </p>
       </button>
@@ -699,7 +699,7 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
                           <span className="text-xs font-bold text-primary">
                             {t("chunk")} {chunk.chunk_index + 1}
                           </span>
-                          <span className="text-[11px] text-on-surface-variant shrink-0">
+                          <span className="text-xs text-on-surface-variant shrink-0">
                             {chunk.token_count ?? 0} tokens
                           </span>
                         </div>

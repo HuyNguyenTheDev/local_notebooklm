@@ -74,7 +74,7 @@ export default function MessageBubble({ message, workspaceId, onOpenStudy, isLiv
         )}
         {sources.length > 0 && (
           <details className="mt-3 rounded-lg border border-outline-variant bg-surface-container-low">
-            <summary className="cursor-pointer px-3 py-2 text-[11px] font-semibold text-on-surface-variant hover:text-primary">
+            <summary className="cursor-pointer px-3 py-2 text-xs font-semibold text-on-surface-variant hover:text-primary">
               {/* The server sends only the cited ones, or all of them if the answer has no citations. */}
               {t(hasCitations(message.content) ? "citedSources" : "retrievedSources")}
               {/* Only known for answers of this visit. It is not saved with the message. */}
@@ -84,7 +84,7 @@ export default function MessageBubble({ message, workspaceId, onOpenStudy, isLiv
               {sources.map((source) => (
                 <details
                   key={source.number}
-                  className="rounded-md bg-surface-container-low p-2 text-[11px] leading-relaxed text-on-surface-variant"
+                  className="rounded-md bg-surface-container-low p-2 text-xs leading-relaxed text-on-surface-variant"
                 >
                   <summary className="cursor-pointer break-words font-semibold text-on-surface hover:text-primary">
                     [{source.number}] {source.filename} · {formatLocation(source, t)}
