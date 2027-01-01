@@ -68,6 +68,22 @@ def test_a_greeting_is_answered_without_a_search(
     assert sources(events) == []
 
 
+def test_a_document_can_be_read_as_a_whole(client, workspace, documents, monkeypatch):
+    async def stream_message(messages, _tools, *, allow_tools):
+        if messages[-1]["role"] == "tool":
+            yield {"role": "assistant", "content": "About cats [c1]."}
+            return
+        function = {"name": "read_document", "arguments": '{"document": 2, "start": 1}'}
+        yield {"role": "assistant", "tool_calls": [{"id": "call", "function": function}]}
+
+    monkeypatch.setattr("backend.ai.agents.chat.stream_message", stream_message)
+
+    events = ask(client, workspace, "Summarize cats.txt")
+
+    assert events[1] == {"type": "status", "status": "reading", "filename": "cats.txt"}
+    assert sources(events) == [CATS]
+
+
 @pytest.mark.parametrize("mode", ["vector", "bm25", "hybrid"])
 def test_search_never_returns_chunks_from_another_workspace(
     client, workspace, documents, llm_calls, mode

@@ -4,7 +4,8 @@ from uuid import uuid4
 import pytest
 
 from backend.ai.agents import chat
-from backend.ai.agents.chat import Answer, Searching, Token
+from backend.ai.agents.chat import Answer, Reading, Searching, Token
+from backend.ai.rag.library import LibraryDocument
 from backend.ai.rag.retrieval import RetrievedChunk
 from backend.infra.llm import LLMUnavailable
 
@@ -17,13 +18,35 @@ def call(query="q", name="search_documents", arguments=None):
     return {"id": f"call-{query}", "function": {"name": name, "arguments": arguments}}
 
 
+def read(document=1, start=1):
+    return call(name="read_document", arguments=json.dumps({"document": document, "start": start}))
+
+
+class FakeLibrary:
+    def __init__(self, results, documents):
+        self.results, self.documents = iter(results), documents
+        self.searches, self.readings = [], []
+
+    async def search(self, query, keywords):
+        self.searches.append((query, keywords))
+        return next(self.results)
+
+    async def list_documents(self):
+        return [LibraryDocument(uuid4(), name, len(chunks)) for name, chunks in self.documents]
+
+    async def read(self, document, start):
+        """Two passages fit in one reading."""
+        self.readings.append((document.filename, start))
+        return dict(self.documents)[document.filename][start - 1 : start + 1]
+
+
 @pytest.fixture
 def run(monkeypatch):
     """Run the agent with scripted model turns: a string is text, a list is tool calls."""
 
-    async def run(turns, results=(), history=()):
-        turns, results = iter(turns), iter(results)
-        requests, searches = [], []
+    async def run(turns, results=(), history=(), documents=()):
+        turns, requests = iter(turns), []
+        library = FakeLibrary(results, documents)
 
         async def stream_message(messages, _tools, *, allow_tools):
             requests.append((list(messages), allow_tools))
@@ -34,25 +57,21 @@ def run(monkeypatch):
             else:
                 yield {"role": "assistant", "content": None, "tool_calls": turn}
 
-        async def search(query, keywords):
-            searches.append((query, keywords))
-            return next(results)
-
         monkeypatch.setattr(chat, "stream_message", stream_message)
-        steps = [step async for step in chat.run_chat_agent("Q?", list(history), search)]
-        return steps, requests, searches
+        steps = [step async for step in chat.run_chat_agent("Q?", list(history), library)]
+        return steps, requests, library
 
     return run
 
 
 async def test_the_model_can_answer_without_searching(run):
-    steps, _, searches = await run(["Hello!"])
+    steps, _, library = await run(["Hello!"])
 
     assert steps == [Token("Hello!"), Answer("Hello!", [])]
-    assert searches == []
+    assert library.searches == []
 
 
-async def test_without_a_search_the_model_gets_no_tool(monkeypatch):
+async def test_without_a_library_the_model_gets_no_tools(monkeypatch):
     requests = []
 
     async def stream_message(messages, tools, *, allow_tools):
@@ -67,10 +86,10 @@ async def test_without_a_search_the_model_gets_no_tool(monkeypatch):
 
 
 async def test_search_results_are_given_to_the_model(run):
-    steps, requests, searches = await run([[call("cats?")], "They sleep."], [[CATS]])
+    steps, requests, library = await run([[call("cats?")], "They sleep."], [[CATS]])
 
     assert steps == [Searching("cats?"), Token("They sleep."), Answer("They sleep.", [CATS])]
-    assert searches == [("cats?", "k")]
+    assert library.searches == [("cats?", "k")]
     tool_message = requests[1][0][-1]
     assert tool_message["tool_call_id"] == "call-cats?"
     assert tool_message["content"] == "[c1] (cats.pdf, pages 3-4): Cats sleep."
@@ -104,12 +123,59 @@ async def test_old_citations_are_hidden_from_the_model(run):
     assert contents == ["What is [c1]?", "Dogs bark.", "Q?"]
 
 
-async def test_searching_stops_at_the_limit(run):
-    turns = [[call(str(n)) for n in range(3)], [call(str(n)) for n in range(3, 6)], "Done."]
+async def test_a_document_is_read_in_parts_and_can_be_cited(run):
+    birds = RetrievedChunk(uuid4(), "Birds sing.", "zoo.pdf", 2, 5, 5)
+    listing = call(name="list_documents", arguments="")
+    turns = [[listing], [read(2)], [read(2, start=3)], "All of them [c1][c3]."]
 
-    steps, requests, searches = await run(turns, [[]] * 6)
+    steps, requests, _ = await run(
+        turns, documents=[("a.md", []), ("zoo.pdf", [CATS, DOGS, birds])]
+    )
 
-    assert len(searches) == 4
+    assert steps[:2] == [Reading("zoo.pdf"), Reading("zoo.pdf")]
+    assert steps[-1] == Answer("All of them [c1][c3].", [CATS, DOGS, birds])
+    assert [messages[-1]["content"] for messages, _ in requests[1:]] == [
+        "1. a.md (0 passages)\n2. zoo.pdf (3 passages)",
+        "Passages 1 to 2 of 3 from zoo.pdf. To continue, call read_document with start 3.\n"
+        "[c1] (pages 3-4): Cats sleep.\n[c2]: Dogs bark.",
+        "Passages 3 to 3 of 3 from zoo.pdf. This is the end of the document.\n"
+        "[c3] (page 5): Birds sing.",
+    ]
+
+
+async def test_reading_stops_at_the_limit_and_the_model_knows_what_is_missing(run):
+    chunks = [RetrievedChunk(uuid4(), str(n), "long.md", n, None, None) for n in range(9)]
+    turns = [[read(start=1)], [read(start=3)], [read(start=5)], "Half of it."]
+
+    _, requests, library = await run(turns, documents=[("long.md", chunks)])
+
+    assert library.readings == [("long.md", 1), ("long.md", 3)]
+    second, third = (messages[-1]["content"] for messages, _ in requests[2:])
+    assert second.startswith("Passages 3 to 4 of 9 from long.md. The rest cannot be read")
+    assert third.startswith("Error: no reads left")
+
+
+@pytest.mark.parametrize(
+    "bad, error",
+    [
+        (read(document=0), "Error: there is no document 0."),
+        (read(document=2), "Error: there is no document 2."),
+        (read(start=7), "Error: there is no passage 7. cats.pdf has passages 1 to 1."),
+    ],
+)
+async def test_the_model_cannot_read_what_is_not_there(run, bad, error):
+    steps, requests, _ = await run([[bad], "Sorry."], documents=[("cats.pdf", [CATS])])
+
+    assert requests[1][0][-1]["content"].startswith(error)
+    assert steps[-1] == Answer("Sorry.", [])
+
+
+async def test_working_stops_at_the_limit(run):
+    turns = [[call(str(n)) for n in range(4)], [call(str(n)) for n in range(4, 8)], "Done."]
+
+    steps, requests, library = await run(turns, [[]] * 8)
+
+    assert len(library.searches) == 6
     assert [allow_tools for _, allow_tools in requests] == [True, True, False]
     assert steps[-1] == Answer("Done.", [])
 
@@ -122,12 +188,15 @@ async def test_searching_stops_at_the_limit(run):
         call(arguments='{"query": "no keywords"}'),
         call(arguments='["list"]'),
         call(arguments='{"query": 1, "keywords": "k"}'),
+        call(name="read_document", arguments='{"document": "1", "start": 1}'),
+        call(name="read_document", arguments='{"document": true, "start": 1}'),
+        call(name="read_document", arguments='{"document": 1}'),
     ],
 )
 async def test_a_bad_tool_call_is_reported_back_to_the_model(run, bad):
-    steps, requests, searches = await run([[bad], "Sorry."])
+    steps, requests, library = await run([[bad], "Sorry."], documents=[("cats.pdf", [CATS])])
 
-    assert searches == []
+    assert library.searches == library.readings == []
     assert requests[1][0][-1]["content"].startswith("Error:")
     assert steps[-1] == Answer("Sorry.", [])
 

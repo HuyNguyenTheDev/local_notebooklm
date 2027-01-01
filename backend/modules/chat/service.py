@@ -8,13 +8,13 @@ from uuid import UUID
 
 from fastapi import Depends
 
-from backend.ai.agents.chat import Answer, Searching, Token, run_chat_agent
+from backend.ai.agents.chat import Answer, Reading, Searching, Token, run_chat_agent
+from backend.ai.rag.library import Library
 from backend.ai.rag.retrieval import (
     RetrievedChunk,
     SearchMode,
     SearchUnavailable,
     load_chunks,
-    search_chunks,
 )
 from backend.core.db import SessionDep, open_session
 from backend.infra.llm import LLMUnavailable
@@ -26,7 +26,6 @@ from backend.modules.usage.service import save_chat_usage
 
 logger = logging.getLogger(__name__)
 
-_TOP_K = 5
 _MAX_TITLE_CHARS = 80
 
 
@@ -101,14 +100,7 @@ async def stream_answer(
 
     This runs after the request's database session has closed, so it opens its own.
     """
-
-    # The model chooses only the words. Where to search is fixed here.
-    async def search(query: str, keywords: str) -> list[RetrievedChunk]:
-        async with open_session() as session:
-            return await search_chunks(
-                session, workspace_id, query, keywords, search_mode, _TOP_K, document_ids
-            )
-
+    library = None if document_ids == [] else Library(workspace_id, search_mode, document_ids)
     calls = start_recording()
     started = time.monotonic()
 
@@ -118,10 +110,12 @@ async def stream_answer(
 
     yield {"type": "session", "session_id": str(session_id)}
     try:
-        async for step in run_chat_agent(question, history, None if document_ids == [] else search):
+        async for step in run_chat_agent(question, history, library):
             match step:
                 case Searching(query):
                     yield {"type": "status", "status": "searching", "query": query}
+                case Reading(filename):
+                    yield {"type": "status", "status": "reading", "filename": filename}
                 case Token(text):
                     yield {"type": "token", "text": text}
                 case Answer(text, chunks):

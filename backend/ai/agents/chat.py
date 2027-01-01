@@ -1,35 +1,35 @@
-"""Chat agent: the model decides whether a question needs a document search.
+"""Chat agent: the model decides whether a question needs the documents, and how.
 
-There is no separate router. The model gets a search tool and calls it only when it needs to,
-so greetings and follow-ups such as "translate that" are answered without a search.
+There is no separate router. The model can search for a detail or read a whole document, and does
+so only when it needs to, so greetings and follow-ups such as "translate that" are answered at once.
 
-If the user has selected no documents, there is no search tool and the model answers from general
+If the user has selected no documents, there are no tools and the model answers from general
 knowledge.
 """
 
-import json
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
-from backend.ai.agents.tools import SEARCH_TOOL
+from backend.ai.agents.tools import LIBRARY_TOOLS, ListCall, ReadCall, SearchCall, parse_call
 from backend.ai.prompts import load_prompt
 from backend.ai.rag.citations import clean_citations, remove_citations
-from backend.ai.rag.context import build_context
+from backend.ai.rag.context import build_context, build_reading, truncate
+from backend.ai.rag.library import Library, LibraryDocument
 from backend.ai.rag.retrieval import RetrievedChunk
 from backend.infra.llm import LLMUnavailable, stream_message
 
 logger = logging.getLogger(__name__)
 
 _MAX_HISTORY_MESSAGES = 10
-_MAX_SEARCHES = 4  # Per question. Stops the model from searching forever.
+# Per question. They stop the model from working forever.
+_MAX_TOOL_CALLS = 6
+_MAX_READS = 2  # Two readings stay below 100,000 tokens, where the price of the model goes up
+_MAX_LISTED = 100
 
 SYSTEM_PROMPT = load_prompt("chat")
-# Used when there is nothing to search in.
+# Used when there are no documents to look in.
 GENERAL_PROMPT = load_prompt("chat_general")
-
-# Takes the query and the keywords. The caller fixes the workspace, so the model cannot choose it.
-Search = Callable[[str, str], Awaitable[list[RetrievedChunk]]]
 
 
 @dataclass(frozen=True)
@@ -37,6 +37,13 @@ class Searching:
     """A search has started. Text sent before this was a preamble, not part of the answer."""
 
     query: str
+
+
+@dataclass(frozen=True)
+class Reading:
+    """A document is being read. As with a search, text sent before this was a preamble."""
+
+    filename: str
 
 
 @dataclass(frozen=True)
@@ -51,15 +58,15 @@ class Answer:
 
 
 async def run_chat_agent(
-    question: str, history: list[dict], search: Search | None
-) -> AsyncIterator[Searching | Token | Answer]:
-    """Yield progress while working, then one Answer. Without `search`, there is no search tool."""
-    messages = build_messages(question, history, SYSTEM_PROMPT if search else GENERAL_PROMPT)
-    tools = [SEARCH_TOOL] if search else []
+    question: str, history: list[dict], library: Library | None
+) -> AsyncIterator[Searching | Reading | Token | Answer]:
+    """Yield progress while working, then one Answer. Without a library, there are no tools."""
+    messages = build_messages(question, history, SYSTEM_PROMPT if library else GENERAL_PROMPT)
+    tools = LIBRARY_TOOLS if library else []
     found: list[RetrievedChunk] = []
-    searches = 0
+    used = reads = 0
     while True:
-        allow_tools = search is not None and searches < _MAX_SEARCHES
+        allow_tools = library is not None and used < _MAX_TOOL_CALLS
         message: dict = {}
         async for part in stream_message(messages, tools, allow_tools=allow_tools):
             if isinstance(part, str):
@@ -72,15 +79,36 @@ async def run_chat_agent(
             break
         messages.append(message)
         for call in calls:
-            searches += 1
-            arguments = _parse_arguments(call)
-            if arguments is None:
-                result = "Error: call search_documents with the text fields query and keywords."
-            elif searches > _MAX_SEARCHES:
-                result = "Error: search limit reached. Answer with what you have."
-            else:
-                yield Searching(arguments[0])
-                result = _add_new_chunks(found, await search(*arguments))
+            used += 1
+            action = parse_call(call) if used <= _MAX_TOOL_CALLS else None
+            match action:
+                case SearchCall(query, keywords):
+                    yield Searching(query)
+                    chunks = await library.search(query, keywords)
+                    result = _add_new_chunks(found, chunks) if chunks else "No matching passages."
+                case ListCall():
+                    result = _describe_documents(await library.list_documents())
+                case ReadCall(number, start):
+                    documents = await library.list_documents()
+                    if not 1 <= number <= len(documents):
+                        result = f"Error: there is no document {number}. Call list_documents."
+                    elif reads == _MAX_READS:
+                        result = (
+                            "Error: no reads left for this question. Answer with what you have."
+                        )
+                    else:
+                        reads += 1
+                        document = documents[number - 1]
+                        yield Reading(document.filename)
+                        chunks = await library.read(document, start)
+                        can_continue = reads < _MAX_READS and used < _MAX_TOOL_CALLS
+                        result = _describe_reading(document, start, len(chunks), can_continue)
+                        if chunks:
+                            result += "\n" + _add_new_chunks(found, chunks, is_reading=True)
+                case None if used > _MAX_TOOL_CALLS:
+                    result = "Error: tool limit reached. Answer with what you have."
+                case None:
+                    result = "Error: unknown tool, or arguments that are missing or wrong."
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
 
     if not message.get("content"):
@@ -110,28 +138,42 @@ def build_messages(
     ]
 
 
-def _parse_arguments(call: dict) -> tuple[str, str] | None:
-    """The model writes the arguments, so they can be wrong in any way."""
-    if call["function"]["name"] != "search_documents":
-        return None
-    try:
-        arguments = json.loads(call["function"]["arguments"])
-        query, keywords = arguments["query"], arguments["keywords"]
-    except (ValueError, LookupError, TypeError):
-        return None
-    if not isinstance(query, str) or not isinstance(keywords, str) or not query.strip():
-        return None
-    return query, keywords
+def _describe_documents(documents: list[LibraryDocument]) -> str:
+    if not documents:
+        return "There are no documents."
+    lines = [
+        f"{number}. {truncate(document.filename, 200)} ({document.passage_count} passages)"
+        for number, document in enumerate(documents[:_MAX_LISTED], 1)
+    ]
+    if len(documents) > _MAX_LISTED:
+        lines.append(f"{len(documents) - _MAX_LISTED} more documents are not listed.")
+    return "\n".join(lines)
 
 
-def _add_new_chunks(found: list[RetrievedChunk], results: list[RetrievedChunk]) -> str:
+def _describe_reading(document: LibraryDocument, start: int, count: int, can_continue: bool) -> str:
+    """Say which part this is, so the model never takes a part for the whole document."""
+    name, total = truncate(document.filename, 200), document.passage_count
+    if count == 0:
+        return f"Error: there is no passage {start}. {name} has passages 1 to {total}."
+    last = start + count - 1
+    text = f"Passages {start} to {last} of {total} from {name}."
+    if last >= total:
+        return f"{text} This is the end of the document."
+    if can_continue:
+        return f"{text} To continue, call read_document with start {last + 1}."
+    return f"{text} The rest cannot be read for this question."
+
+
+def _add_new_chunks(
+    found: list[RetrievedChunk], results: list[RetrievedChunk], *, is_reading: bool = False
+) -> str:
     """Remember chunks not seen before and describe them to the model."""
-    if not results:
-        return "No matching passages."
     known = {chunk.id for chunk in found}
     new = [chunk for chunk in results if chunk.id not in known]
     if not new:
         return "Only passages you have already seen."
     first_number = len(found) + 1
     found.extend(new)
+    if is_reading:
+        return build_reading(new, first_number)
     return build_context(new, first_number)

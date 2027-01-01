@@ -23,13 +23,24 @@ def build_context(chunks: Sequence[RetrievedChunk], first_number: int = 1) -> st
     return "\n".join(parts)
 
 
+def build_reading(chunks: Sequence[RetrievedChunk], first_number: int) -> str:
+    """Join passages of one document. Its name is left out, because it would repeat every time."""
+    parts = []
+    for number, chunk in enumerate(chunks, start=first_number):
+        pages = f" ({_describe_pages(chunk)})" if chunk.page_start else ""
+        parts.append(f"[c{number}]{pages}: {truncate(chunk.content, _MAX_CHUNK_CHARS)}")
+    return "\n".join(parts)
+
+
 def _describe_source(chunk: RetrievedChunk) -> str:
     name = truncate(chunk.filename, 200)
-    if chunk.page_start is None:
-        return name
+    return f"{name}, {_describe_pages(chunk)}" if chunk.page_start else name
+
+
+def _describe_pages(chunk: RetrievedChunk) -> str:
     if chunk.page_start == chunk.page_end:
-        return f"{name}, page {chunk.page_start}"
-    return f"{name}, pages {chunk.page_start}-{chunk.page_end}"
+        return f"page {chunk.page_start}"
+    return f"pages {chunk.page_start}-{chunk.page_end}"
 
 
 def truncate(text: str, max_chars: int) -> str:

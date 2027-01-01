@@ -89,3 +89,16 @@ async def test_a_request_without_tools_does_not_mention_them(openrouter_api):
     await read(allow_tools=False)
 
     assert not {"tools", "tool_choice"} & sent[0].keys()
+
+
+@pytest.mark.parametrize("model, is_cached", [("anthropic/claude", True), ("other/model", False)])
+async def test_only_the_instructions_are_cached(openrouter_api, monkeypatch, model, is_cached):
+    monkeypatch.setattr(llm.get_settings(), "chat_model", model)
+    sent = openrouter_api(text=sse({"content": "ok"}))
+    messages = [{"role": "system", "content": "Rules"}, {"role": "user", "content": "Hi"}]
+
+    _ = [part async for part in llm.stream_message(messages, [], allow_tools=False)]
+
+    cached = {"type": "text", "text": "Rules", "cache_control": {"type": "ephemeral"}}
+    system = {"role": "system", "content": [cached] if is_cached else "Rules"}
+    assert sent[0]["messages"] == [system, messages[1]]

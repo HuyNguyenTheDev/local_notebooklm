@@ -648,11 +648,14 @@ Mọi URL dữ liệu bắt đầu bằng `/workspaces/{workspace_id}` và đi q
 - Agent tự quyết định khi nào tìm tài liệu: `backend/ai/agents/chat.py`. Prompt nằm trong `backend/ai/prompts/`, mô tả tool trong `backend/ai/agents/tools.py`. Vòng lặp trong `run_chat_agent` là phần LangGraph sẽ thay; prompt, mô tả tool và các event giữ nguyên.
 - Streaming bằng SSE từ OpenRouter đến trình duyệt (mục 4.5).
 - Trích dẫn: số nhỏ ở cuối câu, rê chuột vào thì hiện đoạn nguồn (mục 4.6).
+- Đọc cả tài liệu: tool `list_documents` và `read_document`. Mỗi lần đọc tối đa 25.000 token (khoảng 110 đoạn), tối đa 2 lần mỗi câu hỏi để prompt dưới 100.000 token, là ngưỡng giá model tăng. Tài liệu dài hơn thì AI nói rõ đã đọc đến đâu; tóm tắt trọn tài liệu rất dài là skill của Giai đoạn 5.
+- `backend/ai/rag/library.py` khóa sẵn workspace và các tài liệu được chọn. AI chỉ điền số thứ tự tài liệu, nên không với tới dữ liệu khác được.
+- Prompt caching cho mô tả tool và system prompt (`backend/infra/llm.py`), vì phần này giống nhau ở mọi lần gọi. Nội dung tài liệu không cache, vì thường chỉ gửi một lần. Đừng đưa ngày giờ hay tên người dùng vào system prompt, cache sẽ mất tác dụng.
 - Bộ câu hỏi mẫu cho router: `uv run python -m evals.routing`. Chạy lại mỗi khi đổi prompt hoặc model.
 
 `evals/golden.jsonl` có sẵn 10 câu không có đáp án trong tài liệu, dùng để kiểm tra agent có biết nói 'không tìm thấy' hay không.
 
-Còn lại, làm theo thứ tự này: đọc cả tài liệu và hai test bảo mật, LangGraph và checkpointer, Langfuse và hạn mức token.
+Còn lại, làm theo thứ tự này: giao diện khi đọc tài liệu, các kiểm tra bảo mật, LangGraph và checkpointer, Langfuse và hạn mức token.
 
 ### 4.1 Kết nối LLM
 
@@ -718,7 +721,7 @@ def build_chat_agent(model, checkpointer):
 
 **Đây là quy tắc bảo mật quan trọng nhất của agent.** `runtime` không xuất hiện trong schema gửi cho LLM. LLM chỉ được điền `query`, còn `workspace_id` lấy từ phiên đăng nhập. Nếu để LLM điền `workspace_id`, một câu lệnh giấu trong PDF có thể khiến nó đọc dữ liệu người khác.
 
-Thêm dần `list_sources` và `read_document_pages` theo cùng cách. Mỗi tool nên trả kết quả có giới hạn độ dài.
+Mỗi tool nên trả kết quả có giới hạn độ dài, như `list_documents` và `read_document` hiện nay.
 
 ### 4.3 System prompt
 

@@ -23,7 +23,7 @@ async def stream_message(
     model = get_settings().chat_model
     payload = {
         "model": model,
-        "messages": messages,
+        "messages": _cache_instructions(messages, model),
         "max_tokens": _MAX_OUTPUT_TOKENS,
         # The answer comes from the documents, so long reasoning only adds cost and waiting.
         "reasoning": {"effort": "low"},
@@ -52,9 +52,10 @@ async def stream_message(
 
     record("chat", usage)
     logger.info(
-        "LLM %s used %s input and %s output tokens",
+        "LLM %s used %s input tokens (%s from the cache) and %s output tokens",
         model,
         usage.get("prompt_tokens"),
+        (usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0),
         usage.get("completion_tokens"),
     )
     message: dict = {"role": "assistant", "content": text or None}
@@ -64,6 +65,20 @@ async def stream_message(
         # The model needs its own reasoning back to continue after a tool call.
         message["reasoning_details"] = list(reasoning.values())
     yield message
+
+
+def _cache_instructions(messages: list[dict], model: str) -> list[dict]:
+    """Ask the provider to keep the tools and the system prompt for five minutes.
+
+    They are the same in every request, and reading them from the cache costs a tenth. Everything
+    after them changes, and writing to the cache costs a quarter more, so the rest is not kept.
+    """
+    # Other providers cache by themselves or use other settings.
+    if not model.startswith("anthropic/") or not messages or messages[0]["role"] != "system":
+        return messages
+    text = {"type": "text", "text": messages[0]["content"]}
+    system = {"role": "system", "content": [text | {"cache_control": {"type": "ephemeral"}}]}
+    return [system, *messages[1:]]
 
 
 def _add_tool_call_part(tool_calls: dict[int, dict], part: dict) -> None:

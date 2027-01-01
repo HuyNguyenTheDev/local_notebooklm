@@ -9,9 +9,11 @@ Run from the repository root (needs Docker): uv run python -m evals.citations
 import asyncio
 import re
 import sys
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from backend.ai.agents.chat import Answer, Searching, Token, run_chat_agent
+from backend.ai.agents.chat import Answer, Reading, Searching, Token, run_chat_agent
+from backend.ai.rag.library import LibraryDocument
+from backend.ai.rag.reading import count_passages_to_read
 from backend.ai.rag.retrieval import RetrievedChunk
 from backend.core.config import get_settings
 from backend.infra import qdrant
@@ -29,6 +31,29 @@ from evals.retrieval import (
 _PARALLEL_QUESTIONS = 8
 
 
+class CorpusLibrary:
+    """Like `Library`, but without Postgres."""
+
+    def __init__(self, chunks: dict[UUID, RetrievedChunk]) -> None:
+        self.chunks = chunks
+        self.by_name: dict[str, list[RetrievedChunk]] = {}
+        for chunk in chunks.values():
+            self.by_name.setdefault(chunk.filename, []).append(chunk)
+
+    async def search(self, query: str, keywords: str) -> list[RetrievedChunk]:
+        embedding = await embed_query(query)
+        found = await qdrant.search(WORKSPACE, embedding=embedding, keywords=keywords, limit=TOP_K)
+        return [self.chunks[chunk_id] for chunk_id in found]
+
+    async def list_documents(self) -> list[LibraryDocument]:
+        return [LibraryDocument(uuid4(), name, len(part)) for name, part in self.by_name.items()]
+
+    async def read(self, document: LibraryDocument, start: int) -> list[RetrievedChunk]:
+        part = self.by_name[document.filename]
+        tokens = [len(chunk.content) // 4 for chunk in part]
+        return part[start - 1 :][: count_passages_to_read(tokens, start, 25_000)]
+
+
 def cited_numbers(text: str) -> set[int]:
     brackets = " ".join(re.findall(r"\[.*?\]", text))
     return {int(number) for number in re.findall(r"\bc(\d+)\b", brackets)}
@@ -39,20 +64,15 @@ async def main() -> None:
     chunks = await index_documents()
     limit = asyncio.Semaphore(_PARALLEL_QUESTIONS)
 
-    async def search(query: str, keywords: str) -> list[RetrievedChunk]:
-        embedding = await embed_query(query)
-        found: list[UUID] = await qdrant.search(
-            WORKSPACE, embedding=embedding, keywords=keywords, limit=TOP_K
-        )
-        return [chunks[chunk_id] for chunk_id in found]
+    library = CorpusLibrary(chunks)
 
     async def ask(question: str) -> tuple[str, Answer]:
         """Return the answer as the model wrote it, and the one that the user gets."""
         written = ""
         async with limit:
-            async for step in run_chat_agent(question, [], search):
+            async for step in run_chat_agent(question, [], library):
                 match step:
-                    case Searching():
+                    case Searching() | Reading():
                         written = ""
                     case Token(text):
                         written += text
