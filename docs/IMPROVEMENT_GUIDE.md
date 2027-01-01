@@ -818,7 +818,7 @@ Tab **Học tập** nằm cạnh Hỏi đáp và Nguồn tài liệu. Cột trá
 |---|---|
 | Tạo mới | Chọn Mindmap hoặc Trắc nghiệm. Chưa có quiz thì chỉ có nút tạo mindmap. Quiz có thêm số câu (5, 10, 15) và độ khó |
 | Đang tạo | Hỏi trạng thái mỗi 2 giây, hiện từng bước và số phần đã xong |
-| Mindmap | Lúc đầu chỉ mở tầng nhánh. Mở, đóng nhánh, phóng to, kéo, tải ảnh PNG. Bấm vào ý thì nguồn hiện ở cột phải |
+| Mindmap | Lúc đầu chỉ mở tầng nhánh. Mở, đóng nhánh, phóng to, kéo, tải ảnh PNG. Bấm vào ý thì nguồn hiện ở cột phải, kéo được rộng hẹp |
 | Làm quiz | Bấm đáp án là chấm ngay, hiện giải thích và đoạn nguồn. Ô số cho biết câu đúng, sai, chưa làm |
 | Kết quả | Điểm, xem riêng câu sai, làm lại |
 
