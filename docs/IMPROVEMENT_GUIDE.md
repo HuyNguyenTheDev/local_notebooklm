@@ -670,16 +670,18 @@ Mỗi nhóm là một pull request riêng, xong nhóm nào merge nhóm đó.
 | **0** (xong) | README bản tiếng Việt | Đổi ngôn ngữ ngay đầu README |
 | **A** | Khung chạy skill và workflow mindmap (AI, backend) | Tạo được mindmap qua trang `/docs` của API |
 | **B** | Tab Học tập và giao diện mindmap (frontend) | Xem cây, bấm vào ý để đọc nguồn |
-| **C** | Quiz: tạo câu hỏi, làm bài, chấm ngay từng câu | Làm quiz trọn vẹn |
-| **D** | Đo chất lượng và sửa prompt | Biết bao nhiêu câu hỏi và ý dùng được |
+| **C** | Gọi skill từ chat | Nhờ Tommy tạo mindmap, mở kết quả từ thẻ trong chat |
+| **D** | Quiz: tạo câu hỏi, làm bài, chấm ngay từng câu | Làm quiz trọn vẹn |
+| **E** | Đo chất lượng và sửa prompt | Biết bao nhiêu câu hỏi và ý dùng được |
 
 Làm mindmap trước vì không phải giấu đáp án hay lưu bài làm. Quiz đến sau là phép thử: nếu phải sửa endpoint hay job để thêm quiz thì khung ở nhóm A có vấn đề.
 
-Flashcard và tóm tắt tài liệu dài để sau nhóm D.
+Flashcard và tóm tắt tài liệu dài để sau nhóm E.
 
 ### 5.2 Những điều đã chốt
 
-- **Dùng mọi tài liệu đã sẵn sàng trong workspace.** Màn hình tạo không có phần chọn tài liệu.
+- **Có hai lối vào:** tab Học tập và chat. Cả hai gọi cùng một hàm tạo.
+- **Tab Học tập dùng mọi tài liệu đã sẵn sàng trong workspace.** Màn hình tạo không có phần chọn tài liệu. Tạo từ chat thì dùng các tài liệu đang chọn.
 - **Quiz chấm ngay từng câu.** Câu đã trả lời thì khóa, không đổi được.
 - **Chạy trong worker.** Đóng trình duyệt thì vẫn được tạo tiếp.
 - **Workflow, không phải agent.** Chat là agent vì không biết trước người dùng hỏi gì. Các bước tạo mindmap và quiz luôn giống nhau, nên code định sẵn các bước, AI chỉ viết nội dung trong từng bước. Cách này rẻ, dễ test và ổn định hơn.
@@ -815,31 +817,46 @@ Tab **Học tập** nằm cạnh Hỏi đáp và Nguồn tài liệu. Cột trá
 - Đủ tiếng Anh, tiếng Việt, nền sáng và nền tối như phần còn lại của app.
 - Chưa có tài liệu nào sẵn sàng thì nút tạo bị khóa, kèm link sang Nguồn tài liệu.
 
-### 5.6 File sẽ thêm và sửa
+### 5.6 Gọi skill từ chat
+
+Agent hiểu người dùng muốn gì, workflow làm việc đó. Agent có thêm tool `create_study` với loại skill và các lựa chọn như số câu, độ khó.
+
+1. Người dùng nhờ tạo, agent gọi tool. Tool tạo artifact, thêm job rồi trả về ngay, không đợi kết quả.
+2. Câu trả lời có một thẻ hiện tiến độ. Xong thì bấm **Mở** để sang tab Học tập.
+3. Bản đầu bao quát cả tài liệu, chưa tạo theo chủ đề hẹp. Agent phải nói rõ điều đó.
+
+Các tool cũ chỉ đọc dữ liệu. Đây là tool đầu tiên tạo ra thứ mới và tốn tiền, nên code phải giới hạn, không chỉ dựa vào prompt:
+
+- Mỗi câu hỏi chỉ tạo được một kết quả, và không có tool xóa. Lệnh giấu trong tài liệu vì vậy không gây hại lớn.
+- Kiểm tra hạn mức trước khi tạo.
+- Agent không đọc được đáp án của quiz, để không lỡ nói ra trong chat.
+
+### 5.7 File sẽ thêm và sửa
 
 ```txt
 backend/
 ├── infra/llm.py                     # thêm complete()
 ├── ai/workflows/                    # mới: sections.py, mindmap.py, quiz.py
+├── ai/agents/                       # tool create_study (nhóm C)
 ├── ai/prompts/                      # thêm mindmap_ideas.md, mindmap_tree.md, quiz.md
 ├── modules/study/                   # mới: models, schemas, repository, service, router, tasks, skills
 ├── modules/usage/                   # thêm "study"
-├── migrations/versions/             # bảng artifacts (nhóm A), quiz_attempts (nhóm C)
+├── migrations/versions/             # bảng artifacts (nhóm A), quiz_attempts (nhóm D)
 └── worker.py                        # đăng ký job mới, nối Langfuse
 frontend/
 ├── components/study/                # mới: danh sách, tạo mới, tiến độ, mindmap, quiz
 ├── lib/mindmap.ts                   # mới: tính vị trí các ô
 ├── lib/api.ts, lib/ui.tsx           # endpoint mới, chữ Anh và Việt
 └── app/workspace/[workspaceId]/     # thêm tab
-evals/quiz.py, evals/mindmap.py      # mới, nhóm D
+evals/quiz.py, evals/mindmap.py      # mới, nhóm E
 ```
 
-### 5.7 Kiểm tra và chất lượng
+### 5.8 Kiểm tra và chất lượng
 
 - **Test tự động** dùng model giả, không tốn tiền: chia phần, kiểm tra cây và câu hỏi, job bị mất, quyền truy cập, hạn mức, và việc đáp án không lộ trước khi trả lời.
 - **Trình duyệt:** thử luồng chính với dữ liệu mẫu, ở cả nền sáng và nền tối.
-- **Chạy thật** một lần cuối mỗi nhóm A, B, C để xem kết quả, hỏi trước khi chạy.
-- **Nhóm D:** tạo 30 câu hỏi và 3 mindmap từ tài liệu mẫu, tự đọc và ghi tỷ lệ dùng được. Sau đó thử thêm bước **làm thử**: AI trả lời câu hỏi mà chỉ thấy đoạn nguồn, sai đáp án thì loại câu đó. Nếu tỷ lệ không tốt hơn rõ thì bỏ bước này.
+- **Chạy thật** một lần cuối mỗi nhóm A, B, C, D để xem kết quả, hỏi trước khi chạy.
+- **Nhóm E:** tạo 30 câu hỏi và 3 mindmap từ tài liệu mẫu, tự đọc và ghi tỷ lệ dùng được. Sau đó thử thêm bước **làm thử**: AI trả lời câu hỏi mà chỉ thấy đoạn nguồn, sai đáp án thì loại câu đó. Nếu tỷ lệ không tốt hơn rõ thì bỏ bước này.
 
 **Chi phí ước tính** theo giá của `claude-haiku-5.5` ngày 01/01/2027 (0,10 USD cho một triệu token vào, 0,50 USD cho một triệu token ra). Số thật sẽ đo ở nhóm A.
 
@@ -847,13 +864,14 @@ evals/quiz.py, evals/mindmap.py      # mới, nhóm D
 |---|---|
 | Mindmap | Khoảng 0,005 USD, tối đa khoảng 0,01 USD |
 | Quiz 10 câu | Khoảng 0,005 USD |
-| Một lượt eval của nhóm D | Khoảng 0,05 USD |
+| Một lượt eval của nhóm E | Khoảng 0,05 USD |
 
 ### Xong khi
 
 - [x] README có bản tiếng Việt, và `CLAUDE.md` quy định cập nhật cả hai bản.
 - [ ] Tạo mindmap từ workspace có nhiều tài liệu, ý nào cũng có nguồn.
 - [ ] Đóng trình duyệt hoặc khởi động lại worker khi đang tạo, mở lại vẫn thấy kết quả.
+- [ ] Nhờ trong chat thì tạo được mindmap. Hỏi bình thường thì agent không tự tạo.
 - [ ] Tạo quiz 10 câu, câu nào cũng có nguồn: trang với PDF, đoạn với TXT và Markdown.
 - [ ] Trình duyệt không nhận được đáp án của câu chưa trả lời.
 - [ ] Thêm quiz mà không sửa endpoint chung hay job.

@@ -193,7 +193,7 @@ Khi đang nhớ 66 đoạn, mỗi câu hỏi tốn khoảng 0,004 đến 0,005 U
 7. [`backend/ai/rag/citations.py`](../../backend/ai/rag/citations.py), [`frontend/lib/citations.ts`](../../frontend/lib/citations.ts): trích dẫn.
 8. [`backend/ai/agents/suggestions.py`](../../backend/ai/agents/suggestions.py), [`frontend/components/Suggestions.tsx`](../../frontend/components/Suggestions.tsx): câu hỏi gợi ý.
 9. [`backend/modules/usage/dependencies.py`](../../backend/modules/usage/dependencies.py), [`backend/infra/usage.py`](../../backend/infra/usage.py): hạn mức và chi phí.
-9. [`backend/infra/tracing.py`](../../backend/infra/tracing.py): nơi duy nhất dùng thư viện Langfuse.
+10. [`backend/infra/tracing.py`](../../backend/infra/tracing.py): nơi duy nhất dùng thư viện Langfuse.
 
 ## Vì sao làm như vậy
 
