@@ -136,7 +136,7 @@ export default function StudyView({ workspaceId, documents, onAddSource, onAsk, 
 
   return (
     <div className="flex h-full overflow-hidden">
-      <div className="flex w-72 shrink-0 flex-col overflow-hidden border-r border-outline-variant/10 p-4">
+      <div className="flex w-56 shrink-0 flex-col overflow-hidden border-r border-outline-variant/10 p-3 lg:w-72 lg:p-4">
         <StudyList
           artifacts={artifacts}
           activeId={activeId ?? null}

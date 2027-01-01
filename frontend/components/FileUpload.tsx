@@ -31,7 +31,7 @@ export default function FileUpload({ workspaceId, onUploaded }: FileUploadProps)
 
   const fileSummary = useMemo(() => {
     if (files.length === 0) return t("noFiles");
-    return `${files.length} file${files.length !== 1 ? "s" : ""} ready`;
+    return `${files.length} ${t("filesReady")}`;
   }, [files, t]);
 
   const handleUpload = async () => {

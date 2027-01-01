@@ -37,7 +37,6 @@ export default function HomePage() {
   const [workspaces, setWorkspaces] = useState<WorkspacePreview[]>([]);
   const [workspaceAlert, setWorkspaceAlert] = useState<string | null>(null);
   const [menuWorkspace, setMenuWorkspace] = useState<string | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -54,7 +53,10 @@ export default function HomePage() {
   const createWorkspace = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const name = workspaceName.trim();
-    if (!name) return;
+    if (!name) {
+      setWorkspaceAlert(t("workspaceNameRequired"));
+      return;
+    }
 
     setWorkspaceAlert(null);
     try {
@@ -82,6 +84,37 @@ export default function HomePage() {
 
   const hasWorkspaces = workspaces.length > 0;
 
+  // On the page and in the dialog
+  const createForm = (autoFocus: boolean) => (
+    <>
+      <form onSubmit={createWorkspace} className="flex w-full max-w-md flex-col gap-3 sm:flex-row">
+        <input
+          autoFocus={autoFocus}
+          value={workspaceName}
+          onChange={(e) => {
+            setWorkspaceName(e.target.value);
+            if (workspaceAlert) setWorkspaceAlert(null);
+          }}
+          placeholder={t("workspaceName")}
+          aria-label={t("workspaceName")}
+          className="h-11 w-full min-w-0 rounded-xl border border-outline-variant/50 bg-surface-container-low px-4 text-sm outline-none transition-colors placeholder:text-on-surface-variant focus:border-primary focus:ring-2 focus:ring-primary/15 dark:!bg-slate-950/40 sm:flex-1"
+        />
+        <button
+          type="submit"
+          className="flex h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-primary px-5 text-sm font-bold text-on-primary shadow-md shadow-primary/20 transition-all hover:bg-primary-dim active:scale-95"
+        >
+          <span className="material-symbols-outlined text-[18px]">add</span>
+          {t("createWorkspace")}
+        </button>
+      </form>
+      {workspaceAlert && (
+        <p role="alert" className="mt-3 w-full max-w-md text-left text-sm font-medium text-error">
+          {workspaceAlert}
+        </p>
+      )}
+    </>
+  );
+
   return (
     <div className="min-h-full relative overflow-hidden">
       {/* Background decorative blobs */}
@@ -94,7 +127,7 @@ export default function HomePage() {
           <h1 className="text-4xl sm:text-5xl font-extrabold text-on-surface mb-5 tracking-tight leading-tight font-headline">
             {t("heroTitle1")}{" "}
             <br />
-            <span className="bg-gradient-to-r from-primary to-primary-dim bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-primary to-primary-dim bg-clip-text text-transparent dark:from-indigo-400 dark:to-indigo-300">
               {t("heroTitle2")}
             </span>
           </h1>
@@ -105,53 +138,24 @@ export default function HomePage() {
           {/* Main Upload / Create area */}
           <div className="md:col-span-8 bg-surface-container-lowest dark:bg-slate-900 rounded-xxl p-1.5 group transition-all duration-300 hover:shadow-[0_12px_40px_rgba(42,52,57,0.06)]">
             <div
-              className={`border-2 border-dashed rounded-[1.2rem] flex flex-col items-center justify-center p-6 text-center transition-colors ${
-                isDragging
-                  ? "border-primary bg-primary/5"
-                  : "border-outline-variant/30 group-hover:border-primary/40"
-              }`}
-              onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
-              onDragLeave={() => setIsDragging(false)}
-              onDrop={(e) => { e.preventDefault(); setIsDragging(false); }}
+              className="h-full border-2 border-dashed border-outline-variant/30 group-hover:border-primary/40 rounded-[1.2rem] flex flex-col items-center justify-center p-6 text-center transition-colors"
             >
               <div className="w-20 h-20 rounded-full bg-surface-container-low dark:bg-slate-800 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform duration-500">
-                <span className="material-symbols-outlined text-4xl text-primary">upload_file</span>
+                <span className="material-symbols-outlined text-4xl text-primary">create_new_folder</span>
               </div>
               <h3 className="text-xl font-bold font-headline mb-2">
-                {hasWorkspaces ? t("pickWorkspace") : t("createFirstWorkspace")}
+                {hasWorkspaces ? t("newWorkspace") : t("createFirstWorkspace")}
               </h3>
               <p className="text-on-surface-variant text-sm mb-7">
                 {hasWorkspaces ? t("enterNameHint") : t("enterNameFirst")}
               </p>
 
-              {/* Create form */}
-              <form onSubmit={createWorkspace} className="flex gap-3 w-full max-w-md">
-                <input
-                  value={workspaceName}
-                  onChange={(e) => {
-                    setWorkspaceName(e.target.value);
-                    if (workspaceAlert) setWorkspaceAlert(null);
-                  }}
-                  placeholder={t("workspaceName")}
-                  className="flex-1 rounded-xl border border-outline-variant/50 bg-surface-container-low dark:bg-slate-800 px-4 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 transition-all placeholder:text-on-surface-variant"
-                />
-                <button
-                  type="submit"
-                  className="px-6 py-2.5 bg-primary text-on-primary rounded-xl font-bold hover:bg-primary-dim transition-all shadow-lg shadow-primary/20 text-sm"
-                >
-                  {t("createWorkspace")}
-                </button>
-              </form>
-              {workspaceAlert && (
-                <div className="mt-3 w-full max-w-md px-6 py-2.5 bg-primary text-on-primary rounded-xl font-bold transition-all shadow-lg shadow-primary/20 text-sm text-center">
-                  {workspaceAlert}
-                </div>
-              )}
+              {createForm(false)}
             </div>
           </div>
 
           {/* Quick action cards */}
-          <div className="md:col-span-4 flex flex-col gap-4">
+          <div className="md:col-span-4 flex flex-col gap-3">
             {/* Tip card */}
             <div className="bg-primary-container/40 dark:bg-indigo-950/40 rounded-xxl p-5 flex items-start gap-3">
               <span
@@ -166,11 +170,11 @@ export default function HomePage() {
             </div>
 
             {/* Format info */}
-            <div className="bg-surface-container-low dark:bg-slate-800/60 rounded-xxl p-5 flex flex-col gap-3">
+            <div className="bg-surface-container-low dark:bg-slate-800/60 rounded-xxl p-5 flex flex-1 flex-col gap-3">
               <p className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">{t("supportedFormats")}</p>
               {[
-                { icon: "picture_as_pdf", label: "PDF Documents", color: "text-red-500" },
-                { icon: "text_snippet", label: "Plain Text (.txt)", color: "text-blue-500" },
+                { icon: "picture_as_pdf", label: t("formatPdf"), color: "text-red-500" },
+                { icon: "text_snippet", label: t("formatText"), color: "text-blue-500" },
                 { icon: "article", label: "Markdown (.md)", color: "text-purple-500" },
               ].map(({ icon, label, color }) => (
                 <div key={label} className="flex items-center gap-2.5">
@@ -190,7 +194,7 @@ export default function HomePage() {
                 {t("yourWorkspaces")}
               </h2>
               <span className="text-xs font-semibold text-on-surface-variant bg-surface-container px-3 py-1 rounded-full">
-                {workspaces.length} workspace{workspaces.length !== 1 ? "s" : ""}
+                {workspaces.length} {t(workspaces.length === 1 ? "workspaceOne" : "workspaceMany")}
               </span>
             </div>
 
@@ -209,8 +213,8 @@ export default function HomePage() {
                       e.stopPropagation();
                       setMenuWorkspace((cur) => (cur === workspace.id ? null : workspace.id));
                     }}
-                    className="absolute top-4 right-4 z-10 w-7 h-7 rounded-lg text-on-surface-variant opacity-0 group-hover:opacity-100 hover:bg-surface-container-high flex items-center justify-center transition-all"
-                    aria-label="Menu"
+                    className="absolute top-4 right-4 z-10 w-7 h-7 rounded-lg text-on-surface-variant opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-surface-container-high flex items-center justify-center transition-all"
+                    aria-label={t("moreActions")}
                   >
                     <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
                       <path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" />
@@ -293,7 +297,8 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="text-on-surface-variant hover:text-on-surface p-1 rounded-lg hover:bg-surface-container-low transition-colors"
+                  className="flex text-on-surface-variant hover:text-on-surface p-1 rounded-lg hover:bg-surface-container-low transition-colors"
+                  aria-label={t("close")}
                 >
                   <span className="material-symbols-outlined text-[20px]">close</span>
                 </button>
@@ -303,7 +308,7 @@ export default function HomePage() {
                 className={`border-2 border-dashed rounded-[1.2rem] flex flex-col items-center justify-center p-6 text-center transition-colors ${
                   workspaceAlert
                     ? "border-primary bg-primary/5"
-                    : "border-outline-variant/30 group-hover:border-primary/40"
+                    : "border-outline-variant/30"
                 }`}
               >
                 <div className="w-16 h-16 rounded-full bg-surface-container-low dark:bg-slate-800 flex items-center justify-center mb-4">
@@ -312,33 +317,7 @@ export default function HomePage() {
                 <h4 className="text-lg font-bold font-headline mb-2">{t("newWorkspace")}</h4>
                 <p className="text-on-surface-variant text-sm mb-6">{t("enterNameHint")}</p>
 
-                <form
-                  onSubmit={createWorkspace}
-                  className="flex gap-3 w-full max-w-md"
-                >
-                  <input
-                    autoFocus
-                    value={workspaceName}
-                    onChange={(e) => {
-                      setWorkspaceName(e.target.value);
-                      if (workspaceAlert) setWorkspaceAlert(null);
-                    }}
-                    placeholder={t("workspaceName")}
-                    className="flex-1 rounded-xl border border-outline-variant/50 bg-surface-container-low dark:bg-slate-800 px-4 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 transition-all placeholder:text-on-surface-variant"
-                  />
-                  <button
-                    type="submit"
-                    className="px-6 py-2.5 bg-primary text-on-primary rounded-xl font-bold hover:bg-primary-dim transition-all shadow-lg shadow-primary/20 text-sm"
-                  >
-                    {t("createWorkspace")}
-                  </button>
-                </form>
-
-                {workspaceAlert && (
-                  <div className="mt-3 w-full max-w-md px-6 py-2.5 bg-primary text-on-primary rounded-xl font-bold transition-all shadow-lg shadow-primary/20 text-sm text-center">
-                    {workspaceAlert}
-                  </div>
-                )}
+                {createForm(true)}
               </div>
             </div>
           </div>

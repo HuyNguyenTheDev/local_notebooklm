@@ -233,7 +233,7 @@ export default function ChatBox({
     <div className="flex h-full flex-col rounded-xxl bg-surface-container-lowest dark:bg-slate-900 overflow-hidden border border-outline-variant/10">
       {/* Header */}
       <div className="flex items-center gap-3 px-5 py-4 border-b border-outline-variant/10 bg-white/60 dark:bg-slate-900/60 backdrop-blur-sm shrink-0">
-        <div className="w-9 h-9 rounded-xl bg-primary flex items-center justify-center shadow-sm">
+        <div className="w-9 h-9 shrink-0 rounded-xl bg-primary flex items-center justify-center shadow-sm">
           <span
             className="material-symbols-outlined text-on-primary text-[18px]"
             style={{ fontVariationSettings: "'FILL' 1" }}
@@ -241,16 +241,16 @@ export default function ChatBox({
             smart_toy
           </span>
         </div>
-        <div className="flex-1">
+        <div className="flex-1 min-w-0">
           <h2 className="font-bold text-on-surface text-sm font-headline">{t("chatTitle")}</h2>
-          <p className="text-[11px] text-on-surface-variant">{t("chatHint")}</p>
+          <p className="hidden lg:block text-[11px] text-on-surface-variant">{t("chatHint")}</p>
         </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setIsHybridSearch((value) => !value)}
             aria-pressed={isHybridSearch}
-            title={isHybridSearch ? "Hybrid search is active" : "Use vector + BM25 search"}
+            title={t(isHybridSearch ? "hybridOn" : "hybridOff")}
             className={`h-8 inline-flex items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
               isHybridSearch
                 ? "border-primary/30 bg-primary text-on-primary shadow-sm"
@@ -281,7 +281,7 @@ export default function ChatBox({
       >
         {isLoadingHistory ? (
           <div className="flex h-full items-center justify-center">
-            <div className="text-xs font-medium text-on-surface-variant">Loading chat history...</div>
+            <div className="text-xs font-medium text-on-surface-variant">{t("loading")}</div>
           </div>
         ) : !hasMessages ? (
           <div className="flex h-full flex-col items-center justify-center py-12 text-center">
@@ -335,7 +335,7 @@ export default function ChatBox({
       {/* Input */}
       <div className="px-5 py-4 border-t border-outline-variant/10 bg-white/60 dark:bg-slate-900/60 backdrop-blur-sm shrink-0">
         <form onSubmit={handleSubmit} className="flex gap-2.5 items-end">
-          <div className="flex-1 relative">
+          <div className="flex-1 min-w-0">
             <textarea
               ref={inputRef}
               value={question}
@@ -348,7 +348,7 @@ export default function ChatBox({
               }}
               placeholder={t("chatPlaceholder")}
               rows={1}
-              className="w-full rounded-xl border border-outline-variant/40 bg-surface-container-low dark:bg-slate-800 px-4 py-3 text-sm outline-none transition-all resize-none placeholder:text-on-surface-variant focus:border-primary focus:ring-2 focus:ring-primary/15 dark:text-slate-100 leading-relaxed"
+              className="block w-full [field-sizing:content] rounded-xl border border-outline-variant/40 bg-surface-container-low dark:!bg-slate-950/40 px-4 py-[11px] text-sm leading-5 outline-none transition-colors resize-none placeholder:whitespace-nowrap placeholder:text-on-surface-variant focus:border-primary focus:ring-2 focus:ring-primary/15 dark:text-slate-100"
               style={{ minHeight: "44px", maxHeight: "120px" }}
             />
           </div>

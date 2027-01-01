@@ -8,7 +8,7 @@ type SuggestionsProps = {
 /** Questions that the user can ask with one click. */
 export default function Suggestions({ questions, label, onPick }: SuggestionsProps) {
   return (
-    <ul aria-label={label} className="grid w-full gap-2.5 animate-fadeIn sm:grid-cols-3">
+    <ul aria-label={label} className="grid w-full gap-2.5 animate-fadeIn lg:grid-cols-3">
       {questions.map((question) => (
         <li key={question} className="flex">
           <button

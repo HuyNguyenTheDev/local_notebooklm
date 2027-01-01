@@ -68,7 +68,7 @@ export default function TopBar() {
   }, [user, workspaceId]);
 
   return (
-    <header className="flex justify-between items-center px-6 py-3 w-full border-b border-slate-200/50 dark:border-slate-800/50 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md sticky top-0 z-40 font-manrope">
+    <header className="flex justify-between items-center gap-4 px-4 sm:px-6 py-3 w-full border-b border-slate-200/50 dark:border-slate-800/50 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md sticky top-0 z-40 font-manrope">
       {/* Left: Title + workspace breadcrumb + search */}
       <div className="flex items-center gap-6 flex-1 min-w-0">
         <Link
@@ -76,13 +76,13 @@ export default function TopBar() {
           className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-slate-50 tracking-tight hover:text-primary transition-colors shrink-0"
         >
           <Image src="/notebooklm.png" alt="NotebookLM" width={28} height={28} className="rounded" priority />
-          {t("appTitle")}
+          <span className="hidden sm:inline">{t("appTitle")}</span>
         </Link>
 
         {workspaceName && (
           <>
-            <div className="h-4 w-px bg-slate-200 dark:bg-slate-700" />
-            <div className="flex items-center gap-2 text-on-surface-variant font-medium text-sm min-w-0">
+            <div className="h-4 w-px shrink-0 bg-slate-200 dark:bg-slate-700" />
+            <div className="flex items-center gap-2 text-on-surface-variant font-medium text-sm min-w-0 max-w-[240px]" title={workspaceName}>
               <span className="material-symbols-outlined text-[16px] shrink-0">description</span>
               <span className="truncate">{workspaceName}</span>
             </div>
@@ -91,7 +91,7 @@ export default function TopBar() {
 
         {/* Search */}
         {user && (
-          <div ref={searchRef} className="hidden lg:block ml-4 relative max-w-xs w-full">
+          <div ref={searchRef} className="hidden lg:block relative max-w-xs flex-1 min-w-[180px]">
             <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px]">
               search
             </span>
@@ -134,7 +134,7 @@ export default function TopBar() {
       {/* Right: Controls */}
       <div className="flex items-center gap-2 shrink-0">
         {/* AI status */}
-        <div className="hidden sm:flex items-center gap-2 rounded-full bg-surface-container-low dark:bg-slate-800 px-3 py-1.5">
+        <div className="hidden xl:flex items-center gap-2 rounded-full bg-surface-container-low dark:bg-slate-800 px-3 py-1.5">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
           <span className="text-xs font-medium text-on-surface-variant">{t("aiActive")}</span>
         </div>
@@ -194,11 +194,11 @@ export default function TopBar() {
             <button
               type="button"
               className="flex text-on-surface-variant hover:text-primary transition-colors p-1.5 rounded-lg hover:bg-surface-container-low"
-              aria-label="Notifications"
+              aria-label={t("notifications")}
             >
               <span className="material-symbols-outlined text-[20px]">notifications</span>
             </button>
-            <span className="hidden md:inline max-w-[180px] truncate text-xs text-on-surface-variant" title={user.email}>
+            <span className="hidden xl:inline max-w-[180px] truncate text-xs text-on-surface-variant" title={user.email}>
               {user.email}
             </span>
             <button

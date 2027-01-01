@@ -9,6 +9,8 @@
 :root {
   color-scheme: light;
 
+  --color-primary: #4d44e3;
+  --color-primary-text: #4d44e3;
   --color-surface: #f7f9fb;
   --color-background: #f7f9fb;
   --color-on-surface: #2a3439;
@@ -38,6 +40,7 @@
 .dark {
   color-scheme: dark;
 
+  --color-primary-text: #a5b4fc; /* The button color is too dark to read as text here */
   --color-surface: #0f172a;
   --color-background: #0f172a;
   --color-on-surface: #e2e8f0;
@@ -117,6 +120,27 @@ body {
 .border-outline-variant\/40  { border-color: color-mix(in srgb, var(--color-outline-variant) 40%, transparent) !important; }
 .border-outline-variant\/50  { border-color: color-mix(in srgb, var(--color-outline-variant) 50%, transparent) !important; }
 
+/* The rules above would otherwise win over hover and focus colors, in both themes */
+.hover\:bg-surface-container-low:hover  { background-color: var(--color-surface-container-low) !important; }
+.hover\:bg-surface-container:hover      { background-color: var(--color-surface-container) !important; }
+.hover\:bg-surface-container-high:hover { background-color: var(--color-surface-container-high) !important; }
+.group:hover .group-hover\:bg-primary-container { background-color: var(--color-primary-container) !important; }
+
+.hover\:text-on-surface:hover { color: var(--color-on-surface) !important; }
+.hover\:text-error:hover      { color: var(--color-error) !important; }
+.hover\:text-primary:hover,
+.group:hover .group-hover\:text-primary { color: var(--color-primary-text) !important; }
+.placeholder\:text-on-surface-variant::placeholder { color: var(--color-on-surface-variant) !important; }
+
+.focus\:border-primary:focus,
+.hover\:border-primary:hover { border-color: var(--color-primary) !important; }
+.hover\:border-primary\/15:hover{ border-color: color-mix(in srgb, var(--color-primary) 15%, transparent) !important; }
+.hover\:border-primary\/20:hover{ border-color: color-mix(in srgb, var(--color-primary) 20%, transparent) !important; }
+.hover\:border-primary\/30:hover{ border-color: color-mix(in srgb, var(--color-primary) 30%, transparent) !important; }
+.hover\:border-primary\/40:hover{ border-color: color-mix(in srgb, var(--color-primary) 40%, transparent) !important; }
+.hover\:border-primary\/50:hover{ border-color: color-mix(in srgb, var(--color-primary) 50%, transparent) !important; }
+.group:hover .group-hover\:border-primary\/40 { border-color: color-mix(in srgb, var(--color-primary) 40%, transparent) !important; }
+
 /* Scrollbar */
 .material-symbols-outlined {
   font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
@@ -169,6 +193,13 @@ body {
 .dark .glass-panel {
   background: rgba(15, 23, 42, 0.85);
   backdrop-filter: blur(12px);
+}
+
+@layer base {
+  /* In this layer, so that a `dark:text-...` class on the same element still wins */
+  .dark .text-primary {
+    color: var(--color-primary-text);
+  }
 }
 
 @layer utilities {

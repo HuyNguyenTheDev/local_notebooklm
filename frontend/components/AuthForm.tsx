@@ -10,7 +10,7 @@ import { useUi } from "@/lib/ui";
 const MIN_PASSWORD_LENGTH = 12; // Same as the API
 
 const INPUT_CLASS =
-  "w-full rounded-xl border border-outline-variant/50 bg-surface-container-low dark:bg-slate-800 px-4 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 transition-all";
+  "w-full rounded-xl border border-outline-variant/50 bg-surface-container-low dark:!bg-slate-950/40 px-4 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 transition-all";
 
 export default function AuthForm({ mode }: { mode: "login" | "register" }) {
   const { t } = useUi();

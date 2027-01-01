@@ -213,7 +213,7 @@ export default function KnowledgeList({
                       {doc.filename}
                     </p>
                   )}
-                  <div className="flex items-center gap-1.5 mt-1">
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1">
                     <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${FILE_BADGE_COLORS[doc.file_type.toLowerCase()] ?? "bg-surface-container text-on-surface-variant"}`}>
                       {doc.file_type.toUpperCase()}
                     </span>
@@ -331,7 +331,7 @@ export default function KnowledgeList({
               <h3 className="font-bold text-lg font-headline truncate">{viewing.filename}</h3>
               {viewing.mode === "chunks" && !viewing.loading && (
                 <p className="text-xs text-on-surface-variant mt-0.5">
-                  {viewing.chunks.length} chunks
+                  {viewing.chunks.length} {t("chunks")}
                 </p>
               )}
             </div>
@@ -347,7 +347,7 @@ export default function KnowledgeList({
           <div className="border-2 border-dashed rounded-[1.2rem] p-5 bg-surface-container-lowest dark:bg-slate-950/40">
             {viewing.loading ? (
               <div className="text-sm text-on-surface-variant">
-                Loading {viewing.mode === "chunks" ? "chunks" : "content"}...
+                {t("loading")}
               </div>
             ) : viewing.mode === "chunks" ? (
               <div className="max-h-[60vh] overflow-y-auto space-y-3 pr-1">
@@ -359,7 +359,7 @@ export default function KnowledgeList({
                     >
                       <div className="flex items-center justify-between gap-3 mb-2">
                         <span className="text-xs font-bold text-primary">
-                          Chunk #{chunk.chunk_index + 1}
+                          {t("chunk")} {chunk.chunk_index + 1}
                           {chunk.page_start !== null && ` · ${t("page")} ${chunk.page_start}`}
                           {chunk.page_end !== chunk.page_start && `–${chunk.page_end}`}
                         </span>
@@ -373,12 +373,12 @@ export default function KnowledgeList({
                     </section>
                   ))
                 ) : (
-                  <div className="text-sm text-on-surface-variant">No chunks available.</div>
+                  <div className="text-sm text-on-surface-variant">{t("noContent")}</div>
                 )}
               </div>
             ) : (
               <pre className="text-xs text-on-surface whitespace-pre-wrap max-h-[60vh] overflow-y-auto">
-{viewing.content || "No content available."}
+{viewing.content || t("noContent")}
               </pre>
             )}
           </div>

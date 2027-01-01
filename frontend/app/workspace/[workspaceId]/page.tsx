@@ -174,7 +174,7 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
               {workspaceName}
             </h1>
             <p className="text-on-surface-variant text-sm">
-              {documents.length} source{documents.length !== 1 ? "s" : ""} indexed • {t("workspaceHint")}
+              {searchable.length}/{documents.length} {t("sourcesReady")} • {t("workspaceHint")}
             </p>
           </div>
 
@@ -184,7 +184,7 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
               <button
                 type="button"
                 onClick={() => setActiveView("chat")}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
+                className={`flex items-center gap-2 whitespace-nowrap px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
                   activeView === "chat"
                     ? "bg-white dark:bg-slate-700 text-primary shadow-sm"
                     : "text-on-surface-variant hover:text-on-surface"
@@ -196,7 +196,7 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
               <button
                 type="button"
                 onClick={() => setActiveView("sources")}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
+                className={`flex items-center gap-2 whitespace-nowrap px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
                   activeView === "sources"
                     ? "bg-white dark:bg-slate-700 text-primary shadow-sm"
                     : "text-on-surface-variant hover:text-on-surface"
@@ -208,7 +208,7 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
               <button
                 type="button"
                 onClick={showStudy}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
+                className={`flex items-center gap-2 whitespace-nowrap px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
                   activeView === "study"
                     ? "bg-white dark:bg-slate-700 text-primary shadow-sm"
                     : "text-on-surface-variant hover:text-on-surface"
@@ -265,7 +265,7 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
         ) : (
           /* Chat view: sessions + chat + knowledge sidebar */
           <div className="h-full flex overflow-hidden">
-            <div className="w-72 border-r border-outline-variant/10 overflow-hidden p-4 flex flex-col">
+            <div className="w-56 shrink-0 border-r border-outline-variant/10 overflow-hidden p-3 flex flex-col lg:w-72 lg:p-4">
               <ChatSessionsSidebar
                 sessions={chatSessions}
                 activeSessionId={activeChatSessionId}
@@ -276,7 +276,7 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
                 onDeleteSession={handleDeleteChatSession}
               />
             </div>
-            <div className="flex-1 overflow-hidden p-2">
+            <div className="flex-1 min-w-0 overflow-hidden p-2">
               <ChatBox
                 workspaceId={workspaceId}
                 activeSessionId={activeChatSessionId}
@@ -292,7 +292,7 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
             <FileDropZone
               workspaceId={workspaceId}
               onUploaded={() => void loadDocuments(false)}
-              className="w-72 border-l border-outline-variant/10 overflow-hidden p-4 flex flex-col"
+              className="w-56 shrink-0 border-l border-outline-variant/10 overflow-hidden p-3 flex flex-col lg:w-72 lg:p-4"
             >
               {loading ? null : (
                 <KnowledgeList
@@ -340,7 +340,7 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
           type="button"
           onClick={() => setActiveView("chat")}
           className="fixed bottom-8 right-8 w-14 h-14 rounded-2xl bg-primary text-on-primary shadow-2xl flex items-center justify-center hover:scale-105 active:scale-95 transition-transform z-40"
-          aria-label="Open Chat"
+          aria-label={t("openChat")}
         >
           <span
             className="material-symbols-outlined text-[28px]"
@@ -678,7 +678,7 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
                 <h3 className="font-bold text-lg font-headline truncate">{viewing.filename}</h3>
                 {viewing.mode === "chunks" && !viewing.loading && (
                   <p className="text-xs text-on-surface-variant mt-0.5">
-                    {viewing.chunks.length} chunks
+                    {viewing.chunks.length} {t("chunks")}
                   </p>
                 )}
               </div>
@@ -694,7 +694,7 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
             <div className="border-2 border-dashed rounded-[1.2rem] p-5 bg-surface-container-lowest dark:bg-slate-950/40">
               {viewing.loading ? (
                 <div className="text-sm text-on-surface-variant">
-                  Loading {viewing.mode === "chunks" ? "chunks" : "content"}...
+                  {t("loading")}
                 </div>
               ) : viewing.mode === "chunks" ? (
                 <div className="max-h-[60vh] overflow-y-auto space-y-3 pr-1">
@@ -706,7 +706,7 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
                       >
                         <div className="flex items-center justify-between gap-3 mb-2">
                           <span className="text-xs font-bold text-primary">
-                            Chunk #{chunk.chunk_index + 1}
+                            {t("chunk")} {chunk.chunk_index + 1}
                           </span>
                           <span className="text-[11px] text-on-surface-variant shrink-0">
                             {chunk.token_count ?? 0} tokens
@@ -718,12 +718,12 @@ function DocumentGrid({ workspaceId, documents, onDeleted, onAddSource }: Docume
                       </section>
                     ))
                   ) : (
-                    <div className="text-sm text-on-surface-variant">No chunks available.</div>
+                    <div className="text-sm text-on-surface-variant">{t("noContent")}</div>
                   )}
                 </div>
               ) : (
                 <pre className="text-xs text-on-surface whitespace-pre-wrap max-h-[60vh] overflow-y-auto">
-{viewing.content || "No content available."}
+{viewing.content || t("noContent")}
                 </pre>
               )}
             </div>

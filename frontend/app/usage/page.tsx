@@ -297,7 +297,7 @@ function RunTable({ runs: items }: { runs: UsageRun[] }) {
 function Kpi({ label, value, note, badge }: { label: string; value: string; note: string; badge?: string }) {
   return (
     <div className={`${CARD} flex flex-col justify-between`}>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex h-5 items-center justify-between gap-2">
         <span className="text-xs font-semibold tracking-wide text-on-surface-variant">{label}</span>
         {badge && (
           <span className="whitespace-nowrap rounded-full bg-primary-container px-2.5 py-0.5 text-xs font-semibold text-on-primary-container">
