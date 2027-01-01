@@ -39,7 +39,7 @@ export default function StudyList({ artifacts, activeId, onNew, onSelect, onDele
       <button
         type="button"
         onClick={onNew}
-        className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-3 py-2.5 text-xs font-bold text-on-primary shadow-md shadow-primary/20 transition-all hover:bg-primary-dim active:scale-[0.98]"
+        className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-3 py-2.5 text-xs font-bold text-on-primary transition-all hover:bg-primary-dim active:scale-[0.98]"
       >
         <span className="material-symbols-outlined text-[16px]">add</span>
         {t("studyNew")}
@@ -59,7 +59,7 @@ export default function StudyList({ artifacts, activeId, onNew, onSelect, onDele
               className={`group flex items-start gap-1 rounded-xl border p-3 transition-all ${
                 isActive
                   ? "border-primary/40 bg-primary-container text-on-primary-container"
-                  : "border-outline-variant bg-surface-container-low hover:bg-surface-container"
+                  : "border-transparent bg-surface-container-lowest hover:bg-surface-container-low"
               }`}
             >
               <button

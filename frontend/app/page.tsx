@@ -105,7 +105,7 @@ export default function HomePage() {
         />
         <button
           type="submit"
-          className="flex h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-primary px-5 text-sm font-bold text-on-primary shadow-md shadow-primary/20 transition-all hover:bg-primary-dim active:scale-95"
+          className="flex h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-primary px-5 text-sm font-bold text-on-primary transition-all hover:bg-primary-dim active:scale-95"
         >
           <span className="material-symbols-outlined text-[18px]">add</span>
           {t("createWorkspace")}
@@ -140,9 +140,9 @@ export default function HomePage() {
         {/* Create Workspace + Upload Grid */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 mb-6 animate-rise">
           {/* Main Upload / Create area */}
-          <div className="md:col-span-8 border border-outline-variant bg-surface-container-lowest rounded-xxl p-1.5 group transition-all duration-300 hover:shadow-[0_12px_40px_rgba(42,52,57,0.06)]">
+          <div className="md:col-span-8 bg-surface-container-lowest rounded-xxl p-1.5 group transition-all duration-300 hover:shadow-[0_12px_40px_rgba(42,52,57,0.06)]">
             <div
-              className="h-full border-2 border-dashed border-outline group-hover:border-primary rounded-[1.2rem] flex flex-col items-center justify-center p-6 text-center transition-colors"
+              className="h-full border border-dashed border-outline group-hover:border-primary rounded-[1.2rem] flex flex-col items-center justify-center p-6 text-center transition-colors"
             >
               <div className="w-20 h-20 rounded-full bg-surface-container-low flex items-center justify-center mb-5 group-hover:scale-110 transition-transform duration-500">
                 <span className="material-symbols-outlined text-4xl text-primary">create_new_folder</span>
@@ -174,7 +174,7 @@ export default function HomePage() {
             </div>
 
             {/* Format info */}
-            <div className="bg-surface-container-low border border-outline-variant rounded-xxl p-5 flex flex-1 flex-col gap-3">
+            <div className="bg-surface-container-lowest rounded-xxl p-5 flex flex-1 flex-col gap-3">
               <p className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">{t("supportedFormats")}</p>
               {[
                 { icon: "picture_as_pdf", label: t("formatPdf"), color: "text-red-500" },
@@ -193,7 +193,7 @@ export default function HomePage() {
         {isLoading && (
           <SkeletonGroup className="grid grid-cols-1 gap-5 pt-12 sm:grid-cols-2 lg:grid-cols-3">
             {[0, 1, 2].map((index) => (
-              <div key={index} className="flex min-h-[160px] gap-3 rounded-3xl border border-outline-variant bg-surface-container-lowest p-5">
+              <div key={index} className="flex min-h-[160px] gap-3 rounded-3xl bg-surface-container-lowest p-5">
                 <Skeleton className="h-12 w-12 shrink-0 rounded-2xl" />
                 <div className="flex-1 space-y-3 pt-1">
                   <Skeleton className="h-2.5 w-1/3" />
@@ -220,7 +220,7 @@ export default function HomePage() {
               {workspaces.map((workspace, index) => (
                 <article
                   key={workspace.id}
-                  className="group relative bg-surface-container-lowest rounded-3xl p-5 hover:shadow-lg transition-all duration-200 flex flex-col justify-between min-h-[160px] cursor-pointer border border-outline-variant hover:border-primary animate-rise"
+                  className="group relative bg-surface-container-lowest rounded-3xl p-5 hover:shadow-lg transition-all duration-200 flex flex-col justify-between min-h-[160px] cursor-pointer border border-transparent hover:border-primary animate-rise"
                   style={{ animationDelay: `${index * 60}ms` }}
                   onClick={() => openWorkspace(workspace)}
                 >
@@ -286,7 +286,7 @@ export default function HomePage() {
                   setWorkspaceAlert(null);
                   setShowCreateModal(true);
                 }}
-                className="group border-2 border-dashed border-outline rounded-3xl p-5 flex flex-col items-center justify-center gap-3 hover:border-primary/50 hover:bg-primary/5 transition-all min-h-[160px]"
+                className="group border border-dashed border-outline rounded-3xl p-5 flex flex-col items-center justify-center gap-3 hover:border-primary/50 hover:bg-primary/5 transition-all min-h-[160px]"
               >
                 <div className="w-10 h-10 rounded-full bg-surface-container flex items-center justify-center group-hover:bg-primary-container transition-colors">
                   <span className="material-symbols-outlined text-on-surface-variant group-hover:text-primary transition-colors text-[20px]">
@@ -323,10 +323,10 @@ export default function HomePage() {
               </div>
 
               <div
-                className={`border-2 border-dashed rounded-[1.2rem] flex flex-col items-center justify-center p-6 text-center transition-colors ${
+                className={`border border-dashed rounded-[1.2rem] flex flex-col items-center justify-center p-6 text-center transition-colors ${
                   workspaceAlert
                     ? "border-primary bg-primary/5"
-                    : "border-outline-variant"
+                    : "border-outline"
                 }`}
               >
                 <div className="w-16 h-16 rounded-full bg-surface-container-low flex items-center justify-center mb-4">
@@ -347,7 +347,7 @@ export default function HomePage() {
             <span className="flex items-center gap-2">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> {t("aiSystemsActive")}
             </span>
-            <span>Local NotebookLM v1.0</span>
+            <span>CiteMate v1.0</span>
           </div>
           <div className="flex items-center gap-5">
             <span className="hover:text-primary cursor-pointer transition-colors">{t("privacy")}</span>

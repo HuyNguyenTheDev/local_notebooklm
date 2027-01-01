@@ -14,7 +14,7 @@ export default function Suggestions({ questions, label, onPick }: SuggestionsPro
           <button
             type="button"
             onClick={() => onPick(question)}
-            className="flex w-full flex-col justify-between gap-3 rounded-2xl border border-outline-variant bg-surface-container-lowest px-4 py-3 text-left text-[13px] leading-snug text-on-surface transition-colors hover:border-primary/40 hover:bg-surface-container"
+            className="flex w-full flex-col justify-between gap-3 rounded-2xl border border-transparent bg-surface-container-lowest px-4 py-3 text-left text-[13px] leading-snug text-on-surface transition-colors hover:border-primary/40 hover:bg-surface-container"
           >
             <span className="break-words">{question}</span>
             <span aria-hidden className="material-symbols-outlined text-[18px] text-on-surface-variant">

@@ -27,7 +27,7 @@ const FEATURES: Record<string, { label: string; color: string }> = {
   study: { label: "usageStudy", color: "bg-tertiary" },
 };
 
-const CARD = "rounded-xl border border-outline-variant bg-surface-container-lowest p-6";
+const CARD = "rounded-xl bg-surface-container-lowest p-6";
 
 export default function UsagePage() {
   const { t, language } = useUi();

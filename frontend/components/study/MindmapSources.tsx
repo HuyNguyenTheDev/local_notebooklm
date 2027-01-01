@@ -132,7 +132,7 @@ export default function MindmapSources({ box, sources, onAsk, onClose }: Mindmap
       )}
       <ul className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto">
         {found.map((id) => (
-          <li key={id} className="rounded-2xl border border-outline-variant px-3.5 py-3">
+          <li key={id} className="rounded-2xl bg-surface-container-low px-3.5 py-3">
             <p className="break-words text-xs font-semibold text-on-surface">{sources[id].filename}</p>
             <p className="text-xs font-medium text-primary">{formatLocation(sources[id], t)}</p>
             <p className="mt-2 whitespace-pre-wrap break-words text-xs leading-relaxed text-on-surface-variant">

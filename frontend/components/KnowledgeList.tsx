@@ -149,7 +149,7 @@ export default function KnowledgeList({
       <button
         type="button"
         onClick={onAddSource}
-        className="flex w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-3 py-2.5 text-xs font-bold text-on-primary shadow-sm transition-colors hover:bg-primary-dim"
+        className="flex w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-3 py-2.5 text-xs font-bold text-on-primary transition-colors hover:bg-primary-dim"
       >
         <span aria-hidden="true" className="material-symbols-outlined text-[16px]">upload_file</span>
         {t("addSource")}
@@ -183,12 +183,12 @@ export default function KnowledgeList({
           documents.map((doc, index) => (
             <article
               key={doc.id}
-              className="group rounded-xl border border-outline-variant bg-surface-container-low hover:bg-surface-container p-3 transition-all animate-fadeIn"
+              className="group rounded-xl bg-surface-container-lowest hover:bg-surface-container-low p-3 transition-all animate-fadeIn"
               style={{ animationDelay: `${index * 40}ms` }}
             >
               <div className="flex items-start gap-2.5">
                 {/* Icon */}
-                <div className="w-8 h-8 rounded-lg bg-surface-container-lowest flex items-center justify-center shrink-0 shadow-sm">
+                <div className="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center shrink-0">
                   <span className="material-symbols-outlined text-primary text-[16px]">
                     {FILE_ICONS[doc.file_type.toLowerCase()] ?? "description"}
                   </span>
@@ -354,7 +354,7 @@ export default function KnowledgeList({
                   viewing.chunks.map((chunk) => (
                     <section
                       key={chunk.id}
-                      className="rounded-xl border border-outline-variant bg-surface-container-low p-4"
+                      className="rounded-xl bg-surface-container-low p-4"
                     >
                       <div className="flex items-center justify-between gap-3 mb-2">
                         <span className="text-xs font-bold text-primary">

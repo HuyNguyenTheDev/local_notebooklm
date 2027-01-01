@@ -8,8 +8,8 @@ import { UiProvider } from "@/lib/ui";
 import "../styles/globals.css";
 
 export const metadata: Metadata = {
-  title: "Local NotebookLM",
-  description: "Upload docs, build knowledge, and chat with your local assistant",
+  title: "CiteMate",
+  description: "Ask about your documents, understand them and remember them",
   icons: {
     icon: [
       { url: "/notebooklm.png", sizes: "32x32", type: "image/png" },

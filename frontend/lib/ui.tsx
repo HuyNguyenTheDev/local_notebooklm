@@ -18,7 +18,7 @@ type UiContextType = {
 const translations: Record<Language, Dict> = {
   en: {
     // App
-    appTitle: "KnowledgeLLM",
+    appTitle: "CiteMate",
     aiActive: "AI Active",
     searchPlaceholder: "Search notebook...",
     // Account
@@ -27,6 +27,26 @@ const translations: Record<Language, Dict> = {
     logout: "Log out",
     password: "Password",
     passwordHint: "At least 12 characters. A few random words work well.",
+    showPassword: "Show password",
+    hidePassword: "Hide password",
+    loginTitle: "Welcome back",
+    loginText: "Log in to continue learning.",
+    registerTitle: "Create your account",
+    registerText: "All you need is an email and a password.",
+    introTitle: "Ask to understand,",
+    introTitleAccent: "understand to remember",
+    introText: "We want learning from documents to feel lighter: less time searching, more time thinking.",
+    introAsk: "Ask",
+    introAskText: "Stuck on something? Ask right there.",
+    introUnderstand: "Understand",
+    introUnderstandText: "Clear explanations, with every source.",
+    introRemember: "Remember",
+    introRememberText: "Review any time, and it stays with you.",
+    // Not found
+    notFoundTitle: "This page is no longer here",
+    notFoundText: "The link may be old, or the workspace was deleted.",
+    goHome: "Go to the home page",
+    goBack: "Go back",
     noAccount: "No account yet?",
     // Usage
     usageTitle: "AI Agent & Token Usage",
@@ -279,7 +299,7 @@ const translations: Record<Language, Dict> = {
   },
   vi: {
     // App
-    appTitle: "KnowledgeLLM",
+    appTitle: "CiteMate",
     aiActive: "AI Đang hoạt động",
     searchPlaceholder: "Tìm kiếm notebook...",
     // Account
@@ -288,6 +308,26 @@ const translations: Record<Language, Dict> = {
     logout: "Đăng xuất",
     password: "Mật khẩu",
     passwordHint: "Ít nhất 12 ký tự. Ghép vài từ ngẫu nhiên là đủ tốt.",
+    showPassword: "Hiện mật khẩu",
+    hidePassword: "Ẩn mật khẩu",
+    loginTitle: "Chào bạn trở lại",
+    loginText: "Đăng nhập để tiếp tục việc học của bạn.",
+    registerTitle: "Tạo tài khoản",
+    registerText: "Bạn chỉ cần email và mật khẩu.",
+    introTitle: "Hỏi để hiểu,",
+    introTitleAccent: "hiểu để nhớ",
+    introText: "Chúng tôi muốn việc học từ tài liệu nhẹ nhàng hơn: bớt thời gian tìm kiếm, thêm thời gian suy nghĩ.",
+    introAsk: "Hỏi",
+    introAskText: "Vướng chỗ nào, hỏi ngay chỗ đó.",
+    introUnderstand: "Hiểu",
+    introUnderstandText: "Giải thích dễ hiểu, trích dẫn đầy đủ.",
+    introRemember: "Nhớ",
+    introRememberText: "Ôn tập mọi lúc, kiến thức bền lâu.",
+    // Not found
+    notFoundTitle: "Trang này không còn ở đây",
+    notFoundText: "Link có thể đã cũ, hoặc workspace đã bị xóa.",
+    goHome: "Về trang chủ",
+    goBack: "Quay lại trang trước",
     noAccount: "Chưa có tài khoản?",
     haveAccount: "Đã có tài khoản?",
     wrongCredentials: "Email hoặc mật khẩu không đúng.",

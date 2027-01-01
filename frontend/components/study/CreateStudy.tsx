@@ -34,7 +34,7 @@ export default function CreateStudy({ documents, isCreating, onCreate, onAddSour
 
   return (
     <div className="flex flex-1 flex-col items-center overflow-y-auto p-6">
-      <div className="my-auto w-full max-w-2xl shrink-0 overflow-hidden rounded-2xl border border-outline-variant bg-surface-container-lowest shadow-sm">
+      <div className="my-auto w-full max-w-2xl shrink-0 overflow-hidden rounded-2xl bg-surface-container-lowest">
         <header className="flex items-center gap-6 bg-primary-container/50 px-6 py-5">
           <div className="min-w-0 flex-1">
             <h1 className="font-headline text-xl font-extrabold text-on-surface">{t("mindmapCreateTitle")}</h1>
@@ -47,7 +47,7 @@ export default function CreateStudy({ documents, isCreating, onCreate, onAddSour
           {documents.length > 0 ? (
             <DocumentPicker documents={documents} chosen={chosen} onChange={setChosenIds} />
           ) : (
-            <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-outline-variant px-4 py-6 text-center">
+            <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-outline px-4 py-6 text-center">
               <p className="text-sm text-on-surface-variant">{t("studyNoDocuments")}</p>
               <button
                 type="button"
@@ -64,7 +64,7 @@ export default function CreateStudy({ documents, isCreating, onCreate, onAddSour
             <SectionTitle id="study-language" icon="translate">
               {t("mindmapLanguage")}
             </SectionTitle>
-            <div className="relative grid grid-cols-2 rounded-xl border border-outline-variant bg-surface-container p-1 dark:bg-well">
+            <div className="relative grid grid-cols-2 rounded-xl bg-surface-container p-1 dark:bg-well">
               <SlidingPill index={LANGUAGES.findIndex(({ value }) => value === language)} count={LANGUAGES.length} />
               {LANGUAGES.map(({ value, label }) => (
                 <label
@@ -92,7 +92,7 @@ export default function CreateStudy({ documents, isCreating, onCreate, onAddSour
             type="button"
             onClick={() => onCreate(chosenIds && chosen.map((document) => document.id), language)}
             disabled={chosen.length === 0 || isCreating}
-            className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-bold text-on-primary shadow-md shadow-primary/20 transition-colors hover:bg-primary-dim disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-bold text-on-primary transition-colors hover:bg-primary-dim disabled:cursor-not-allowed disabled:opacity-50"
           >
             <span className="material-symbols-outlined text-[18px]">account_tree</span>
             {t("mindmapCreate")}

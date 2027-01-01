@@ -21,7 +21,7 @@ export function SkeletonList({ rows = 3 }: { rows?: number }) {
   return (
     <SkeletonGroup className="space-y-2">
       {Array.from({ length: rows }, (_, index) => (
-        <div key={index} className="space-y-2.5 rounded-xl border border-outline-variant bg-surface-container-low p-3">
+        <div key={index} className="space-y-2.5 rounded-xl bg-surface-container-lowest p-3">
           <Skeleton className="h-3 w-4/5" />
           <Skeleton className="h-2.5 w-2/5" />
         </div>

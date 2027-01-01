@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="frontend/public/notebooklm.png" alt="Local NotebookLM logo" width="110">
+<img src="frontend/public/notebooklm.png" alt="CiteMate logo" width="110">
 
-# Local NotebookLM
+# CiteMate
 
 [English](README.md) · **Tiếng Việt**
 

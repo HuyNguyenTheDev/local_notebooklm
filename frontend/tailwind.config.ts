@@ -14,6 +14,7 @@ const config: Config = {
     extend: {
       // Primary is a button color. As text it needs a lighter value in the dark theme.
       textColor: { primary: themeColor("primary-text") },
+      borderColor: { "outline-variant": "var(--line)" },
       colors: {
         "surface": themeColor("surface"),
         "surface-container-lowest": themeColor("surface-container-lowest"),

@@ -5,15 +5,16 @@ import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import DisplayControls from "@/components/DisplayControls";
 import { getWorkspace, getWorkspaces } from "@/lib/api";
 import type { WorkspacePreview } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
+import { PUBLIC_PATHS, useAuth } from "@/lib/auth";
 import { useUi } from "@/lib/ui";
 
 export default function TopBar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { t, language, setLanguage, theme, setTheme } = useUi();
+  const { t } = useUi();
   const { user, logout } = useAuth();
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -67,6 +68,9 @@ export default function TopBar() {
     };
   }, [user, workspaceId]);
 
+  // The login page has its own logo and controls.
+  if (PUBLIC_PATHS.includes(pathname)) return null;
+
   return (
     <header className="flex justify-between items-center gap-4 px-4 sm:px-6 py-3 w-full border-b border-outline-variant bg-surface-container-lowest backdrop-blur-md sticky top-0 z-40 font-manrope">
       {/* Left: Title + workspace breadcrumb + search */}
@@ -75,7 +79,7 @@ export default function TopBar() {
           href="/"
           className="flex items-center gap-2 text-base font-bold text-on-surface tracking-tight hover:text-primary transition-colors shrink-0"
         >
-          <Image src="/notebooklm.png" alt="NotebookLM" width={28} height={28} className="rounded" priority />
+          <Image src="/notebooklm.png" alt="" width={28} height={28} className="rounded" priority />
           <span className="hidden sm:inline">{t("appTitle")}</span>
         </Link>
 
@@ -101,7 +105,7 @@ export default function TopBar() {
               onChange={(e) => setSearchQuery(e.target.value)}
               onFocus={() => searchQuery.trim() && setSearchOpen(true)}
               placeholder={t("searchPlaceholder")}
-              className="w-full bg-surface-container-low border border-outline-variant focus:border-primary rounded-xl pl-9 pr-4 py-2 text-sm focus:ring-2 focus:ring-primary/20 outline-none placeholder:text-on-surface-variant"
+              className="w-full bg-surface-container-low border border-transparent focus:border-primary rounded-xl pl-9 pr-4 py-2 text-sm focus:ring-2 focus:ring-primary/20 outline-none placeholder:text-on-surface-variant"
             />
             {searchOpen && searchResults.length > 0 && (
               <div className="absolute top-full mt-1.5 left-0 w-full bg-surface-container-lowest rounded-xl shadow-lg border border-outline-variant overflow-hidden z-50">
@@ -139,44 +143,7 @@ export default function TopBar() {
           <span className="text-xs font-medium text-on-surface-variant">{t("aiActive")}</span>
         </div>
 
-        {/* Language selector */}
-        <div className="relative flex items-center">
-          <span className="material-symbols-outlined text-[16px] text-on-surface-variant absolute left-2.5 pointer-events-none">
-            language
-          </span>
-          <select
-            value={language}
-            onChange={(e) => setLanguage(e.target.value as "en" | "vi")}
-            className="appearance-none cursor-pointer rounded-xl border border-outline-variant bg-surface-container-lowest pl-8 pr-6 py-1.5 text-xs font-semibold text-on-surface outline-none hover:border-primary/50 focus:border-primary focus:ring-2 focus:ring-primary/15 transition-all"
-            aria-label={t("lang")}
-          >
-            <option value="vi">VI</option>
-            <option value="en">EN</option>
-          </select>
-          <span className="material-symbols-outlined text-[14px] text-on-surface-variant absolute right-1.5 pointer-events-none">
-            expand_more
-          </span>
-        </div>
-
-        {/* Theme toggle */}
-        <button
-          type="button"
-          onClick={() => setTheme(theme === "light" ? "dark" : "light")}
-          className="flex items-center gap-1.5 rounded-xl border border-outline-variant bg-surface-container-lowest px-3 py-1.5 text-xs font-semibold text-on-surface hover:border-primary/50 transition-all"
-          aria-label={theme === "light" ? t("dark") : t("light")}
-        >
-          {theme === "light" ? (
-            <>
-              <span className="material-symbols-outlined text-[16px]">dark_mode</span>
-              <span className="hidden sm:inline">{t("dark")}</span>
-            </>
-          ) : (
-            <>
-              <span className="material-symbols-outlined text-[16px]">light_mode</span>
-              <span className="hidden sm:inline">{t("light")}</span>
-            </>
-          )}
-        </button>
+        <DisplayControls />
 
         {/* Account */}
         {user && (

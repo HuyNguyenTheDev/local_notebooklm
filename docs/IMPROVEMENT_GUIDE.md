@@ -1,4 +1,4 @@
-# Hướng dẫn cải tiến Local NotebookLM từng bước
+# Hướng dẫn cải tiến CiteMate từng bước
 
 Tài liệu này đưa repo từ bản demo RAG chạy local thành một sản phẩm AI hoàn chỉnh: có đăng nhập, agent, bộ câu hỏi ôn tập, theo dõi token, xử lý nền, test, CI và deploy.
 

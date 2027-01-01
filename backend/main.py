@@ -39,7 +39,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(
-    title="Local NotebookLM Backend",
+    title="CiteMate Backend",
     version="3.0.0",
     lifespan=lifespan,
     dependencies=[Depends(check_origin)],
