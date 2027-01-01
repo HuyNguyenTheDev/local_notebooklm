@@ -1,22 +1,35 @@
 """Turn retrieved chunks into text of a limited length for the model."""
 
+from collections.abc import Sequence
+
+from backend.ai.rag.retrieval import RetrievedChunk
+
 _MAX_CONTEXT_CHARS = 12000
 _MAX_CHUNK_CHARS = 2500
 
 
-def build_context(chunks: list[str], first_number: int = 1) -> str:
-    """Join chunks into numbered passages without exceeding the context budget."""
+def build_context(chunks: Sequence[RetrievedChunk], first_number: int = 1) -> str:
+    """Join chunks into passages that can be cited, without exceeding the context budget."""
     parts: list[str] = []
     remaining = _MAX_CONTEXT_CHARS
     for number, chunk in enumerate(chunks, start=first_number):
-        label = f"[Chunk {number}]: "
+        label = f"[c{number}] ({_describe_source(chunk)}): "
         budget = min(_MAX_CHUNK_CHARS, remaining - len(label))
         if budget <= 0:
             break
-        part = label + truncate(chunk, budget)
+        part = label + truncate(chunk.content, budget)
         parts.append(part)
         remaining -= len(part) + 1  # The newline that joins the parts
     return "\n".join(parts)
+
+
+def _describe_source(chunk: RetrievedChunk) -> str:
+    name = truncate(chunk.filename, 200)
+    if chunk.page_start is None:
+        return name
+    if chunk.page_start == chunk.page_end:
+        return f"{name}, page {chunk.page_start}"
+    return f"{name}, pages {chunk.page_start}-{chunk.page_end}"
 
 
 def truncate(text: str, max_chars: int) -> str:

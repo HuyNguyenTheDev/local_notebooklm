@@ -1,4 +1,4 @@
-import { DocumentPreview, IngestErrorCode, ParseStatus } from "@/lib/api";
+import { DocumentPreview, IngestErrorCode, ParseStatus, Source } from "@/lib/api";
 
 /** How to show each state of a document. The labels are keys of the texts in `ui.tsx`. */
 export const STATUS_STYLES = {
@@ -39,6 +39,15 @@ export const INGEST_ERRORS = {
  */
 export const MAX_UPLOAD_MB = 50;
 export const MAX_PDF_PAGES = 1000;
+
+/** PDF files have pages. Other files only have the position of the chunk. */
+export function formatLocation(
+  { page_start, page_end, chunk_index }: Source,
+  t: (key: string) => string,
+): string {
+  if (page_start === null) return `${t("chunk")} ${chunk_index + 1}`;
+  return `${t("page")} ${page_start}${page_end !== page_start ? `–${page_end}` : ""}`;
+}
 
 /** Only documents that are fully processed can be searched, and therefore selected. */
 export function isSearchable(document: DocumentPreview): boolean {

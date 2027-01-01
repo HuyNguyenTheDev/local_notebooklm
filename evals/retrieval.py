@@ -23,6 +23,7 @@ from testcontainers.core.container import DockerContainer
 from testcontainers.core.wait_strategies import HttpWaitStrategy
 
 from backend.ai.rag.chunking import split_pages
+from backend.ai.rag.retrieval import RetrievedChunk
 from backend.core.config import get_settings
 from backend.infra import qdrant
 from backend.infra.embeddings import embed_texts
@@ -63,23 +64,27 @@ def load_questions() -> list[dict]:
     return [question for line in lines if (question := json.loads(line))["pages"]]
 
 
-async def index_documents() -> dict[UUID, set[Page]]:
-    """Fill the index and return the pages of every chunk."""
-    pages: dict[UUID, set[Page]] = {}
+def pages_of(chunk: RetrievedChunk) -> set[Page]:
+    return {(chunk.filename, page) for page in range(chunk.page_start, chunk.page_end + 1)}
+
+
+async def index_documents() -> dict[UUID, RetrievedChunk]:
+    """Fill the index and return every chunk."""
+    indexed: dict[UUID, RetrievedChunk] = {}
     collection = await qdrant.create_collection()
     for name, text in load_documents().items():
         chunks = split_pages(text)
         embeddings, _ = await embed_texts([chunk.content for chunk in chunks])
         entries = []
-        for chunk, embedding in zip(chunks, embeddings, strict=True):
+        for index, (chunk, embedding) in enumerate(zip(chunks, embeddings, strict=True)):
             entry = qdrant.IndexEntry(uuid4(), chunk.content, embedding)
             entries.append(entry)
-            pages[entry.chunk_id] = {
-                (name, page) for page in range(chunk.page_start, chunk.page_end + 1)
-            }
+            indexed[entry.chunk_id] = RetrievedChunk(
+                entry.chunk_id, chunk.content, name, index, chunk.page_start, chunk.page_end
+            )
         await qdrant.replace_document(WORKSPACE, uuid4(), entries, collection)
     await qdrant.switch_to(collection)
-    return pages
+    return indexed
 
 
 async def evaluate(search: Search, questions: list[dict], pages: dict[UUID, set[Page]]) -> Score:
@@ -108,7 +113,8 @@ async def evaluate(search: Search, questions: list[dict], pages: dict[UUID, set[
 
 async def main() -> None:
     questions = load_questions()
-    pages = await index_documents()
+    chunks = await index_documents()
+    pages = {chunk_id: pages_of(chunk) for chunk_id, chunk in chunks.items()}
     embeddings, _ = await embed_texts([question["query"] for question in questions])
     for question, embedding in zip(questions, embeddings, strict=True):
         question["embedding"] = embedding

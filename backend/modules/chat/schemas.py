@@ -30,12 +30,21 @@ class ChatSessionPreview(BaseModel):
     created_at: datetime
 
 
-class ChatMessageRecord(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+class Source(BaseModel):
+    """A chunk that the model was given for an answer."""
 
+    number: int  # Starts at 1. Numbers of deleted chunks are left out, the others do not change.
+    filename: str
+    chunk_index: int
+    page_start: int | None  # Only PDF files have pages
+    page_end: int | None
+    content: str
+
+
+class ChatMessageRecord(BaseModel):
     id: UUID
     session_id: UUID
     role: str
     content: str
-    source_chunks: list[UUID] = []
+    sources: list[Source]
     created_at: datetime

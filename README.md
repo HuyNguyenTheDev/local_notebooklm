@@ -16,6 +16,7 @@ Local NotebookLM is a self-hosted document Q&A app inspired by NotebookLM. It le
 - Token usage page: tokens, real cost, speed and success rate per task and model, with CSV export.
 - Hybrid search in Qdrant: by meaning (vectors) and by exact words (BM25), with a measured quality.
 - Choose which documents a question is about, or search all of them.
+- Answers cite their sources with small numbers. Point at a number to read the passage, with its file name and page.
 - PostgreSQL for all other data, versioned with Alembic migrations.
 - Clean split between Next.js frontend and FastAPI backend.
 
@@ -301,7 +302,7 @@ These paths start with `/workspaces/{workspace_id}`:
 | `/chat` | POST | Ask a question; the answer is streamed as server-sent events |
 | `/chat/sessions` | GET | List chat sessions |
 | `/chat/sessions/{session_id}` | PATCH, DELETE | Rename or delete chat session |
-| `/chat/sessions/{session_id}/messages` | GET | Read chat messages |
+| `/chat/sessions/{session_id}/messages` | GET | Read chat messages and the sources of each answer |
 
 ## Usage Flow
 
@@ -346,6 +347,12 @@ Measure how often the search finds the right pages. This needs Docker, calls the
 
 ```bash
 uv run python -m evals.retrieval
+```
+
+Measure whether the answers cite the right pages. This needs Docker, calls the real `CHAT_MODEL` and `EMBED_MODEL` and costs a few cents:
+
+```bash
+uv run python -m evals.citations
 ```
 
 Production frontend build:
