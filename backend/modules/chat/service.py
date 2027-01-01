@@ -1,8 +1,9 @@
 """Answer a question from the documents in a workspace."""
 
+import asyncio
 import logging
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Coroutine
 from dataclasses import asdict
 from typing import Annotated
 from uuid import UUID
@@ -31,7 +32,7 @@ from backend.ai.rag.retrieval import (
 from backend.core.db import SessionDep, open_session
 from backend.infra.checkpoints import get_checkpointer
 from backend.infra.llm import LLMUnavailable
-from backend.infra.usage import start_recording
+from backend.infra.usage import look_up_unfinished, start_recording
 from backend.modules.chat.models import ChatSession
 from backend.modules.chat.repository import ChatRepository
 from backend.modules.chat.schemas import ChatMessageRecord, Source, Step
@@ -40,6 +41,9 @@ from backend.modules.usage.service import save_chat_usage
 logger = logging.getLogger(__name__)
 
 _MAX_TITLE_CHARS = 80
+
+# asyncio itself does not keep background tasks alive.
+_background: set[asyncio.Task] = set()
 
 
 class ChatSessionNotFound(Exception):
@@ -134,10 +138,20 @@ async def stream_answer(
     calls = start_recording()
     started = time.monotonic()
     steps: list[dict] = []
+    is_counted = False
 
     async def save_usage(status: str) -> None:
+        nonlocal is_counted
         latency_ms = round((time.monotonic() - started) * 1000)
-        await save_chat_usage(workspace_id, session_id, calls, latency_ms, status)
+        if any(call.unfinished_id for call in calls):
+            _run_later(save_when_known(status, latency_ms))  # Nobody should have to wait for this
+        else:
+            await save_chat_usage(workspace_id, session_id, calls, latency_ms, status)
+        is_counted = True
+
+    async def save_when_known(status: str, latency_ms: int) -> None:
+        known = await look_up_unfinished(calls)
+        await save_chat_usage(workspace_id, session_id, known, latency_ms, status)
 
     def add_step(kind: str, text: str = "") -> dict:
         steps.append(Step(kind=kind, text=text).model_dump())
@@ -147,11 +161,17 @@ async def stream_answer(
         """All the steps so far, so the browser does not have to put them together."""
         return {"type": "steps", "steps": [step.copy() for step in steps]}
 
-    yield {"type": "session", "session_id": str(session_id)}
+    agent = run_chat_agent(
+        question, history, library, checkpointer=get_checkpointer(), session_id=session_id
+    )
+
+    async def stop_and_save() -> None:
+        await agent.aclose()
+        if calls:  # Otherwise nothing was spent
+            await save_usage("failed")
+
     try:
-        agent = run_chat_agent(
-            question, history, library, checkpointer=get_checkpointer(), session_id=session_id
-        )
+        yield {"type": "session", "session_id": str(session_id)}
         async for event in agent:
             match event:
                 case Recalling():
@@ -183,6 +203,11 @@ async def stream_answer(
                     yield {"type": "sources", "sources": sources}
                     yield {"type": "done"}
         return
+    except (asyncio.CancelledError, GeneratorExit):
+        # The user left. This code is being cancelled and can no longer wait for the database.
+        if not is_counted:
+            _run_later(stop_and_save())
+        raise
     except SearchUnavailable:
         logger.exception("Search failed")
         error_code = "search_unavailable"
@@ -194,3 +219,9 @@ async def stream_answer(
         error_code = "internal"
     await save_usage("failed")
     yield {"type": "error", "code": error_code}
+
+
+def _run_later(work: Coroutine) -> None:
+    task = asyncio.create_task(work)
+    _background.add(task)
+    task.add_done_callback(_background.discard)

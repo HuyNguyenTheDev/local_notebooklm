@@ -15,6 +15,7 @@ Local NotebookLM is a self-hosted document Q&A app inspired by NotebookLM. It le
 - Persistent chat sessions and chat history per workspace.
 - The assistant remembers the passages it found last, so follow-up questions need no new search.
 - Token usage page: tokens, real cost, speed and success rate per task and model, with CSV export.
+- Optional spending limit per user for any 24 hours (`DAILY_BUDGET_USD`).
 - Hybrid search in Qdrant: by meaning (vectors) and by exact words (BM25), with a measured quality.
 - Choose which documents a question is about, or search all of them.
 - Ask for a detail, or for a summary of a whole document. Very long documents are read in part, and the answer says how far.
@@ -181,7 +182,7 @@ Both ways need an [OpenRouter](https://openrouter.ai/settings/keys) API key and 
 
 Create a root `.env` from `.env.example`.
 
-The file explains each value. The API does not start without `POSTGRES_PASSWORD` and `JWT_SECRET`; `OPENROUTER_API_KEY` is needed to process files and chat, and the `R2_` values are needed to upload. Set `CHAT_MODEL` to change the chat model.
+The file explains each value. The API does not start without `POSTGRES_PASSWORD` and `JWT_SECRET`; `OPENROUTER_API_KEY` is needed to process files and chat, and the `R2_` values are needed to upload. Set `CHAT_MODEL` to change the chat model. Set `DAILY_BUDGET_USD` to limit what each user may spend on AI in any 24 hours; without it there is no limit.
 
 Create the R2 API token with "Object Read & Write" permission for this one bucket. The browser uploads directly to the bucket, so add this CORS policy in the bucket settings:
 
@@ -302,7 +303,7 @@ These paths start with `/workspaces/{workspace_id}`:
 | `/documents/{document_id}` | GET, PATCH, DELETE | Read parsed text, rename, delete |
 | `/documents/{document_id}/chunks` | GET | List generated chunks |
 | `/documents/{document_id}/retry` | POST | Process a failed file again |
-| `/chat` | POST | Ask a question; the answer is streamed as server-sent events |
+| `/chat` | POST | Ask a question; the answer is streamed as server-sent events. HTTP 429 if the spending limit is reached |
 | `/chat/sessions` | GET | List chat sessions |
 | `/chat/sessions/{session_id}` | PATCH, DELETE | Rename or delete chat session |
 | `/chat/sessions/{session_id}/messages` | GET | Read chat messages, with the steps and the sources of each answer |

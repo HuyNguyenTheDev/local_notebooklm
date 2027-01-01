@@ -655,7 +655,7 @@ Mọi URL dữ liệu bắt đầu bằng `/workspaces/{workspace_id}` và đi q
 
 `evals/golden.jsonl` có sẵn 10 câu không có đáp án trong tài liệu, dùng để kiểm tra agent có biết nói 'không tìm thấy' hay không.
 
-Còn lại, làm theo thứ tự này: hạn mức token, Langfuse.
+Còn lại: Langfuse.
 
 ### 4.1 Agent bằng LangGraph (đã làm)
 
@@ -773,13 +773,17 @@ config = {
 - Trace chứa cả câu hỏi lẫn nội dung tài liệu. Dùng tham số `mask` của `Langfuse(...)` để che dữ liệu nhạy cảm, và nói rõ với user là bạn dùng dịch vụ này.
 - Langfuse lỗi thì chat vẫn phải chạy.
 
-### 4.8 Hạn mức token
+### 4.8 Hạn mức chi tiêu (đã làm)
 
-Bảng `usage_events` và trang `/usage` đã có từ [Giai đoạn 2](phases/phase-2-upload-worker.md). Còn lại là hạn mức.
+Mặc định **không giới hạn**. Đặt `DAILY_BUDGET_USD` trong `.env` để giới hạn số tiền mỗi người dùng được tiêu trong 24 giờ gần nhất, tính trên mọi workspace.
+
+- **Tính bằng tiền, không bằng token**, vì token đầu vào, đầu ra và token từ cache có giá khác nhau.
+- `check_budget` (`backend/modules/usage/dependencies.py`) cộng chi phí trong bảng `usage_events` **trước** khi lưu câu hỏi và gọi LLM. Hết hạn mức thì trả HTTP 429.
+- Xử lý tài liệu được tính vào hạn mức nhưng không bị chặn, vì rất rẻ.
+- **Người dùng rời đi giữa chừng vẫn bị tính.** OpenRouter chỉ gửi chi phí ở cuối câu trả lời, nên app giữ lại ID của câu bị ngắt rồi hỏi lại qua `GET /generation`. Phần này mới thử với API giả.
+- Chi phí chỉ biết sau khi trả lời xong, nên câu cuối hoặc vài câu gửi cùng lúc có thể vượt hạn mức một chút.
 
 Langfuse để **phân tích**, còn `usage_events` để **áp hạn mức**. Hạn mức không được phụ thuộc vào dịch vụ theo dõi.
-
-Một câu hỏi có thể gọi LLM nhiều lần; `backend/infra/usage.py` đã cộng đủ token và chi phí thật của các lần đó. Kiểm tra hạn mức **trước** khi gọi LLM, và trả HTTP 429 khi hết.
 
 ### Xong khi
 
@@ -970,7 +974,7 @@ Thứ tự nên làm: tóm tắt → flashcard → study guide. Mỗi skill gồ
 
 - Đăng nhập: giới hạn theo IP và theo email.
 - Chat, tạo artifact: giới hạn theo user, đếm trong Redis.
-- Token mỗi ngày: tính từ `usage_events`.
+- Chi phí mỗi ngày: đã có `DAILY_BUDGET_USD` (mục 4.8). Khi cho người khác dùng thì phải đặt giá trị này.
 - Đặt cả giới hạn chi tiêu trong trang quản lý OpenRouter, làm lớp bảo vệ cuối.
 
 ### 6.4 Deploy

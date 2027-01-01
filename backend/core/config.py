@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     openrouter_api_key: str = ""
     chat_model: str = "anthropic/claude-haiku-5.5"
     embed_model: str = "BAAI/bge-m3"
+    # What each user may spend on AI in any 24 hours, in US dollars. 0 means no limit.
+    daily_budget_usd: float = Field(default=0, ge=0)
     openrouter_site_url: str = ""
     openrouter_site_name: str = ""
 

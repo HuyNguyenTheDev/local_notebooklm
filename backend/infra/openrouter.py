@@ -25,6 +25,17 @@ async def post(path: str, payload: dict) -> dict:
         return _reject_provider_error(response.json())
 
 
+async def get_generation(generation_id: str) -> dict:
+    """Look up what an earlier answer used and cost. This is free."""
+    with _translate_errors():
+        async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
+            response = await client.get(
+                f"{_BASE_URL}/generation", params={"id": generation_id}, headers=_headers()
+            )
+        response.raise_for_status()
+        return _reject_provider_error(response.json())["data"]
+
+
 async def stream(path: str, payload: dict) -> AsyncIterator[dict]:
     """Send one request and yield each JSON chunk of the answer as it arrives."""
     with _translate_errors():

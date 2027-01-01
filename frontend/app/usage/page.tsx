@@ -96,6 +96,7 @@ export default function UsagePage() {
 
       {report && (
         <>
+          {report.budget && <Budget budget={report.budget} />}
           <Summary report={report} />
           <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <div className={`${CARD} lg:col-span-2`}>
@@ -138,6 +139,26 @@ export default function UsagePage() {
         </>
       )}
     </div>
+  );
+}
+
+function Budget({ budget }: { budget: NonNullable<UsageReport["budget"]> }) {
+  const { t } = useUi();
+  const share = Math.min(budget.spent_usd / budget.limit_usd, 1) * 100;
+  const isUsedUp = share === 100;
+  return (
+    <section className={CARD}>
+      <div className="flex items-center justify-between gap-3 text-sm">
+        <h2 className="font-semibold text-on-surface">{t("usageBudget")}</h2>
+        <span className="font-bold text-on-surface">
+          {formatCost(budget.spent_usd)} / {formatCost(budget.limit_usd)}
+        </span>
+      </div>
+      <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-surface-container-low dark:bg-slate-700">
+        <div className={`h-full rounded-full ${isUsedUp ? "bg-error" : "bg-primary"}`} style={{ width: `${share}%` }} />
+      </div>
+      {isUsedUp && <p className="mt-2 text-xs text-error">{t("usageBudgetUsedUp")}</p>}
+    </section>
   );
 }
 

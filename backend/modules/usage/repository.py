@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import Date, Row, cast, func, select
@@ -30,6 +31,12 @@ class UsageRepository:
             .label("chat_latency_ms"),
         ).where(*_in_period(user_id, start, end))
         return (await self.session.execute(statement)).one()
+
+    async def cost_since(self, user_id: UUID, start: datetime) -> Decimal:
+        statement = select(func.coalesce(func.sum(UsageEvent.cost_usd), 0)).where(
+            UsageEvent.user_id == user_id, UsageEvent.created_at >= start
+        )
+        return await self.session.scalar(statement)
 
     async def daily(
         self, user_id: UUID, start: datetime, end: datetime, utc_offset: timedelta

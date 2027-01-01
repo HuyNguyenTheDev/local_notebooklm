@@ -20,6 +20,7 @@ The next question starts with them, so the model does not have to look them up a
 import json
 import logging
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 from dataclasses import dataclass, field
 from itertools import accumulate
 from typing import Annotated, TypedDict
@@ -291,17 +292,19 @@ async def run_chat_agent(
         "reads": 0,
     }
     # "custom" is what the steps write, "values" is the whole state after each step.
-    async for mode, data in build_graph(checkpointer).astream(
+    steps = build_graph(checkpointer).astream(
         state,
         {"configurable": {"thread_id": str(session_id)}},
         context=AgentContext(library),
         stream_mode=["custom", "values"],
         durability="exit" if checkpointer else None,  # Save once, at the end
-    ):
-        if mode == "custom":
-            yield data
-        else:
-            state = data
+    )
+    async with aclosing(steps):  # Stops the model at once when the user leaves
+        async for mode, data in steps:
+            if mode == "custom":
+                yield data
+            else:
+                state = data
 
     text = state["messages"][-1].get("content")
     if not text:

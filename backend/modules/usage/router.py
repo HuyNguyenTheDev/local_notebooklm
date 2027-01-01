@@ -10,6 +10,7 @@ from sqlalchemy import Row
 
 from backend.core.config import get_settings
 from backend.modules.auth.dependencies import CurrentUser
+from backend.modules.usage.dependencies import BudgetDep
 from backend.modules.usage.repository import UsageRepository
 from backend.modules.usage.schemas import DailyUsage, UsageReport, UsageRun
 
@@ -43,13 +44,16 @@ PeriodDep = Annotated[Period, Depends(get_period)]
 
 
 @router.get("", response_model=UsageReport)
-async def get_usage(user: CurrentUser, usage: UsageRepositoryDep, period: PeriodDep) -> dict:
+async def get_usage(
+    user: CurrentUser, usage: UsageRepositoryDep, period: PeriodDep, budget: BudgetDep
+) -> dict:
     start, end = period.start, period.end
     daily = await usage.daily(user.id, start, end, period.utc_offset)
     first_day = (start + period.utc_offset).date()
     days = [first_day + timedelta(days=number) for number in range(period.days)]
     return {
         "chat_model": get_settings().chat_model,
+        "budget": budget,
         "totals": await usage.totals(user.id, start, end),
         "previous": await usage.totals(user.id, start - timedelta(days=period.days), start),
         "daily": [

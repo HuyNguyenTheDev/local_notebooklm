@@ -17,6 +17,7 @@ from backend.modules.chat.schemas import (
     ChatSessionUpdate,
 )
 from backend.modules.chat.service import ChatService, ChatSessionNotFound, stream_answer
+from backend.modules.usage.dependencies import check_budget
 from backend.modules.workspaces.dependencies import CurrentWorkspace
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/chat", tags=["chat"])
@@ -36,7 +37,7 @@ async def get_chat_session(
 ChatSessionDep = Annotated[ChatSession, Depends(get_chat_session)]
 
 
-@router.post("", response_class=StreamingResponse)
+@router.post("", response_class=StreamingResponse, dependencies=[Depends(check_budget)])
 async def ask_question(
     workspace: CurrentWorkspace, body: ChatRequest, chat: Annotated[ChatService, Depends()]
 ) -> StreamingResponse:

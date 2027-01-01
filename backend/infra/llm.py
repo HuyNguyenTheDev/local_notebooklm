@@ -43,9 +43,11 @@ async def stream_message(
     tool_calls: dict[int, dict] = {}
     reasoning: dict[int, dict] = {}
     usage: dict = {}
+    generation_id = None
     try:
         async for chunk in openrouter.stream("/chat/completions", payload):
             usage = chunk.get("usage") or usage
+            generation_id = chunk.get("id") or generation_id
             delta = chunk["choices"][0]["delta"] if chunk.get("choices") else {}
             if piece := delta.get("content"):
                 text += piece
@@ -60,8 +62,11 @@ async def stream_message(
     except (openrouter.OpenRouterError, LookupError, TypeError) as exc:
         logger.exception("LLM request failed")
         raise LLMUnavailable from exc
+    finally:
+        # Also when the user leaves. The usage comes last, so then only the ID is known.
+        if usage or generation_id:
+            record("chat", usage, unfinished_id=None if usage else generation_id)
 
-    record("chat", usage)
     logger.info(
         "LLM %s used %s input tokens (%s from the cache) and %s output tokens",
         model,

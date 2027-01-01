@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
-import { ChatErrorCode, ChatMessage, getChatMessages, Source, Step, streamChat } from "@/lib/api";
+import { ApiError, ChatErrorCode, ChatMessage, getChatMessages, Source, Step, streamChat } from "@/lib/api";
 import { useUi } from "@/lib/ui";
 import MessageBubble from "@/components/MessageBubble";
 
@@ -185,8 +185,9 @@ export default function ChatBox({
       if (!finished) addAnswer(t("chatErrorInternal")); // The connection was lost
     } catch (err) {
       if (controller.signal.aborted) return;
-      console.error(err);
-      addAnswer(t("chatErrorInternal"));
+      const isOverBudget = err instanceof ApiError && err.status === 429;
+      if (!isOverBudget) console.error(err);
+      addAnswer(t(isOverBudget ? "chatErrorBudget" : "chatErrorInternal"));
     } finally {
       // Another question may already be running if the user switched chats.
       if (requestRef.current === controller) {

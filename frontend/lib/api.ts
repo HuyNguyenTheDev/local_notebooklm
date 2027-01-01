@@ -111,6 +111,8 @@ type UsageFeature = "chat" | "search" | "ingest";
 
 export type UsageReport = {
   chat_model: string;
+  /** For the last 24 hours. Null if there is no limit. */
+  budget: { limit_usd: number; spent_usd: number } | null;
   totals: UsageTotals;
   previous: UsageTotals;
   daily: DailyUsage[];
