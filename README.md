@@ -232,9 +232,11 @@ local_notebooklm/
 │   │   ├── workspaces/          # Also the permission check for everything inside
 │   │   ├── documents/           # Upload, and the jobs that process the files
 │   │   ├── chat/
+│   │   ├── study/               # Mind maps: the job that creates them, and their endpoints
 │   │   └── usage/               # Tokens and cost of every AI run, and the spending limit
 │   ├── ai/
 │   │   ├── agents/              # Chat agent: decides when to search the documents
+│   │   ├── workflows/           # Fixed steps that turn documents into a mind map
 │   │   ├── prompts/             # Instructions for the models
 │   │   └── rag/                 # Parsing, chunking, retrieval, citations
 │   ├── infra/                   # OpenRouter, Qdrant, agent memory, traces, file storage, job queue
@@ -277,7 +279,7 @@ All settings are in the root `.env`, and [.env.example](.env.example) explains e
 | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Uploading files |
 | `CHAT_MODEL`, `EMBED_MODEL` | Choosing other models |
 | `DAILY_BUDGET_USD` | Limiting what each user may spend on AI in any 24 hours. Without it there is no limit |
-| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` | Sending a trace of every question to Langfuse: names of steps, numbers and IDs, but no texts |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` | Sending a trace of every question and mind map to Langfuse: names of steps, numbers and IDs, but no texts |
 | `LANGFUSE_SEND_CONTENT` | Adding questions, answers and passages to the traces |
 
 > [!WARNING]
@@ -346,6 +348,10 @@ These paths start with `/workspaces/{workspace_id}`:
 | `/chat/sessions` | GET | List chat sessions |
 | `/chat/sessions/{session_id}` | PATCH, DELETE | Rename or delete chat session |
 | `/chat/sessions/{session_id}/messages` | GET | Read chat messages, with the steps and the sources of each answer |
+| `/artifacts` | POST | Create a mind map in the background: `{"kind": "mindmap", "input": {"language": "en"}}`. It has no page in the app yet. HTTP 429 if the spending limit is reached |
+| `/artifacts` | GET | List mind maps with their status and progress |
+| `/artifacts/{artifact_id}` | GET, DELETE | Read a mind map with its sources, or delete it |
+| `/artifacts/{artifact_id}/retry` | POST | Try a failed one again |
 
 </details>
 

@@ -1,8 +1,14 @@
-"""Chat model client: streams messages, including tool calls, through OpenRouter."""
+"""Chat model client, through OpenRouter.
+
+`stream_message` is for the chat, where the user reads along. `complete` is for workflows, where
+the code needs an answer in a fixed format.
+"""
 
 import logging
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+
+from pydantic import BaseModel, ValidationError
 
 from backend.core.config import get_settings
 from backend.infra import openrouter
@@ -85,6 +91,45 @@ async def stream_message(
         # The model needs its own reasoning back to continue after a tool call.
         message["reasoning_details"] = list(reasoning.values())
     yield message
+
+
+async def complete[T: BaseModel](messages: list[dict], schema: type[T]) -> T:
+    """Return the whole answer, in the format of `schema`.
+
+    Only the format is certain. Whether the content makes sense is for the caller to check.
+    """
+    model = get_settings().chat_model
+    payload = {
+        "model": model,
+        "messages": messages,
+        "max_tokens": _MAX_OUTPUT_TOKENS,
+        "reasoning": {"effort": "low"},
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+                "name": schema.__name__,
+                "strict": True,
+                "schema": schema.model_json_schema(),
+            },
+        },
+        # Some providers of the same model would ignore the format.
+        "provider": {"require_parameters": True},
+    }
+    with trace_step("call_model", "generation", model=model, input=messages) as step:
+        try:
+            response = await openrouter.post("/chat/completions", payload)
+            usage = response.get("usage") or {}
+            record("chat", usage)
+            content = response["choices"][0]["message"]["content"] or ""
+            step.update(output=content, **_describe_usage(usage))
+            return schema.model_validate_json(content)
+        except (openrouter.OpenRouterError, LookupError, TypeError) as exc:
+            logger.exception("LLM request failed")
+            raise LLMUnavailable from exc
+        except ValidationError as exc:
+            # For example an answer that was cut off. The error would quote the documents.
+            logger.warning("The model did not answer in the format %s", schema.__name__)
+            raise LLMUnavailable from exc
 
 
 def _cache_instructions(messages: list[dict], model: str) -> list[dict]:

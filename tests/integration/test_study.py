@@ -1,0 +1,296 @@
+from datetime import timedelta
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import func, update
+
+from backend.ai.workflows.mindmap import Branch, Idea, Ideas, Tree
+from backend.core.config import get_settings
+from backend.core.db import open_session
+from backend.infra.llm import LLMUnavailable
+from backend.modules.study import run as job
+from backend.modules.study import tasks
+from backend.modules.study.models import Artifact
+from tests.integration.conftest import create_mindmap, create_workspace, upload
+
+MODEL = "backend.ai.workflows.mindmap.complete"
+
+
+def status(client, mindmap):
+    data = client.get(mindmap).json()
+    return data["status"], data["error_code"]
+
+
+def study_runs(client):
+    runs = client.get("/usage/runs").json()
+    return [(run["title"], run["status"]) for run in runs if run["feature"] == "study"]
+
+
+@pytest.fixture
+def documents(client, workspace):
+    return upload(client, workspace, ("cats.txt", "Cats sleep."), ("dogs.md", "Dogs bark."))
+
+
+@pytest.fixture
+def time_passes(run):
+    """Pretend that every artifact has been in its current state for a while."""
+
+    async def change(delta):
+        async with open_session() as session, session.begin():
+            await session.execute(
+                update(Artifact).values(next_check_at=Artifact.next_check_at - delta)
+            )
+
+    return lambda **delta: run(change, timedelta(**delta))
+
+
+@pytest.fixture
+def queue_is_down(monkeypatch):
+    with monkeypatch.context() as patch:
+
+        async def lose(_artifact_id):
+            pass
+
+        patch.setattr(tasks, "enqueue_run", lose)
+        yield patch
+
+
+@pytest.fixture
+def model_is_down(monkeypatch):
+    with monkeypatch.context() as patch:
+
+        async def fail(_messages, _schema):
+            raise LLMUnavailable
+
+        patch.setattr(MODEL, fail)
+        yield patch
+
+
+def test_a_mind_map_of_two_documents(client, workspace, documents, mindmap_calls):
+    mindmap = create_mindmap(client, workspace, language="en")
+
+    data = client.get(mindmap).json()
+    assert (data["status"], data["title"], data["progress"]) == ("done", "Animals", None)
+    content = data["content"]
+    assert (content["passages_read"], content["passages_total"]) == (2, 2)
+    [branch] = content["branches"]
+    assert [idea["title"] for idea in branch["children"]] == ["Idea 1", "Idea 2"]
+    sources = [data["sources"][idea["passage_ids"][0]] for idea in branch["children"]]
+    assert [(source["filename"], source["content"]) for source in sources] == [
+        ("cats.txt", "Cats sleep."),
+        ("dogs.md", "Dogs bark."),
+    ]
+
+    # Both documents are short, so they are read together.
+    assert [schema for schema, _ in mindmap_calls] == ["Ideas", "Tree"]
+    assert "Write all titles in English." in mindmap_calls[0][1]
+    assert study_runs(client) == [("Animals", "completed")]
+    [preview] = client.get(f"{workspace}/artifacts").json()
+    assert (preview["id"], preview["kind"]) == (data["id"], "mindmap")
+
+
+def test_long_documents_are_read_in_sections(client, workspace, mindmap_calls, monkeypatch):
+    # The fake embedding API counts ten tokens in every passage.
+    monkeypatch.setattr("backend.ai.workflows.sections._MAX_SECTION_TOKENS", 20)
+    upload(client, workspace, *((f"{n}.txt", f"{n} " + "word " * 5000) for n in range(2)))
+
+    mindmap = create_mindmap(client, workspace)
+
+    ideas = [text for schema, text in mindmap_calls if schema == "Ideas"]
+    assert len(ideas) > 1
+    tree = mindmap_calls[-1][1]
+    assert tree.index("from 0.txt") < tree.rindex("from 1.txt")  # In reading order
+    assert status(client, mindmap) == ("done", None)
+
+
+def test_only_the_chosen_documents_are_used(client, workspace, documents, mindmap_calls):
+    create_mindmap(client, workspace, document_ids=[documents[1]["id"]])
+
+    assert "Dogs bark." in mindmap_calls[0][1]
+    assert "Cats" not in mindmap_calls[0][1]
+
+
+def test_a_source_disappears_with_its_document(client, workspace, documents, mindmap_calls):
+    mindmap = create_mindmap(client, workspace)
+    client.delete(f"{workspace}/documents/{documents[0]['id']}")
+
+    data = client.get(mindmap).json()
+    assert len(data["content"]["branches"][0]["children"]) == 2
+    assert [source["filename"] for source in data["sources"].values()] == ["dogs.md"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"kind": "poem"},
+        {"kind": "mindmap", "input": {"language": "xx"}},
+        {"kind": "mindmap", "input": {"document_ids": []}},
+    ],
+)
+def test_wrong_choices_are_refused(client, workspace, documents, body):
+    assert client.post(f"{workspace}/artifacts", json=body).status_code == 422
+
+
+def test_without_a_document_nothing_is_created(client, workspace, documents):
+    empty = create_workspace(client)
+    for input in ({}, {"document_ids": [documents[0]["id"]]}):  # Of another workspace
+        response = client.post(f"{empty}/artifacts", json={"kind": "mindmap", "input": input})
+        assert response.status_code == 409
+    assert client.get(f"{empty}/artifacts").json() == []
+
+
+def test_a_user_without_budget_cannot_create(
+    client, workspace, documents, mindmap_calls, monkeypatch
+):
+    mindmap = create_mindmap(client, workspace)
+    monkeypatch.setattr(get_settings(), "daily_budget_usd", 0.001)
+    mindmap_calls.clear()
+
+    body = {"kind": "mindmap"}
+    assert client.post(f"{workspace}/artifacts", json=body).status_code == 429
+    assert client.post(f"{mindmap}/retry").status_code == 429
+    assert mindmap_calls == []
+
+
+def test_deleting_keeps_the_cost(client, workspace, documents, mindmap_calls):
+    mindmap = create_mindmap(client, workspace)
+
+    assert client.delete(mindmap).status_code == 204
+
+    assert client.get(mindmap).status_code == 404
+    assert study_runs(client) == [(None, "completed")]
+
+
+# Mistakes of the model
+
+
+def test_a_wrong_tree_is_arranged_again(client, workspace, documents, monkeypatch):
+    sent = []
+
+    async def complete(messages, schema):
+        if schema is Ideas:
+            # Passage 9 does not exist, so only the first idea has a source.
+            good, bad = Idea(title="Good", evidence=[1, 9]), Idea(title="Bad", evidence=[9])
+            return Ideas(ideas=[good, bad])
+        sent.append(messages.copy())
+        numbers = [1, 1, 5] if len(sent) == 1 else [1]
+        return Tree(title="T", branches=[Branch(title="B", ideas=numbers, groups=[])])
+
+    monkeypatch.setattr(MODEL, complete)
+    mindmap = create_mindmap(client, workspace)
+
+    [branch] = client.get(mindmap).json()["content"]["branches"]
+    assert [(idea["title"], len(idea["passage_ids"])) for idea in branch["children"]] == [
+        ("Good", 1)
+    ]
+    assert len(sent) == 2
+    assert "do not exist: [5]" in sent[1][-1]["content"]
+
+
+def test_documents_without_ideas_fail_at_once(client, workspace, documents, monkeypatch):
+    async def complete(_messages, _schema):
+        return Ideas(ideas=[])
+
+    monkeypatch.setattr(MODEL, complete)
+
+    assert status(client, create_mindmap(client, workspace)) == ("failed", "no_ideas")
+
+
+# Failures and recovery
+
+
+def test_a_failure_is_tried_again_and_then_given_up(
+    client, workspace, run, documents, time_passes, model_is_down, mindmap_calls, monkeypatch
+):
+    async def fail(_messages, _schema):
+        raise LLMUnavailable
+
+    with monkeypatch.context() as patch:
+        patch.setattr(MODEL, fail)
+        mindmap = create_mindmap(client, workspace)
+        run(tasks.requeue)
+        assert status(client, mindmap) == ("pending", None)  # Too early to try again
+        assert client.post(f"{mindmap}/retry").status_code == 409
+
+        time_passes(minutes=2)
+        run(tasks.requeue)
+        assert status(client, mindmap) == ("failed", "processing_failed")
+
+    assert client.post(f"{mindmap}/retry").status_code == 202
+    assert status(client, mindmap) == ("done", None)
+
+
+def test_a_lost_job_is_queued_again(
+    client, workspace, run, documents, time_passes, queue_is_down, mindmap_calls
+):
+    mindmap = create_mindmap(client, workspace)
+    assert status(client, mindmap) == ("pending", None)
+    queue_is_down.undo()
+
+    time_passes(minutes=11)
+    run(tasks.requeue)
+
+    assert status(client, mindmap) == ("done", None)
+
+
+def test_a_duplicate_job_does_nothing(client, workspace, run, documents, mindmap_calls):
+    mindmap = create_mindmap(client, workspace)
+    mindmap_calls.clear()
+
+    run(job.run_artifact, client.get(mindmap).json()["id"])
+    run(job.run_artifact, uuid4())
+
+    assert mindmap_calls == []
+
+
+@pytest.mark.parametrize(
+    "attempts, expected", [(1, ("done", None)), (2, ("failed", "processing_failed"))]
+)
+def test_a_worker_that_died_is_replaced(
+    client, workspace, run, documents, time_passes, mindmap_calls, queue_is_down, attempts, expected
+):
+    mindmap = create_mindmap(client, workspace)
+    queue_is_down.undo()
+
+    async def die():
+        async with open_session() as session, session.begin():
+            await session.execute(
+                update(Artifact).values(
+                    status="processing", attempts=attempts, next_check_at=func.now()
+                )
+            )
+
+    run(die)
+    time_passes(minutes=1)
+    run(tasks.requeue)
+
+    assert status(client, mindmap) == expected
+
+
+def test_deleting_while_processing_stops_the_model(
+    client, workspace, documents, mindmap_calls, monkeypatch
+):
+    original = job.ArtifactRepository.set_progress
+    steps = []
+
+    async def delete_first(self, artifact, progress):
+        steps.append(progress["step"])
+        if progress["step"] == "arranging":
+            async with open_session() as session, session.begin():
+                await job.ArtifactRepository(session).delete(artifact)
+        return await original(self, artifact, progress)
+
+    monkeypatch.setattr(job.ArtifactRepository, "set_progress", delete_first)
+    mindmap = create_mindmap(client, workspace)
+
+    assert steps == ["reading", "arranging"]
+    assert client.get(mindmap).status_code == 404
+    assert study_runs(client) == [(None, "failed")]  # The first call was already paid for
+
+
+def test_a_trace_has_no_text_of_the_documents(client, workspace, documents, mindmap_calls, traces):
+    mindmap = create_mindmap(client, workspace)
+
+    [trace] = [step for step in traces() if step.name == "create_mindmap"]
+    assert trace.attributes["session.id"] == mindmap.rsplit("/", 1)[1]
+    assert "Cats" not in str([dict(step.attributes) for step in traces()])

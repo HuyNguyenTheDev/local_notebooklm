@@ -110,7 +110,7 @@ type UsageTotals = {
 
 export type DailyUsage = { day: string; input_tokens: number; output_tokens: number };
 
-type UsageFeature = "chat" | "search" | "ingest";
+type UsageFeature = "chat" | "search" | "ingest" | "study";
 
 export type UsageReport = {
   chat_model: string;

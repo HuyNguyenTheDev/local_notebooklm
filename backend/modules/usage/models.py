@@ -9,15 +9,16 @@ from backend.core.db import Base
 
 
 class UsageEvent(Base):
-    """What one model used in one run. A run answers a question or processes a document.
+    """What one model used in one run. A run answers a question, processes a document
+    or creates something to study with.
 
-    Deleting a workspace, document or chat keeps the event, because the money is already spent.
+    Deleting any of these, or the workspace, keeps the event, because the money is already spent.
     """
 
     __tablename__ = "usage_events"
     __table_args__ = (
         # A question has a "chat" event, and a "search" event if the documents were searched.
-        CheckConstraint("feature IN ('chat', 'search', 'ingest')", name="feature"),
+        CheckConstraint("feature IN ('chat', 'search', 'ingest', 'study')", name="feature"),
         CheckConstraint("status IN ('completed', 'failed')", name="status"),
         Index(None, "user_id", "created_at"),
     )
@@ -32,6 +33,9 @@ class UsageEvent(Base):
     )
     chat_session_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("chat_sessions.id", ondelete="SET NULL"), index=True
+    )
+    artifact_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("artifacts.id", ondelete="SET NULL"), index=True
     )
     feature: Mapped[str] = mapped_column(Text)
     model: Mapped[str] = mapped_column(Text)

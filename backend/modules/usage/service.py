@@ -10,6 +10,7 @@ from backend.core.db import open_session
 from backend.infra.usage import ModelCall
 from backend.modules.chat.models import ChatSession
 from backend.modules.documents.models import Document
+from backend.modules.study.models import Artifact
 from backend.modules.usage.models import UsageEvent
 from backend.modules.workspaces.models import Workspace
 
@@ -34,6 +35,14 @@ async def save_ingest_usage(
 ) -> None:
     source = {"document_id": select(Document.id).where(Document.id == document_id)}
     event = _event("ingest", get_settings().embed_model, calls, latency_ms, status)
+    await _save(workspace_id, [event], source)
+
+
+async def save_study_usage(
+    workspace_id: UUID, artifact_id: UUID, calls: list[ModelCall], latency_ms: int, status: str
+) -> None:
+    source = {"artifact_id": select(Artifact.id).where(Artifact.id == artifact_id)}
+    event = _event("study", get_settings().chat_model, calls, latency_ms, status)
     await _save(workspace_id, [event], source)
 
 
@@ -64,7 +73,7 @@ async def _save(workspace_id: UUID, events: list[UsageEvent], source: dict) -> N
                 event.user_id = owner_id
                 event.workspace_id = workspace_id
                 for column, query in source.items():
-                    # Empty if the user deleted the document or chat in the meantime
+                    # Empty if the user deleted it in the meantime
                     setattr(event, column, await session.scalar(query))
             session.add_all(events)
     except Exception:

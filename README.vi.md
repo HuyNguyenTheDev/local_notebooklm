@@ -232,9 +232,11 @@ local_notebooklm/
 │   │   ├── workspaces/          # Kèm kiểm tra quyền cho mọi thứ bên trong
 │   │   ├── documents/           # Tải file lên, và các job xử lý file
 │   │   ├── chat/
+│   │   ├── study/               # Mindmap: job tạo ra chúng, và các endpoint
 │   │   └── usage/               # Token và chi phí của mỗi lần chạy AI, và hạn mức
 │   ├── ai/
 │   │   ├── agents/              # Agent chat: quyết định khi nào tìm trong tài liệu
+│   │   ├── workflows/           # Các bước cố định để tạo mindmap từ tài liệu
 │   │   ├── prompts/             # Chỉ dẫn cho model
 │   │   └── rag/                 # Đọc file, chia đoạn, tìm kiếm, trích dẫn
 │   ├── infra/                   # OpenRouter, Qdrant, trí nhớ của agent, trace, lưu file, hàng đợi
@@ -277,7 +279,7 @@ Mọi cài đặt nằm trong `.env` ở thư mục gốc, và [.env.example](.e
 | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Tải file lên |
 | `CHAT_MODEL`, `EMBED_MODEL` | Chọn model khác |
 | `DAILY_BUDGET_USD` | Giới hạn số tiền AI mỗi người dùng được tiêu trong 24 giờ bất kỳ. Để trống thì không giới hạn |
-| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` | Gửi trace của mỗi câu hỏi lên Langfuse: tên bước, con số và ID, không có nội dung |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` | Gửi trace của mỗi câu hỏi và mindmap lên Langfuse: tên bước, con số và ID, không có nội dung |
 | `LANGFUSE_SEND_CONTENT` | Thêm câu hỏi, câu trả lời và đoạn tài liệu vào trace |
 
 > [!WARNING]
@@ -346,6 +348,10 @@ Các đường dẫn sau bắt đầu bằng `/workspaces/{workspace_id}`:
 | `/chat/sessions` | GET | Liệt kê phiên chat |
 | `/chat/sessions/{session_id}` | PATCH, DELETE | Đổi tên hoặc xóa phiên chat |
 | `/chat/sessions/{session_id}/messages` | GET | Xem tin nhắn, kèm các bước và nguồn của mỗi câu trả lời |
+| `/artifacts` | POST | Tạo mindmap chạy nền: `{"kind": "mindmap", "input": {"language": "vi"}}`. Chưa có giao diện trong app. Trả về HTTP 429 nếu đã hết hạn mức |
+| `/artifacts` | GET | Liệt kê mindmap, kèm trạng thái và tiến độ |
+| `/artifacts/{artifact_id}` | GET, DELETE | Xem mindmap kèm nguồn, hoặc xóa |
+| `/artifacts/{artifact_id}/retry` | POST | Thử lại mindmap bị lỗi |
 
 </details>
 

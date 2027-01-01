@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict
 
 
 class Totals(BaseModel):
-    """Runs are answered questions and processed documents."""
+    """Runs are answered questions, processed documents and created study material."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -54,7 +54,7 @@ class UsageRun(BaseModel):
 
     id: UUID
     feature: str
-    title: str | None  # Empty if the document or chat was deleted
+    title: str | None  # Empty if it was deleted
     model: str
     status: str
     input_tokens: int

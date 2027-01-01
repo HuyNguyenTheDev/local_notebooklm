@@ -15,6 +15,7 @@ from testcontainers.community.postgres import PostgresContainer
 from testcontainers.core.container import DockerContainer
 from testcontainers.core.wait_strategies import HttpWaitStrategy
 
+from backend.ai.workflows.mindmap import Branch, Idea, Ideas, Tree
 from backend.core.config import get_settings
 from backend.core.db import get_engine
 from backend.infra import checkpoints, qdrant
@@ -22,6 +23,7 @@ from backend.infra.usage import record
 from backend.main import app
 from backend.modules.documents.ingest import ingest_document
 from backend.modules.documents.reindex import rebuild_index
+from backend.modules.study.run import run_artifact
 
 ROOT = Path(__file__).parents[2]
 PASSWORD = "correct horse battery"
@@ -128,6 +130,7 @@ def fake_services(monkeypatch, stored_files):
     monkeypatch.setattr("backend.infra.embeddings._call_embed_api", fake_embed_api)
     # Without a worker, run each job at once.
     monkeypatch.setattr("backend.modules.documents.tasks.enqueue_ingest", ingest_document)
+    monkeypatch.setattr("backend.modules.study.tasks.enqueue_run", run_artifact)
 
 
 @pytest.fixture
@@ -152,6 +155,28 @@ def llm_calls(monkeypatch):
         yield {"role": "assistant", "content": "fake answer"}
 
     monkeypatch.setattr("backend.ai.agents.chat.stream_message", stream_message)
+    return calls
+
+
+@pytest.fixture
+def mindmap_calls(monkeypatch):
+    """Replace the model with one that finds one idea in every passage and puts all in one branch.
+
+    Records the name of the format and the text of every call.
+    """
+    calls = []
+
+    async def complete(messages, schema):
+        text = messages[1]["content"]
+        calls.append((schema.__name__, text))
+        record("chat", {"prompt_tokens": 100, "completion_tokens": 20, "cost": 0.001})
+        if schema is Ideas:
+            codes = [int(code) for code in re.findall(r"^\[c(\d+)\]", text, re.MULTILINE)]
+            return Ideas(ideas=[Idea(title=f"Idea {code}", evidence=[code]) for code in codes])
+        numbers = [int(number) for number in re.findall(r"^(\d+)\. ", text, re.MULTILINE)]
+        return Tree(title="Animals", branches=[Branch(title="All", ideas=numbers, groups=[])])
+
+    monkeypatch.setattr("backend.ai.workflows.mindmap.complete", complete)
     return calls
 
 
@@ -197,6 +222,13 @@ def upload(client, workspace, *files):
         document = f"{workspace}/documents/{ticket['document']['id']}"
         assert client.post(f"{document}/complete").status_code == 202
     return documents
+
+
+def create_mindmap(client, workspace, **input):
+    """Create a mind map and return its URL. The worker has finished when this returns."""
+    response = client.post(f"{workspace}/artifacts", json={"kind": "mindmap", "input": input})
+    assert response.status_code == 202
+    return f"{workspace}/artifacts/{response.json()['id']}"
 
 
 def ask(client, workspace, question, **extra):

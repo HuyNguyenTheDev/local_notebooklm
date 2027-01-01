@@ -17,7 +17,12 @@ def test_worker_knows_every_table_without_the_api():
 
 
 def test_worker_registers_its_tasks():
-    assert {"documents.ingest", "documents.clean_up"} <= broker.get_all_tasks().keys()
+    assert broker.get_all_tasks().keys() >= {
+        "documents.ingest",
+        "documents.clean_up",
+        "study.run",
+        "study.requeue",
+    }
 
 
 def test_an_idle_worker_waits_for_redis_without_a_time_limit():

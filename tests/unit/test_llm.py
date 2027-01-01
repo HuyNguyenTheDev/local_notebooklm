@@ -3,8 +3,10 @@
 import json
 
 import pytest
+from pydantic import BaseModel
 
 from backend.infra import llm
+from backend.infra.usage import start_recording
 
 
 def sse(*deltas, done=True):
@@ -103,3 +105,45 @@ async def test_only_the_instructions_are_cached(openrouter_api, monkeypatch, mod
     cached = {"type": "text", "text": "Rules", "cache_control": {"type": "ephemeral"}}
     system = {"role": "system", "content": [cached] if is_cached else "Rules"}
     assert sent[0]["messages"] == [system, messages[1]]
+
+
+# Answers in a fixed format
+
+
+class Animal(BaseModel):
+    name: str
+
+
+def whole_answer(content):
+    usage = {"prompt_tokens": 100, "completion_tokens": 20, "cost": 0.001}
+    return {"choices": [{"message": {"content": content}}], "usage": usage}
+
+
+async def test_an_answer_in_a_fixed_format(openrouter_api):
+    sent = openrouter_api(json=whole_answer('{"name": "cat"}'))
+    calls = start_recording()
+
+    assert await llm.complete([{"role": "user", "content": "Hi"}], Animal) == Animal(name="cat")
+
+    [payload] = sent
+    assert payload["response_format"]["json_schema"]["schema"] == Animal.model_json_schema()
+    assert [(call.kind, call.input_tokens, call.output_tokens) for call in calls] == [
+        ("chat", 100, 20)
+    ]
+
+
+@pytest.mark.parametrize("content", ['{"name": "ca', '{"color": "red"}', None])
+async def test_an_answer_in_the_wrong_format_is_refused_but_counted(openrouter_api, content):
+    openrouter_api(json=whole_answer(content))
+    calls = start_recording()
+
+    with pytest.raises(llm.LLMUnavailable):
+        await llm.complete([], Animal)
+    assert len(calls) == 1
+
+
+async def test_an_outage_during_a_whole_answer(openrouter_api):
+    openrouter_api(status=500, text="down")
+
+    with pytest.raises(llm.LLMUnavailable):
+        await llm.complete([], Animal)

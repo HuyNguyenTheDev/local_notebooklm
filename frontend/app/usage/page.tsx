@@ -23,6 +23,7 @@ const FEATURES: Record<string, { label: string; color: string }> = {
   chat: { label: "usageChat", color: "bg-primary" },
   search: { label: "usageSearch", color: "bg-tertiary-fixed-dim" },
   ingest: { label: "usageIngest", color: "bg-secondary" },
+  study: { label: "usageStudy", color: "bg-tertiary" },
 };
 
 const CARD = "rounded-xl bg-surface-container-lowest p-6 dark:bg-slate-900";

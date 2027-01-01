@@ -235,5 +235,5 @@ Khi đang nhớ 66 đoạn, mỗi câu hỏi tốn khoảng 0,004 đến 0,005 U
 - Chi phí chỉ biết sau khi trả lời xong, nên câu cuối hoặc vài câu gửi cùng lúc có thể vượt hạn mức một chút.
 - Việc hỏi lại chi phí của câu bị ngắt mới thử với API giả. Trace của câu đó không có chi phí.
 - Câu hỏi bị ngắt phải hỏi lại từ đầu, vì state chỉ được lưu khi graph kết thúc (`durability="exit"`).
-- Langfuse chưa theo dõi worker xử lý tài liệu.
+- Langfuse chưa theo dõi việc xử lý tài liệu trong worker.
 - 10 câu không có đáp án trong `evals/golden.jsonl` chưa được dùng để đo xem AI có biết nói "không tìm thấy" hay không.

@@ -15,14 +15,13 @@ from backend.core.config import get_settings
 from backend.core.db import open_session
 from backend.infra import qdrant, storage
 from backend.infra.embeddings import embed_texts
+from backend.infra.heartbeat import keep_alive
 from backend.infra.usage import start_recording
 from backend.modules.documents.models import Chunk, Document
 from backend.modules.documents.repository import MAX_ATTEMPTS, DocumentRepository, file_key
 from backend.modules.usage.service import save_ingest_usage
 
 logger = logging.getLogger(__name__)
-
-_HEARTBEAT_SECONDS = 30
 
 
 @asynccontextmanager
@@ -40,11 +39,15 @@ async def ingest_document(document_id: UUID) -> None:
         logger.info("Skipped document %s: it is not waiting", document_id)
         return
 
+    async def beat() -> None:
+        async with _documents() as documents:
+            await documents.heartbeat(document)
+
     calls = start_recording()
     started = time.monotonic()
     usage_status = "failed"
     try:
-        async with _heartbeat(document):
+        async with keep_alive(beat):
             pages = await _load_pages(document)
             chunks, entries = await _build_chunks(document, pages)
             async with _documents() as documents:
@@ -77,26 +80,6 @@ async def ingest_document(document_id: UUID) -> None:
 
     latency_ms = round((time.monotonic() - started) * 1000)
     await save_ingest_usage(document.workspace_id, document_id, calls, latency_ms, usage_status)
-
-
-@asynccontextmanager
-async def _heartbeat(document: Document) -> AsyncIterator[None]:
-    """Report regularly that the document is still being processed, however long it takes."""
-
-    async def beat() -> None:
-        while True:
-            await asyncio.sleep(_HEARTBEAT_SECONDS)
-            try:
-                async with _documents() as documents:
-                    await documents.heartbeat(document)
-            except Exception:
-                logger.warning("Heartbeat failed for document %s", document.id, exc_info=True)
-
-    task = asyncio.create_task(beat())
-    try:
-        yield
-    finally:
-        task.cancel()
 
 
 async def _load_pages(document: Document) -> list[str]:

@@ -668,7 +668,7 @@ Mỗi nhóm là một pull request riêng, xong nhóm nào merge nhóm đó.
 | Nhóm | Làm gì | Xong thì thấy gì |
 |---|---|---|
 | **0** (xong) | README bản tiếng Việt | Đổi ngôn ngữ ngay đầu README |
-| **A** | Khung chạy skill và workflow mindmap (AI, backend) | Tạo được mindmap qua trang `/docs` của API |
+| **A** (code xong, chưa chạy với AI thật) | Khung chạy skill và workflow mindmap (AI, backend) | Tạo được mindmap qua trang `/docs` của API |
 | **B** | Tab Học tập và giao diện mindmap (frontend) | Xem cây, bấm vào ý để đọc nguồn |
 | **C** | Gọi skill từ chat | Nhờ Tommy tạo mindmap, mở kết quả từ thẻ trong chat |
 | **D** | Quiz: tạo câu hỏi, làm bài, chấm ngay từng câu | Làm quiz trọn vẹn |
@@ -692,6 +692,7 @@ Flashcard và tóm tắt tài liệu dài để sau nhóm E.
 
 - Mỗi phần gồm các đoạn liền nhau, tối đa 4.000 token.
 - Mindmap đọc tối đa khoảng 40.000 token. Dưới mức đó thì đọc hết. Trên mức đó, tài liệu nào cũng có ít nhất một phần, tài liệu dài được nhiều phần hơn, và các phần trải đều từ đầu đến cuối.
+- Nhiều tài liệu ngắn thì dùng chung một phần, để gọi AI ít lần hơn.
 - Quiz có một phần cho mỗi 2 câu hỏi.
 - Kết quả luôn ghi "đã đọc X trên Y đoạn", để người dùng biết chỗ nào chưa được đọc.
 
@@ -705,7 +706,7 @@ chia phần ─┬► rút ý phần 1 ─┐
 
 1. **Rút ý:** mỗi phần cho 3–8 ý ngắn. Đoạn tài liệu được đánh số 1, 2, 3..., và AI ghi số của đoạn làm nguồn. Không bắt AI chép UUID, vì dài và dễ sai.
 2. **Gộp:** AI chỉ nhận danh sách ý đã đánh số, không đọc lại tài liệu, rồi xếp **số của ý** vào nhánh. Nhờ vậy nó không thể thêm một ý không có nguồn.
-3. **Kiểm tra bằng code:** số có thật, mỗi ý chỉ nằm ở một chỗ, tối đa 3 tầng dưới gốc và khoảng 40 ô. Sai thì yêu cầu AI xếp lại một lần.
+3. **Kiểm tra bằng code:** số có thật, mỗi ý chỉ nằm ở một chỗ, tối đa 3 tầng dưới gốc và khoảng 40 ô. Sai thì yêu cầu AI xếp lại một lần. Vẫn sai thì code bỏ các số sai và số trùng, giữ phần còn lại.
 
 **Quiz**
 
@@ -777,14 +778,15 @@ LangGraph chạy các phần song song, tối đa 4 phần cùng lúc. Không d�
 
 Bốn dòng đầu dùng chung cho mọi skill. Hai dòng cuối chỉ của quiz.
 
-**Khai báo skill** là một `dict`, nên thêm skill không phải sửa endpoint hay job:
+**Khai báo skill** là một `dict` trong `modules/study/skills.py`, nên thêm skill không phải sửa endpoint hay job:
 
 ```python
 @dataclass(frozen=True)
 class Skill:
-    input_schema: type[BaseModel]
+    input_schema: type[StudyInput]
+    output_schema: type[BaseModel]
     run: Callable[..., Awaitable[BaseModel]]
-    show: Callable[[BaseModel], dict]  # phần được phép gửi cho trình duyệt
+    show: Callable[..., View]  # nội dung và nguồn được phép gửi cho trình duyệt
 
 
 SKILLS = {"mindmap": Skill(...), "quiz": Skill(...)}
@@ -792,7 +794,7 @@ SKILLS = {"mindmap": Skill(...), "quiz": Skill(...)}
 
 **Giữ kín đáp án:** `show` của quiz chỉ trả câu hỏi và lựa chọn. Server lưu lựa chọn của người học **trước**, rồi mới trả đáp án của riêng câu đó. Gửi lại câu đã làm thì nhận kết quả cũ, không đổi được.
 
-**Job** đi theo cách của việc xử lý tài liệu: worker nhận việc, báo còn sống mỗi 30 giây, lỗi tạm thời thì thử lại tối đa 2 lần, và job dọn dẹp mỗi phút tìm những việc bị bỏ dở.
+**Job** đi theo cách của việc xử lý tài liệu: worker nhận việc, báo còn sống mỗi 30 giây, lỗi tạm thời thì thử lại tối đa 2 lần, và job dọn dẹp mỗi phút tìm những việc bị bỏ dở. Xóa mindmap khi đang tạo thì worker dừng sớm, không gọi AI tiếp.
 
 **Nối với phần đã có**
 
@@ -836,10 +838,10 @@ Các tool cũ chỉ đọc dữ liệu. Đây là tool đầu tiên tạo ra th�
 ```txt
 backend/
 ├── infra/llm.py                     # thêm complete()
-├── ai/workflows/                    # mới: sections.py, mindmap.py, quiz.py
+├── ai/workflows/                    # mới: skill.py (khung chung), sections.py, mindmap.py, quiz.py
 ├── ai/agents/                       # tool create_study (nhóm C)
 ├── ai/prompts/                      # thêm mindmap_ideas.md, mindmap_tree.md, quiz.md
-├── modules/study/                   # mới: models, schemas, repository, service, router, tasks, skills
+├── modules/study/                   # mới: models, schemas, repository, service, router, tasks, run, skills
 ├── modules/usage/                   # thêm "study"
 ├── migrations/versions/             # bảng artifacts (nhóm A), quiz_attempts (nhóm D)
 └── worker.py                        # đăng ký job mới, nối Langfuse
