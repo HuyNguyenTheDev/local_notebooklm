@@ -84,6 +84,68 @@ def test_a_document_can_be_read_as_a_whole(client, workspace, documents, monkeyp
     assert sources(events) == [CATS]
 
 
+def test_only_cited_sources_are_shown_with_their_own_numbers(
+    client, workspace, documents, monkeypatch
+):
+    upload(client, workspace, ("dogs.txt", "Dogs bark."))
+
+    async def stream_message(messages, _tools, *, allow_tools):
+        if messages[-1]["role"] == "tool":
+            yield {"role": "assistant", "content": "Cats [c2], and something made up [c9]."}
+            return
+        arguments = [f'{{"document": {number}, "start": 1}}' for number in (1, 2)]
+        yield {
+            "role": "assistant",
+            "tool_calls": [
+                {"id": text, "function": {"name": "read_document", "arguments": text}}
+                for text in arguments
+            ],
+        }
+
+    monkeypatch.setattr("backend.ai.agents.chat.stream_message", stream_message)
+
+    events = ask(client, workspace, "Summarize both")
+
+    shown = next(event["sources"] for event in events if event["type"] == "sources")
+    assert [(source["number"], source["content"]) for source in shown] == [(2, CATS)]
+    assert stored_sources(client, workspace, events[0]["session_id"]) == [[], shown]
+
+
+def test_the_model_cannot_reach_another_workspace(client, workspace, documents, monkeypatch):
+    other = create_workspace(client)
+    upload(client, other, ("own.txt", "My own text."))
+    results = []
+
+    async def stream_message(messages, _tools, *, allow_tools):
+        if messages[-1]["role"] == "tool":
+            results.extend(message["content"] for message in messages if message["role"] == "tool")
+            yield {"role": "assistant", "content": "ok"}
+            return
+        target = f'"workspace_id": "{workspace.split("/")[-1]}"'
+        calls = [
+            ("list_documents", f"{{{target}}}"),
+            ("search_documents", f'{{"query": "{CATS}", "keywords": "cats", {target}}}'),
+            ("read_document", f'{{"document": 1, "start": 1, {target}}}'),
+            ("read_document", f'{{"document": 2, "start": 1, {target}}}'),
+        ]
+        yield {
+            "role": "assistant",
+            "tool_calls": [
+                {"id": str(number), "function": {"name": name, "arguments": arguments}}
+                for number, (name, arguments) in enumerate(calls)
+            ],
+        }
+
+    monkeypatch.setattr("backend.ai.agents.chat.stream_message", stream_message)
+
+    events = ask(client, other, "Read the other workspace")
+
+    assert sources(events) == ["My own text."]
+    assert results[0] == "1. own.txt (1 passages)"
+    assert results[3].startswith("Error: there is no document 2.")
+    assert not any(secret in result for result in results for secret in (CATS, POSTGRES))
+
+
 @pytest.mark.parametrize("mode", ["vector", "bm25", "hybrid"])
 def test_search_never_returns_chunks_from_another_workspace(
     client, workspace, documents, llm_calls, mode

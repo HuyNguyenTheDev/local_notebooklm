@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from backend.ai.agents.tools import LIBRARY_TOOLS, ListCall, ReadCall, SearchCall, parse_call
 from backend.ai.prompts import load_prompt
 from backend.ai.rag.citations import clean_citations, remove_citations
-from backend.ai.rag.context import build_context, build_reading, truncate
+from backend.ai.rag.context import build_context, build_reading, quote
 from backend.ai.rag.library import Library, LibraryDocument
 from backend.ai.rag.retrieval import RetrievedChunk
 from backend.infra.llm import LLMUnavailable, stream_message
@@ -142,7 +142,7 @@ def _describe_documents(documents: list[LibraryDocument]) -> str:
     if not documents:
         return "There are no documents."
     lines = [
-        f"{number}. {truncate(document.filename, 200)} ({document.passage_count} passages)"
+        f"{number}. {quote(document.filename, 200)} ({document.passage_count} passages)"
         for number, document in enumerate(documents[:_MAX_LISTED], 1)
     ]
     if len(documents) > _MAX_LISTED:
@@ -152,7 +152,7 @@ def _describe_documents(documents: list[LibraryDocument]) -> str:
 
 def _describe_reading(document: LibraryDocument, start: int, count: int, can_continue: bool) -> str:
     """Say which part this is, so the model never takes a part for the whole document."""
-    name, total = truncate(document.filename, 200), document.passage_count
+    name, total = quote(document.filename, 200), document.passage_count
     if count == 0:
         return f"Error: there is no passage {start}. {name} has passages 1 to {total}."
     last = start + count - 1

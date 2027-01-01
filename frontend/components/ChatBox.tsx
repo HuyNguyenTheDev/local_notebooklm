@@ -39,7 +39,8 @@ export default function ChatBox({
   const [isTyping, setIsTyping] = useState(false);
   // The answer while it is being written. It joins `messages` when it is complete.
   const [draft, setDraft] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
+  // What the AI is doing before it writes, such as searching
+  const [activity, setActivity] = useState("");
   const [isHybridSearch, setIsHybridSearch] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
   // Follow the answer as it grows, until the user scrolls up to read something else.
@@ -126,7 +127,7 @@ export default function ChatBox({
     const addAnswer = (content: string, sources: Source[] = []) =>
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content, sources, search_mode: searchMode },
+        { role: "assistant", content, sources, search_mode: searched ? searchMode : undefined },
       ]);
 
     followRef.current = true;
@@ -136,6 +137,7 @@ export default function ChatBox({
 
     let answer = "";
     let sources: Source[] = [];
+    let searched = false; // It can also read a document, or answer at once
     let finished = false;
     try {
       const events = streamChat(
@@ -157,7 +159,12 @@ export default function ChatBox({
           case "status":
             answer = "";
             setDraft("");
-            setSearchQuery(event.query);
+            searched ||= event.status === "searching";
+            setActivity(
+              event.status === "reading"
+                ? `${t("readingDocument")} ${event.filename}`
+                : `${t("searchingDocuments")} ${event.query}`,
+            );
             break;
           case "token":
             answer += event.text;
@@ -187,7 +194,7 @@ export default function ChatBox({
         requestRef.current = null;
         setIsTyping(false);
         setDraft("");
-        setSearchQuery("");
+        setActivity("");
       }
       onSessionsChanged();
     }
@@ -297,7 +304,7 @@ export default function ChatBox({
                   <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: "150ms" }} />
                   <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: "300ms" }} />
                   <span className="text-xs text-on-surface-variant ml-1">
-                    {searchQuery ? `${t("searchingDocuments")} ${searchQuery}` : t("typing")}
+                    {activity || t("typing")}
                   </span>
                 </div>
               </div>

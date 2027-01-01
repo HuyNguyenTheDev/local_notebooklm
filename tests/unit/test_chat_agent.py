@@ -143,6 +143,24 @@ async def test_a_document_is_read_in_parts_and_can_be_cited(run):
     ]
 
 
+async def test_a_workspace_chosen_by_the_model_is_ignored(run):
+    extra = {"workspace_id": str(uuid4()), "document_id": str(uuid4())}
+    search = {"query": "q", "keywords": "k", **extra}
+    reading = {"document": 1, "start": 1, **extra}
+    turns = [
+        [
+            call(arguments=json.dumps(search)),
+            call(name="read_document", arguments=json.dumps(reading)),
+        ],
+        "ok",
+    ]
+
+    _, _, library = await run(turns, [[]], documents=[("cats.pdf", [CATS])])
+
+    assert library.searches == [("q", "k")]
+    assert library.readings == [("cats.pdf", 1)]
+
+
 async def test_reading_stops_at_the_limit_and_the_model_knows_what_is_missing(run):
     chunks = [RetrievedChunk(uuid4(), str(n), "long.md", n, None, None) for n in range(9)]
     turns = [[read(start=1)], [read(start=3)], [read(start=5)], "Half of it."]

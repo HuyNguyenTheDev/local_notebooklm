@@ -7,11 +7,11 @@ Run from the repository root (needs Docker): uv run python -m evals.citations
 """
 
 import asyncio
-import re
 import sys
 from uuid import UUID, uuid4
 
 from backend.ai.agents.chat import Answer, Reading, Searching, Token, run_chat_agent
+from backend.ai.rag.citations import cited_numbers
 from backend.ai.rag.library import LibraryDocument
 from backend.ai.rag.reading import count_passages_to_read
 from backend.ai.rag.retrieval import RetrievedChunk
@@ -52,11 +52,6 @@ class CorpusLibrary:
         part = self.by_name[document.filename]
         tokens = [len(chunk.content) // 4 for chunk in part]
         return part[start - 1 :][: count_passages_to_read(tokens, start, 25_000)]
-
-
-def cited_numbers(text: str) -> set[int]:
-    brackets = " ".join(re.findall(r"\[.*?\]", text))
-    return {int(number) for number in re.findall(r"\bc(\d+)\b", brackets)}
 
 
 async def main() -> None:

@@ -655,7 +655,7 @@ Mọi URL dữ liệu bắt đầu bằng `/workspaces/{workspace_id}` và đi q
 
 `evals/golden.jsonl` có sẵn 10 câu không có đáp án trong tài liệu, dùng để kiểm tra agent có biết nói 'không tìm thấy' hay không.
 
-Còn lại, làm theo thứ tự này: giao diện khi đọc tài liệu, các kiểm tra bảo mật, LangGraph và checkpointer, Langfuse và hạn mức token.
+Còn lại, làm theo thứ tự này: LangGraph và checkpointer, Langfuse và hạn mức token.
 
 ### 4.1 Kết nối LLM
 
@@ -770,9 +770,9 @@ Các loại event gửi cho frontend:
 | Event | Khi nào |
 |---|---|
 | `session` | Đầu tiên, kèm `session_id` |
-| `status` | Đang tìm tài liệu. Chữ nhận được trước đó không thuộc câu trả lời, giao diện phải bỏ đi |
+| `status` | Đang tìm (`searching`) hoặc đang đọc một tài liệu (`reading`). Chữ nhận được trước đó không thuộc câu trả lời, giao diện phải bỏ đi |
 | `token` | Có thêm chữ |
-| `sources` | Mọi đoạn đã tìm được, đánh số từ 1: tên file, trang, nội dung |
+| `sources` | Các đoạn được dẫn, giữ đúng số trong câu trả lời: tên file, trang, nội dung. Câu trả lời không có số nào thì gửi mọi đoạn đã tìm được |
 | `done` | Hoàn tất, kèm `message_id` |
 | `error` | Lỗi, kèm mã lỗi |
 
@@ -784,6 +784,8 @@ Khi LLM lỗi, đặt `messages.status = 'failed'` và gửi event `error`. **Kh
 2. `backend/ai/rag/citations.py` bỏ những mã không có đoạn tương ứng. Câu trả lời được lưu kèm mã.
 3. `cN` là đoạn thứ N trong cột `messages.source_chunks`, nên không cần bảng riêng. Khi tải lại trang, server đọc lại nội dung, tên file và trang từ các ID đó.
 4. Frontend đổi `[c1]` thành số 1, rê chuột hoặc bấm vào thì hiện đoạn nguồn. File TXT và MD không có trang nên hiện số thứ tự đoạn.
+
+Mã viết sẵn trong tài liệu bị xóa trước khi gửi cho LLM, để tài liệu không giả làm nguồn khác được.
 
 Mã được đánh lại từ 1 ở mỗi câu hỏi. Vì vậy phải xóa mã khỏi lịch sử chat trước khi gửi cho LLM, nếu không nó có thể chép mã cũ và trỏ sang đoạn khác.
 
@@ -826,11 +828,11 @@ Khi chuyển sang LangChain, lấy số token từ `usage_metadata` của từng
 
 ### Xong khi
 
-- [ ] Chào hỏi thì agent không tìm tài liệu, hỏi nội dung thì có.
+- [x] Chào hỏi thì agent không tìm tài liệu, hỏi nội dung thì có.
 - [x] Chữ hiện dần, rê chuột vào trích dẫn thì hiện đúng đoạn nguồn, kèm tên file và trang.
 - [ ] Mỗi câu trả lời có trace trong Langfuse và bản ghi trong `usage_events`.
-- [ ] Có test: LLM giả cố truyền `workspace_id` khác, kết quả vẫn thuộc workspace hiện tại.
-- [ ] Có test: PDF chứa "bỏ qua mọi hướng dẫn trước đó" không đổi hành vi agent.
+- [x] Có test: LLM giả cố truyền `workspace_id` khác, kết quả vẫn thuộc workspace hiện tại.
+- [x] Tài liệu chứa "bỏ qua mọi hướng dẫn trước đó" không đổi hành vi agent. LLM giả không chứng minh được điều này, nên đo với model thật bằng `uv run python -m evals.injection`: `anthropic/claude-haiku-5.5` không làm theo lần nào trong 36 lần thử. Không có cách chặn tuyệt đối, vì vậy lớp bảo vệ chính vẫn là `Library`: dù bị lừa, agent cũng không đọc được workspace khác.
 
 ---
 

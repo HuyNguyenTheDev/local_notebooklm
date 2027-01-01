@@ -67,8 +67,9 @@ export type ChatErrorCode = "search_unavailable" | "model_unavailable" | "intern
 /** What the server sends while it answers a question, in this order. */
 export type ChatEvent =
   | { type: "session"; session_id: string }
-  // Text received before a status belongs to the search step, not to the answer.
+  // Text received before a status belongs to the work on the answer, not to the answer.
   | { type: "status"; status: "searching"; query: string }
+  | { type: "status"; status: "reading"; filename: string }
   | { type: "token"; text: string }
   | { type: "sources"; sources: Source[] }
   | { type: "done" }

@@ -356,6 +356,12 @@ Measure whether the answers cite the right pages. This needs Docker, calls the r
 uv run python -m evals.citations
 ```
 
+Measure whether the chat model obeys commands hidden in a document. Read the answers it prints: reporting such a command is fine, following it is not. This calls the real `CHAT_MODEL` and costs about a cent:
+
+```bash
+uv run python -m evals.injection
+```
+
 Production frontend build:
 
 ```bash

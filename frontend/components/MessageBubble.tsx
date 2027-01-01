@@ -1,5 +1,6 @@
 import Markdown from "@/components/Markdown";
 import { ChatMessage, ChatSearchMode } from "@/lib/api";
+import { hasCitations } from "@/lib/citations";
 import { formatLocation } from "@/lib/documents";
 import { useUi } from "@/lib/ui";
 
@@ -57,7 +58,8 @@ export default function MessageBubble({ message }: MessageBubbleProps) {
         {sources.length > 0 && (
           <details className="mt-3 rounded-lg border border-outline-variant/20 bg-surface-container-low dark:bg-slate-900/60">
             <summary className="cursor-pointer px-3 py-2 text-[11px] font-semibold text-on-surface-variant hover:text-primary">
-              {t("retrievedSources")}
+              {/* The server sends only the cited ones, or all of them if the answer has no citations. */}
+              {t(hasCitations(message.content) ? "citedSources" : "retrievedSources")}
               {/* Only known for answers of this visit. It is not saved with the message. */}
               {message.search_mode && ` · ${t(SEARCH_MODES[message.search_mode])}`} ({sources.length})
             </summary>
