@@ -174,7 +174,8 @@ def mindmap_calls(monkeypatch):
             codes = [int(code) for code in re.findall(r"^\[c(\d+)\]", text, re.MULTILINE)]
             return Ideas(ideas=[Idea(title=f"Idea {code}", evidence=[code]) for code in codes])
         numbers = [int(number) for number in re.findall(r"^(\d+)\. ", text, re.MULTILINE)]
-        return Tree(title="Animals", branches=[Branch(title="All", ideas=numbers, groups=[])])
+        branches = [Branch(title="All", ideas=numbers, groups=[])]
+        return Tree(title="Animals", branches=branches, repeated=[])
 
     monkeypatch.setattr("backend.ai.workflows.mindmap.complete", complete)
     return calls

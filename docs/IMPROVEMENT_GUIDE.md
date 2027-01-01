@@ -691,10 +691,10 @@ Flashcard và tóm tắt tài liệu dài để sau nhóm E.
 **Bước chung: chia tài liệu thành các phần.** Code làm việc này, không gọi AI (`ai/workflows/sections.py`).
 
 - Mỗi phần gồm các đoạn liền nhau, tối đa 4.000 token.
-- Mindmap đọc tối đa khoảng 40.000 token. Dưới mức đó thì đọc hết. Trên mức đó, tài liệu nào cũng có ít nhất một phần, tài liệu dài được nhiều phần hơn, và các phần trải đều từ đầu đến cuối.
+- **Mindmap đọc hết mọi đoạn.** Trên 200.000 token thì các phần dài hơn, để số phần vẫn khoảng 50. Một phần không bao giờ quá 60.000 token, vì Haiku 5.5 tính giá gấp 5 cho request từ 100.000 token.
 - Nhiều tài liệu ngắn thì dùng chung một phần, để gọi AI ít lần hơn.
 - Quiz có một phần cho mỗi 2 câu hỏi.
-- Kết quả luôn ghi "đã đọc X trên Y đoạn", để người dùng biết chỗ nào chưa được đọc.
+- Quiz không đọc hết, nên kết quả ghi "đã đọc X trên Y đoạn".
 
 **Mindmap** dùng map-reduce: xử lý từng phần rồi gộp lại.
 
@@ -704,9 +704,17 @@ chia phần ─┬► rút ý phần 1 ─┐
            └► rút ý phần N ─┘
 ```
 
-1. **Rút ý:** mỗi phần cho 3–8 ý ngắn. Đoạn tài liệu được đánh số 1, 2, 3..., và AI ghi số của đoạn làm nguồn. Không bắt AI chép UUID, vì dài và dễ sai.
+1. **Rút ý:** mỗi phần cho tối đa 8 ý ngắn. Nhiều phần thì mỗi phần ít ý hơn, để tổng cộng khoảng 200 ý. Đoạn tài liệu được đánh số 1, 2, 3..., và AI ghi số của đoạn làm nguồn. Không bắt AI chép UUID, vì dài và dễ sai.
 2. **Gộp:** AI chỉ nhận danh sách ý đã đánh số, không đọc lại tài liệu, rồi xếp **số của ý** vào nhánh. Nhờ vậy nó không thể thêm một ý không có nguồn.
-3. **Kiểm tra bằng code:** số có thật, mỗi ý chỉ nằm ở một chỗ, tối đa 3 tầng dưới gốc và khoảng 40 ô. Sai thì yêu cầu AI xếp lại một lần. Vẫn sai thì code bỏ các số sai và số trùng, giữ phần còn lại.
+3. **Kiểm tra bằng code:** số có thật, mỗi ý chỉ nằm ở một chỗ, và mỗi ô có tối đa 8 ô con. Ý nào không có trong cây thì AI phải ghi rõ là trùng với ý khác. Sai thì yêu cầu AI xếp lại một lần. Vẫn sai thì code bỏ số sai, và đưa ý bị quên vào nhánh "Ý khác".
+
+Cây gọn nhờ đóng mở nhánh, không phải nhờ bỏ bớt ý: lúc đầu chỉ thấy 3–7 nhánh, mở ra mới thấy đủ. Kết quả ghi số đoạn đã đọc, số ý trong cây và số ý trùng đã bỏ.
+
+**Không dùng Batch API và caching cho mindmap** (đã đọc tài liệu OpenRouter ngày 01/01/2027):
+
+- Batch rẻ bằng một nửa, nhưng kết quả có thể tới sau vài phút, tối đa 24 giờ. Với Anthropic, không hủy được batch đang chạy, và dữ liệu được lưu ở OpenRouter 30 ngày. Một mindmap thường chỉ tiết kiệm được khoảng nửa cent Mỹ, không đáng để người học phải chờ.
+- Caching chỉ giúp phần chữ giống nhau giữa các lần gọi. Ở đây đó là prompt ngắn, còn mỗi phần tài liệu chỉ gửi một lần.
+- Nên xem lại batch khi có việc không ai ngồi chờ, như eval ở nhóm E.
 
 **Quiz**
 
@@ -810,7 +818,7 @@ Tab **Học tập** nằm cạnh Hỏi đáp và Nguồn tài liệu. Cột trá
 |---|---|
 | Tạo mới | Chọn Mindmap hoặc Trắc nghiệm. Quiz có thêm số câu (5, 10, 15) và độ khó |
 | Đang tạo | Hỏi trạng thái mỗi 2 giây, hiện từng bước và số phần đã xong |
-| Mindmap | Mở, đóng nhánh, phóng to, kéo, tải ảnh PNG. Bấm vào ý thì nguồn hiện ở cột phải |
+| Mindmap | Lúc đầu chỉ mở tầng nhánh. Mở, đóng nhánh, phóng to, kéo, tải ảnh PNG. Bấm vào ý thì nguồn hiện ở cột phải |
 | Làm quiz | Bấm đáp án là chấm ngay, hiện giải thích và đoạn nguồn. Ô số cho biết câu đúng, sai, chưa làm |
 | Kết quả | Điểm, xem riêng câu sai, làm lại |
 
@@ -864,7 +872,9 @@ evals/quiz.py, evals/mindmap.py      # mới, nhóm E
 
 | Việc | Chi phí |
 |---|---|
-| Mindmap | Khoảng 0,005 USD, tối đa khoảng 0,01 USD |
+| Mindmap từ 40.000 token (khoảng 170 đoạn) | Khoảng 0,01 USD |
+| Mindmap từ 200.000 token (khoảng 850 đoạn) | Khoảng 0,05 USD |
+| Mindmap từ 1 triệu token (khoảng 4.300 đoạn) | Khoảng 0,17 USD |
 | Quiz 10 câu | Khoảng 0,005 USD |
 | Một lượt eval của nhóm E | Khoảng 0,05 USD |
 

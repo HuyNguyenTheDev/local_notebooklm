@@ -72,7 +72,7 @@ def test_a_mind_map_of_two_documents(client, workspace, documents, mindmap_calls
     data = client.get(mindmap).json()
     assert (data["status"], data["title"], data["progress"]) == ("done", "Animals", None)
     content = data["content"]
-    assert (content["passages_read"], content["passages_total"]) == (2, 2)
+    assert (content["passage_count"], content["idea_count"], content["repeated_count"]) == (2, 2, 0)
     [branch] = content["branches"]
     assert [idea["title"] for idea in branch["children"]] == ["Idea 1", "Idea 2"]
     sources = [data["sources"][idea["passage_ids"][0]] for idea in branch["children"]]
@@ -91,7 +91,7 @@ def test_a_mind_map_of_two_documents(client, workspace, documents, mindmap_calls
 
 def test_long_documents_are_read_in_sections(client, workspace, mindmap_calls, monkeypatch):
     # The fake embedding API counts ten tokens in every passage.
-    monkeypatch.setattr("backend.ai.workflows.sections._MAX_SECTION_TOKENS", 20)
+    monkeypatch.setattr("backend.ai.workflows.sections._SECTION_TOKENS", 20)
     upload(client, workspace, *((f"{n}.txt", f"{n} " + "word " * 5000) for n in range(2)))
 
     mindmap = create_mindmap(client, workspace)
@@ -174,7 +174,8 @@ def test_a_wrong_tree_is_arranged_again(client, workspace, documents, monkeypatc
             return Ideas(ideas=[good, bad])
         sent.append(messages.copy())
         numbers = [1, 1, 5] if len(sent) == 1 else [1]
-        return Tree(title="T", branches=[Branch(title="B", ideas=numbers, groups=[])])
+        branches = [Branch(title="B", ideas=numbers, groups=[])]
+        return Tree(title="T", branches=branches, repeated=[])
 
     monkeypatch.setattr(MODEL, complete)
     mindmap = create_mindmap(client, workspace)
@@ -185,6 +186,36 @@ def test_a_wrong_tree_is_arranged_again(client, workspace, documents, monkeypatc
     ]
     assert len(sent) == 2
     assert "do not exist: [5]" in sent[1][-1]["content"]
+
+
+def test_a_forgotten_idea_is_still_in_the_tree(client, workspace, documents, monkeypatch):
+    async def complete(_messages, schema):
+        if schema is Ideas:
+            return Ideas(ideas=[Idea(title=f"Idea {n}", evidence=[1]) for n in (1, 2, 3)])
+        branches = [Branch(title="B", ideas=[1], groups=[])]
+        return Tree(title="T", branches=branches, repeated=[3])  # Idea 2 is missing both times
+
+    monkeypatch.setattr(MODEL, complete)
+    content = client.get(create_mindmap(client, workspace, language="vi")).json()["content"]
+
+    assert [
+        (branch["title"], [idea["title"] for idea in branch["children"]])
+        for branch in content["branches"]
+    ] == [("B", ["Idea 1"]), ("Ý khác", ["Idea 2"])]
+    assert (content["idea_count"], content["repeated_count"]) == (2, 1)
+
+
+def test_ideas_cannot_all_be_repeated(client, workspace, documents, monkeypatch):
+    async def complete(_messages, schema):
+        if schema is Ideas:
+            return Ideas(ideas=[Idea(title="Idea", evidence=[1])])
+        return Tree(title="", branches=[], repeated=[1])
+
+    monkeypatch.setattr(MODEL, complete)
+    data = client.get(create_mindmap(client, workspace, language="en")).json()
+
+    assert data["title"] == "Other ideas"
+    assert [idea["title"] for idea in data["content"]["branches"][0]["children"]] == ["Idea"]
 
 
 def test_documents_without_ideas_fail_at_once(client, workspace, documents, monkeypatch):

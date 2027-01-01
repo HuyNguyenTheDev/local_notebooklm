@@ -8,7 +8,7 @@ This is a workflow and not an agent: the steps are always the same, so the code 
 the model only fills in the content.
 
 The step that arranges the tree sees only a numbered list of ideas, and answers with numbers. So
-it cannot add an idea that has no source.
+it cannot add an idea that has no source, and the code notices every idea that it forgets.
 """
 
 import operator
@@ -30,13 +30,15 @@ from backend.ai.workflows.sections import Passage, describe_section, divide, lis
 from backend.ai.workflows.skill import Progress, ReportProgress, StudyFailed, StudyInput, View
 from backend.infra.llm import LLMUnavailable, complete
 
-_MAX_TOKENS = 40_000  # Of all documents together
+_MAX_IDEAS = 200  # Of all sections together, so that they can still be arranged
 _MAX_IDEAS_PER_SECTION = 8
-_MAX_BOXES = 40  # More do not fit on a screen
+_MIN_IDEAS_PER_SECTION = 2
+_MAX_CHILDREN = 8  # Of one box. The user opens one box after the other, so the tree stays clear.
 _MAX_TITLE_CHARS = 120
 _MAX_PARALLEL_CALLS = 4
 
 _LANGUAGES = {"vi": "Vietnamese", "en": "English"}
+_OTHER_IDEAS = {"vi": "Ý khác", "en": "Other ideas"}
 
 
 # What the model returns. OpenRouter needs "additionalProperties": false in the JSON schema.
@@ -69,6 +71,7 @@ class Branch(_Answer):
 class Tree(_Answer):
     title: str
     branches: list[Branch]
+    repeated: list[int]  # Ideas that say the same as another one
 
 
 # The result
@@ -83,8 +86,9 @@ class Node(BaseModel):
 class Mindmap(BaseModel):
     title: str
     branches: list[Node]
-    passages_read: int
-    passages_total: int
+    passage_count: int  # All of them were read
+    idea_count: int  # In the tree
+    repeated_count: int  # Found, but left out because another idea says the same
 
 
 # The graph
@@ -108,16 +112,24 @@ class MindmapState(TypedDict):
     ideas: Annotated[list[FoundIdea], operator.add]  # Every section adds its own
     title: str
     branches: list[Node]
+    idea_count: int
+    repeated_count: int
 
 
 class SectionState(TypedDict):
     """One section, which is all that one `find_ideas` sees."""
 
     section: list[Passage]
+    max_ideas: int
 
 
 def start_sections(state: MindmapState) -> list[Send]:
-    return [Send("find_ideas", {"section": section}) for section in state["sections"]]
+    sections = state["sections"]
+    share = _MAX_IDEAS // len(sections)
+    max_ideas = max(_MIN_IDEAS_PER_SECTION, min(share, _MAX_IDEAS_PER_SECTION))
+    return [
+        Send("find_ideas", {"section": section, "max_ideas": max_ideas}) for section in sections
+    ]
 
 
 async def find_ideas(state: SectionState, runtime: Runtime[MindmapContext]) -> dict:
@@ -125,9 +137,10 @@ async def find_ideas(state: SectionState, runtime: Runtime[MindmapContext]) -> d
     text, chunks = await describe_section(context.workspace_id, state["section"])
     if not chunks:
         return {"ideas": []}  # Deleted in the meantime
+    text += f"\n\nFind at most {state['max_ideas']} ideas."
     answer = await complete(_ask("mindmap_ideas", text, context.language), Ideas)
     ideas = []
-    for idea in answer.ideas[:_MAX_IDEAS_PER_SECTION]:
+    for idea in answer.ideas[: state["max_ideas"]]:
         # A set could change the order.
         numbers = [n for n in dict.fromkeys(idea.evidence) if 1 <= n <= len(chunks)]
         title = quote(idea.title, _MAX_TITLE_CHARS)
@@ -153,37 +166,54 @@ async def arrange(state: MindmapState, runtime: Runtime[MindmapContext]) -> dict
             {"role": "user", "content": f"Arrange them again. Problems: {'; '.join(problems)}"},
         ]
         tree = await complete(messages, Tree)
-    # Small mistakes that are still there are left out instead of asking a third time.
-    branches = build_branches(tree, ideas)
-    if not branches:
-        raise LLMUnavailable("The tree has no ideas")
-    title = quote(tree.title, _MAX_TITLE_CHARS) or branches[0].title
-    return {"title": title, "branches": branches}
+    # Mistakes that are still there are repaired instead of asking a third time.
+    branches, forgotten = build_branches(tree, ideas)
+    # Not every idea can repeat another one, so an empty tree means that the model was wrong.
+    repeated = {number for number in tree.repeated if number in forgotten and branches}
+    if rest := [idea for number, idea in forgotten.items() if number not in repeated]:
+        branches.append(Node(title=_OTHER_IDEAS[runtime.context.language], children=_boxes(rest)))
+    return {
+        "title": quote(tree.title, _MAX_TITLE_CHARS) or branches[0].title,
+        "branches": branches,
+        "idea_count": len(ideas) - len(repeated),
+        "repeated_count": len(repeated),
+    }
 
 
 def find_problems(tree: Tree, idea_count: int) -> list[str]:
     groups = [group for branch in tree.branches for group in branch.groups]
     used = Counter(number for part in [*tree.branches, *groups] for number in part.ideas)
+    expected = set(range(1, idea_count + 1))
     problems = []
-    if unknown := sorted(number for number in used if not 1 <= number <= idea_count):
+    if unknown := sorted({*used, *tree.repeated} - expected):
         problems.append(f"these numbers do not exist: {unknown}")
-    if repeated := sorted(number for number, count in used.items() if count > 1):
-        problems.append(f"these numbers are used more than once: {repeated}")
-    if not used:
-        problems.append("no idea is used")
-    boxes = len(tree.branches) + len(groups) + used.total()
-    if boxes > _MAX_BOXES:
-        problems.append(f"{boxes} boxes, but at most {_MAX_BOXES} are allowed")
+    if missing := sorted(expected - {*used, *tree.repeated}):
+        problems.append(f"these numbers are missing: {missing}")
+    if twice := sorted(number for number, count in used.items() if count > 1):
+        problems.append(f"these numbers are used more than once: {twice}")
+    if expected <= set(tree.repeated):
+        problems.append("no idea is left in the tree")
+    sizes = [
+        len(tree.branches),
+        *(len(branch.ideas) + len(branch.groups) for branch in tree.branches),
+        *(len(group.ideas) for group in groups),
+    ]
+    if max(sizes) > _MAX_CHILDREN:
+        problems.append(f"one box has {max(sizes)} boxes below it, at most {_MAX_CHILDREN} fit")
     return problems
 
 
-def build_branches(tree: Tree, ideas: Sequence[FoundIdea]) -> list[Node]:
-    """Replace the numbers with ideas. Wrong or repeated numbers and empty boxes are left out."""
+def build_branches(
+    tree: Tree, ideas: Sequence[FoundIdea]
+) -> tuple[list[Node], dict[int, FoundIdea]]:
+    """Replace the numbers with ideas. Return the branches, and the ideas that are not in them.
+
+    Wrong numbers, numbers that were already used and empty boxes are left out.
+    """
     unused = dict(enumerate(ideas, start=1))
 
     def place(numbers: list[int]) -> list[Node]:
-        found = [unused.pop(number, None) for number in numbers]
-        return [Node(title=idea.title, passage_ids=idea.passage_ids) for idea in found if idea]
+        return _boxes([unused.pop(number) for number in numbers if number in unused])
 
     branches = []
     for branch in tree.branches:
@@ -193,12 +223,16 @@ def build_branches(tree: Tree, ideas: Sequence[FoundIdea]) -> list[Node]:
                 children.append(Node(title=_clean(group.title), children=members))
         if children:
             branches.append(Node(title=_clean(branch.title), children=children))
-    return branches
+    return branches, unused
+
+
+def _boxes(ideas: Sequence[FoundIdea]) -> list[Node]:
+    return [Node(title=idea.title, passage_ids=idea.passage_ids) for idea in ideas]
 
 
 def build_graph():
     # A short failure of one section must not throw away what the others have found.
-    retry = RetryPolicy(max_attempts=2, retry_on=LLMUnavailable)
+    retry = RetryPolicy(max_attempts=3, retry_on=LLMUnavailable)
     graph = StateGraph(MindmapState, context_schema=MindmapContext)
     graph.add_node(find_ideas, retry_policy=retry)
     graph.add_node(arrange, retry_policy=retry)
@@ -212,7 +246,7 @@ async def create_mindmap(
     workspace_id: UUID, options: StudyInput, report: ReportProgress
 ) -> Mindmap:
     documents = await list_passages(workspace_id, options.document_ids)
-    sections = divide(documents, _MAX_TOKENS)
+    sections = divide(documents)
     if not sections:
         raise StudyFailed("no_documents")
 
@@ -235,11 +269,7 @@ async def create_mindmap(
                 await report(Progress(step="reading", done=done, total=len(sections)))
             else:
                 await report(Progress(step="arranging"))
-    return Mindmap(
-        **result,
-        passages_read=sum(len(section) for section in sections),
-        passages_total=sum(len(document) for document in documents),
-    )
+    return Mindmap(**result, passage_count=sum(len(section) for section in sections))
 
 
 def show_mindmap(mindmap: Mindmap) -> View:
