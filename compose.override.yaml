@@ -2,7 +2,7 @@
 # Windows does not report file changes to containers, so the containers check for them regularly.
 services:
   api:
-    command: uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload
+    command: uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload --reload-include "*.md" # The prompts
     environment: { WATCHFILES_FORCE_POLLING: "true" }
     volumes: ["./backend:/app/backend"]
 

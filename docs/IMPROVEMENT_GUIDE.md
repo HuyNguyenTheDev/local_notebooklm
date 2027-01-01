@@ -645,7 +645,7 @@ Mọi URL dữ liệu bắt đầu bằng `/workspaces/{workspace_id}` và đi q
 
 **Đã làm trước Giai đoạn 2** (chưa dùng LangGraph):
 
-- Agent tự quyết định khi nào tìm tài liệu: `backend/ai/agents/chat.py`. Vòng lặp trong `run_chat_agent` là phần LangGraph sẽ thay; prompt, mô tả tool và các event giữ nguyên.
+- Agent tự quyết định khi nào tìm tài liệu: `backend/ai/agents/chat.py`. Prompt nằm trong `backend/ai/prompts/`, mô tả tool trong `backend/ai/agents/tools.py`. Vòng lặp trong `run_chat_agent` là phần LangGraph sẽ thay; prompt, mô tả tool và các event giữ nguyên.
 - Streaming bằng SSE từ OpenRouter đến trình duyệt (mục 4.5).
 - Trích dẫn: số nhỏ ở cuối câu, rê chuột vào thì hiện đoạn nguồn (mục 4.6).
 - Bộ câu hỏi mẫu cho router: `uv run python -m evals.routing`. Chạy lại mỗi khi đổi prompt hoặc model.
@@ -722,7 +722,7 @@ Thêm dần `list_sources` và `read_document_pages` theo cùng cách. Mỗi too
 
 ### 4.3 System prompt
 
-Lưu trong `ai/prompts/chat.md`, sau này quản lý phiên bản bằng Langfuse. Nội dung cần có:
+Đã lưu trong `ai/prompts/`: `chat.md` khi có chọn tài liệu, `chat_general.md` khi không chọn. Sau này quản lý phiên bản bằng Langfuse. Nội dung cần có:
 
 - Chỉ khẳng định điều có trong nguồn, gắn mã nguồn sau mỗi ý: `[c1]`.
 - Không đủ bằng chứng thì nói rõ là không tìm thấy.
