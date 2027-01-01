@@ -128,6 +128,9 @@ const translations: Record<Language, Dict> = {
     addSourceModalTitle: "Add Source",
     // Knowledge
     knowledgeTitle: "Knowledge Base",
+    dropHint: "or drop files anywhere here",
+    dropHere: "Drop to upload",
+    errorFileType: "This type of file is not supported. Use",
     noDocs: "No documents yet.",
     selectAll: "Select all",
     searchThisDocument: "Search in",
@@ -330,6 +333,9 @@ const translations: Record<Language, Dict> = {
     addSourceModalTitle: "Thêm nguồn tài liệu",
     // Knowledge
     knowledgeTitle: "Kho tri thức",
+    dropHint: "hoặc kéo thả file vào khung này",
+    dropHere: "Thả file để tải lên",
+    errorFileType: "Loại file này chưa được hỗ trợ. Hãy dùng",
     noDocs: "Chưa có tài liệu nào.",
     selectAll: "Chọn tất cả",
     searchThisDocument: "Tìm trong",

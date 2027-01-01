@@ -2,16 +2,14 @@
 
 import { useMemo, useState } from "react";
 
-import { uploadFile } from "@/lib/api";
 import { MAX_PDF_PAGES, MAX_UPLOAD_MB } from "@/lib/documents";
+import { ACCEPTED_FILES, checkAndUpload, isAccepted } from "@/lib/upload";
 import { useUi } from "@/lib/ui";
 
 type FileUploadProps = {
   workspaceId: string;
   onUploaded: (allSucceeded: boolean) => void;
 };
-
-const ACCEPTED = [".pdf", ".txt", ".md"];
 
 const FILE_ICONS: Record<string, string> = {
   pdf: "picture_as_pdf",
@@ -45,10 +43,7 @@ export default function FileUpload({ workspaceId, onUploaded }: FileUploadProps)
     const messages: string[] = [];
     for (const file of files) {
       try {
-        if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
-          throw new Error(`${t("errorTooLarge")} ${MAX_UPLOAD_MB} MB.`);
-        }
-        await uploadFile(file, workspaceId);
+        await checkAndUpload(file, workspaceId, t);
       } catch (err) {
         failed.push(file);
         messages.push(`${file.name}: ${err instanceof Error ? err.message : "Upload error"}`);
@@ -63,9 +58,7 @@ export default function FileUpload({ workspaceId, onUploaded }: FileUploadProps)
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    const dropped = Array.from(e.dataTransfer.files).filter((f) =>
-      ACCEPTED.some((ext) => f.name.toLowerCase().endsWith(ext)),
-    );
+    const dropped = Array.from(e.dataTransfer.files).filter(isAccepted);
     if (dropped.length > 0) setFiles((prev) => [...prev, ...dropped]);
   };
 
@@ -86,7 +79,7 @@ export default function FileUpload({ workspaceId, onUploaded }: FileUploadProps)
           type="file"
           className="hidden"
           multiple
-          accept={ACCEPTED.join(",")}
+          accept={ACCEPTED_FILES.join(",")}
           onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
         />
         <div className="flex flex-col items-center justify-center gap-3 p-8 text-center">
@@ -96,7 +89,7 @@ export default function FileUpload({ workspaceId, onUploaded }: FileUploadProps)
           <div>
             <p className="font-bold text-on-surface text-sm">{t("uploadTitle")}</p>
             <p className="text-xs text-on-surface-variant mt-1">
-              {t("acceptedTypes")}: {ACCEPTED.join(", ")}
+              {t("acceptedTypes")}: {ACCEPTED_FILES.join(", ")}
             </p>
             <p className="text-xs text-on-surface-variant mt-1">
               {t("upTo")} {MAX_UPLOAD_MB} MB, {MAX_PDF_PAGES} {t("pagesPerPdf")}

@@ -88,7 +88,7 @@ See the tokens and the real cost of every run, set a spending limit per user, an
 
 **Documents**
 
-- `.pdf`, `.txt` and `.md`, several at a time, up to 50 MB and 1,000 PDF pages per file.
+- `.pdf`, `.txt` and `.md`, several at a time, up to 50 MB and 1,000 PDF pages per file. Use **Add Source**, or drop the files on the Knowledge Base panel.
 - View the content, view the chunks with PDF page numbers, rename, delete, and retry failed files.
 - Files that cannot be read show the reason, such as a password or no text.
 

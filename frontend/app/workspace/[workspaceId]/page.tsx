@@ -5,6 +5,7 @@ import { use, useCallback, useEffect, useState } from "react";
 
 import ChatBox from "@/components/ChatBox";
 import ChatSessionsSidebar from "@/components/ChatSessionsSidebar";
+import FileDropZone from "@/components/FileDropZone";
 import FileUpload from "@/components/FileUpload";
 import KnowledgeList from "@/components/KnowledgeList";
 import StudyView from "@/components/study/StudyView";
@@ -217,16 +218,6 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
                 {t("study")}
               </button>
             </div>
-
-            {/* Upload button */}
-            <button
-              type="button"
-              onClick={() => setShowUploadModal(true)}
-              className="flex items-center gap-2 px-4 py-2.5 bg-primary text-on-primary rounded-xl font-bold text-sm hover:bg-primary-dim transition-all shadow-md shadow-primary/20"
-            >
-              <span className="material-symbols-outlined text-[18px]">upload_file</span>
-              {t("addSource")}
-            </button>
           </div>
         </div>
 
@@ -298,17 +289,22 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
                 onOpenStudy={handleOpenStudy}
               />
             </div>
-            <div className="w-72 border-l border-outline-variant/10 overflow-hidden p-4 flex flex-col">
+            <FileDropZone
+              workspaceId={workspaceId}
+              onUploaded={() => void loadDocuments(false)}
+              className="w-72 border-l border-outline-variant/10 overflow-hidden p-4 flex flex-col"
+            >
               {loading ? null : (
                 <KnowledgeList
                   workspaceId={workspaceId}
                   documents={documents}
                   onDeleted={loadDocuments}
+                  onAddSource={() => setShowUploadModal(true)}
                   deselectedIds={deselectedIds}
                   onDeselectedChange={setDeselectedIds}
                 />
               )}
-            </div>
+            </FileDropZone>
           </div>
         )}
       </div>

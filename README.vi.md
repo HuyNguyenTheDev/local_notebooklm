@@ -88,7 +88,7 @@ Xem số token và chi phí thật của mỗi lần chạy, đặt hạn mức 
 
 **Tài liệu**
 
-- Nhận `.pdf`, `.txt` và `.md`, nhiều file cùng lúc, mỗi file tối đa 50 MB và 1.000 trang PDF.
+- Nhận `.pdf`, `.txt` và `.md`, nhiều file cùng lúc, mỗi file tối đa 50 MB và 1.000 trang PDF. Bấm **Thêm nguồn**, hoặc kéo thả file vào khung Kho tri thức.
 - Xem nội dung, xem các đoạn kèm số trang PDF, đổi tên, xóa và thử lại file bị lỗi.
 - File không đọc được sẽ hiện lý do, ví dụ có mật khẩu hoặc không có chữ.
 

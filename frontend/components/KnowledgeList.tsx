@@ -17,6 +17,7 @@ type KnowledgeListProps = {
   workspaceId: string;
   documents: DocumentPreview[];
   onDeleted: () => void;
+  onAddSource: () => void;
   /** The documents that the chat must not search. */
   deselectedIds: ReadonlySet<string>;
   onDeselectedChange: (ids: ReadonlySet<string>) => void;
@@ -28,6 +29,7 @@ export default function KnowledgeList({
   workspaceId,
   documents,
   onDeleted,
+  onAddSource,
   deselectedIds,
   onDeselectedChange,
 }: KnowledgeListProps) {
@@ -142,6 +144,16 @@ export default function KnowledgeList({
           {documents.length}
         </span>
       </div>
+
+      <button
+        type="button"
+        onClick={onAddSource}
+        className="flex w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-3 py-2.5 text-xs font-bold text-on-primary shadow-sm transition-colors hover:bg-primary-dim"
+      >
+        <span aria-hidden="true" className="material-symbols-outlined text-[16px]">upload_file</span>
+        {t("addSource")}
+      </button>
+      <p className="mb-3 mt-1.5 shrink-0 text-center text-[11px] text-on-surface-variant">{t("dropHint")}</p>
 
       {searchable.length > 0 && (
         <label className="mb-2 flex shrink-0 cursor-pointer items-center justify-end gap-3 pr-3.5 text-xs font-medium text-on-surface">
