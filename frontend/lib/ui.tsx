@@ -93,8 +93,8 @@ const translations: Record<Language, Dict> = {
     supportedFormats: "Supported Formats",
     // Home hero
     heroTag: "New Workspace",
-    heroTitle1: "Turn your data into",
-    heroTitle2: "deep intelligence.",
+    heroTitle1: "Turn your document into",
+    heroTitle2: "deep knowledge.",
     heroSubtitle: "Upload sources to create a knowledge base. AI will synthesize insights from your private documents.",
     helpTooltip: "Need help getting started?",
     // Upload
@@ -313,7 +313,7 @@ const translations: Record<Language, Dict> = {
     supportedFormats: "Định dạng hỗ trợ",
     // Home hero
     heroTag: "Workspace mới",
-    heroTitle1: "Biến dữ liệu của bạn thành",
+    heroTitle1: "Biến tài liệu của bạn thành",
     heroTitle2: "tri thức sâu sắc.",
     heroSubtitle: "Tải tài liệu lên để xây dựng kho tri thức. AI sẽ tổng hợp thông tin từ bộ sưu tập tài liệu riêng của bạn.",
     helpTooltip: "Cần trợ giúp để bắt đầu?",
