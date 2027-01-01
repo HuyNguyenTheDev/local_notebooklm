@@ -141,7 +141,7 @@ uv run python -m evals.retrieval
 ## Giới hạn hiện tại
 
 - Bộ câu hỏi nhỏ và khá dễ: hybrid cũ đã đạt 0,99, nên khó thấy thêm cải thiện. Khi có tài liệu thật khó hơn, nên thêm câu hỏi vào `golden.jsonl`.
-- 10 câu không có đáp án trong `golden.jsonl` chưa được dùng. Chúng dành cho việc chấm câu trả lời ở Giai đoạn 4.
+- 10 câu không có đáp án trong `golden.jsonl` chưa được dùng. Chúng dành cho việc chấm câu trả lời ở Giai đoạn 6.
 - Chưa đo với hàng chục nghìn chunk, là lúc HNSW thật sự được dùng. Nếu khi đó lọc theo tài liệu bị tìm sót, thử bật ACORN, tùy chọn của Qdrant cho việc tìm có bộ lọc.
 - Lịch sử chat không bị lọc: AI vẫn nhớ điều đã nói ở câu trước, dù tài liệu đó vừa bị bỏ tick. Mở chat mới để tách hẳn.
 - Đổi `EMBED_MODEL` mà quên chạy `reindex` thì kết quả tìm sai và không có cảnh báo.
