@@ -15,6 +15,7 @@ def step(kind, text="", **result):
     return {"kind": kind, "text": text, **empty, **result}
 
 
+RECALLED = step("recalling", count=1, filenames=["db.txt"])
 SEARCHED = step("searching", "Postgres tables and rows", count=1, filenames=["db.txt"])
 
 
@@ -220,7 +221,7 @@ def test_steps_are_still_there_after_a_reload(client, workspace, documents, llm_
     ask(client, workspace, "Hello", session_id=session_id)
 
     messages = client.get(f"{workspace}/chat/sessions/{session_id}/messages").json()
-    assert [message["steps"] for message in messages] == [[], [SEARCHED], [], []]
+    assert [message["steps"] for message in messages] == [[], [SEARCHED], [], [RECALLED]]
 
 
 def test_the_other_sources_keep_their_numbers_when_a_document_is_deleted(

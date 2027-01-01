@@ -655,19 +655,19 @@ Mọi URL dữ liệu bắt đầu bằng `/workspaces/{workspace_id}` và đi q
 
 `evals/golden.jsonl` có sẵn 10 câu không có đáp án trong tài liệu, dùng để kiểm tra agent có biết nói 'không tìm thấy' hay không.
 
-Còn lại, làm theo thứ tự này: checkpointer, hạn mức token, Langfuse.
+Còn lại, làm theo thứ tự này: hạn mức token, Langfuse.
 
 ### 4.1 Agent bằng LangGraph (đã làm)
 
 ```txt
-START ──► call_model ──► END        AI trả lời xong
-             ▲   │
-             │   └─► run_tools       AI muốn tìm hoặc đọc tài liệu
-             └──────────┘
+START ──► recall ──► call_model ──► END        AI trả lời xong
+                        ▲   │
+                        │   └─► run_tools       AI muốn tìm hoặc đọc tài liệu
+                        └──────────┘
 ```
 
-- **State** (`AgentState`) là dữ liệu các bước chuyển cho nhau: tin nhắn, các đoạn đã tìm được, số lần đã gọi tool và đã đọc.
-- **Node** là một bước. `call_model` gọi AI và gửi từng chữ ra ngoài qua `runtime.stream_writer`. `run_tools` chạy các tool AI yêu cầu.
+- **State** (`AgentState`) là dữ liệu các bước chuyển cho nhau: tin nhắn, các đoạn đã tìm được, số lần đã gọi tool và đã đọc. Chỉ trường `memory` được lưu lại cho câu sau.
+- **Node** là một bước. `recall` đưa lại các đoạn đã tìm ở câu trước (mục 4.4). `call_model` gọi AI và gửi từng chữ ra ngoài qua `runtime.stream_writer`. `run_tools` chạy các tool AI yêu cầu.
 - **Edge có điều kiện** (`choose_next_step`) quyết định chạy tool tiếp hay kết thúc.
 
 Chỉ dùng LangGraph, không dùng `ChatOpenAI` hay `create_agent` của LangChain. Node `call_model` gọi `backend/infra/llm.py` trực tiếp, nên giữ được prompt caching, chi phí thật và phần suy nghĩ của Claude (`reasoning_details`), là trường mà `ChatOpenAI` bỏ qua.
@@ -696,20 +696,25 @@ Mỗi tool nên trả kết quả có giới hạn độ dài, như `list_docume
 
 Bỏ luật "từ chối câu hỏi không liên quan IT" trong prompt cũ, vì user có thể upload tài liệu bất kỳ chủ đề nào.
 
-### 4.4 Checkpointer và bảng `messages`
+### 4.4 Agent nhớ bằng checkpointer (đã làm)
 
-```python
-from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+**Checkpointer** là phần của LangGraph lưu state vào Postgres sau mỗi câu hỏi. Mỗi phiên chat có một bản riêng (`thread_id` là ID của phiên). Nhờ vậy, khi hỏi tiếp về file vừa đọc, AI không phải tìm hay đọc lại.
 
-async with AsyncPostgresSaver.from_conn_string(checkpoint_dsn) as checkpointer:
-    await checkpointer.setup()
-    graph = build_graph(checkpointer)
+```txt
+Câu 1: AI đọc 84 đoạn → trả lời → lưu ID của 84 đoạn
+Câu 2: node recall nạp ID → lấy nội dung từ bảng chunks → AI trả lời ngay
 ```
 
-- Hai nơi lưu có hai nhiệm vụ: **`messages`** để hiển thị cho user, **checkpointer** để agent nhớ và chạy tiếp.
-- Dùng `thread_id = session_id`. Xóa session thì gọi thêm `checkpointer.adelete_thread(session_id)`.
-- DSN ở đây dùng `postgresql://` (psycopg), không phải `postgresql+asyncpg://`.
-- Chạy trực tiếp trên Windows, psycopg async cần `WindowsSelectorEventLoopPolicy`. Chạy trong Docker thì không gặp vấn đề này.
+- **Nhớ bao nhiêu:** các đoạn của lần tìm hoặc đọc gần nhất. Lần sau tìm được đoạn mới thì thay hẳn phần cũ, để chi phí không tăng dần.
+- **Chỉ lưu ID, không lưu nội dung.** Các trường khác của state dùng `UntrackedValue` nên không được lưu. Tài liệu bị xóa thì các đoạn của nó tự biến mất khỏi trí nhớ. Tài liệu không được chọn thì bị `Library.load` bỏ qua.
+- **Vị trí:** các đoạn được đặt lại trước câu trả lời gần nhất, dưới dạng kết quả tool. Ngay trước câu hỏi có một dòng nhắc rằng còn tài liệu khác. Thiếu dòng này, AI hay kết luận "tài liệu không có" mà chưa tìm.
+- **Giới hạn:** mọi đoạn trong một prompt không quá `_MAX_PASSAGE_CHARS`. Khi đọc thêm một file không đủ chỗ, phần nhớ bị bỏ đi.
+- **Hai nơi lưu:** bảng `messages` để hiển thị cho người dùng, checkpointer để AI nhớ. Xóa phiên chat hoặc workspace thì xóa cả hai.
+- **Chưa làm:** chạy tiếp một câu hỏi bị ngắt giữa chừng, vì state chỉ được lưu ở cuối (`durability="exit"`).
+
+`backend/infra/checkpoints.py` giữ kết nối. LangGraph tự quản lý các bảng `checkpoint*` của nó, nên Alembic bỏ qua chúng, và container `migrate` tạo chúng bằng `python -m backend.cli setup-memory`. Thư viện này dùng psycopg. Trên Windows, psycopg không chạy với event loop mặc định; `uvicorn --reload` tự chọn loại phù hợp.
+
+Đo với AI thật (`evals/memory.py`, 30 phiên): hỏi tiếp cùng tài liệu thì 30/30 lần không tìm lại và dẫn đúng trang. Dòng nhắc được thêm sau lần đo đó, nên mới thử lại 15 câu: 9 câu về tài liệu khác đều tìm, 6 câu còn lại đều không tìm thừa. Khi đang nhớ 66 đoạn, mỗi câu hỏi tốn khoảng 0,004 đến 0,005 USD.
 
 ### 4.5 Streaming bằng SSE (đã làm)
 
@@ -1040,7 +1045,8 @@ Kiểm tra ngày 29/12/2026, trên bản sao tạm của repo.
 | Giai đoạn 1 (31/12/2026) | Test tích hợp với Postgres thật, và bấm thử giao diện bằng Edge trên cả cụm Compose với LLM và embedding giả; chưa thử API AI thật |
 | Giai đoạn 2 (31/12/2026) | Đã chạy thật trên Compose: upload lên R2 từ trình duyệt Edge, tắt worker giữa chừng, xóa file trên R2; lỗi tạm thời chỉ thử trong test |
 | Giai đoạn 3 (31/12/2026) | Đã đo với embedding thật, nâng cấp database thật, và chạy trên Compose bằng Edge; chưa thử với lượng dữ liệu lớn |
-| Chat agent, checkpointer, graph quiz | Đã chạy với Postgres thật và LLM giả |
+| Chat agent, checkpointer | Đã làm, có test với Postgres thật và phép đo với LLM thật |
+| Graph quiz | Đã chạy với Postgres thật và LLM giả |
 | OpenRouter (31/12/2026) | Đã gọi thật: chat bằng `anthropic/claude-sonnet-5.5`, embedding bằng `BAAI/bge-m3`, và luồng tải file rồi hỏi trên Compose; chưa thử qua LangChain |
 | Streaming và router (31/12/2026) | Đã chạy thật với `anthropic/claude-haiku-5.5` trên Compose và trình duyệt Edge; router đúng 20/20 câu mẫu, chạy một lần |
 | Langfuse | Chỉ kiểm tra thư viện và tham số, chưa gọi dịch vụ thật |

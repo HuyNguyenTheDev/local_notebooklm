@@ -1,6 +1,7 @@
 """Turn retrieved chunks into text of a limited length for the model."""
 
 from collections.abc import Sequence
+from itertools import groupby
 
 from backend.ai.rag.citations import remove_citations
 from backend.ai.rag.retrieval import RetrievedChunk
@@ -31,6 +32,30 @@ def build_reading(chunks: Sequence[RetrievedChunk], first_number: int) -> str:
         pages = f" ({_describe_pages(chunk)})" if chunk.page_start else ""
         parts.append(f"[c{number}]{pages}: {quote(chunk.content, _MAX_CHUNK_CHARS)}")
     return "\n".join(parts)
+
+
+def build_memory(chunks: Sequence[RetrievedChunk]) -> str:
+    """Join passages from an earlier question. They are sorted by document and place."""
+    parts = []
+    number = 1
+    for filename, group in groupby(chunks, key=lambda chunk: chunk.filename):
+        passages = list(group)
+        places = _describe_places([chunk.chunk_index + 1 for chunk in passages])
+        parts.append(f"Passages {places} from {quote(filename, 200)}:")
+        parts.append(build_reading(passages, number))
+        number += len(passages)
+    return "\n".join(parts)
+
+
+def _describe_places(places: Sequence[int]) -> str:
+    """Write 1, 2, 3, 7 as "1-3, 7"."""
+    ranges: list[list[int]] = []
+    for place in places:
+        if ranges and place == ranges[-1][1] + 1:
+            ranges[-1][1] = place
+        else:
+            ranges.append([place, place])
+    return ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in ranges)
 
 
 def _describe_source(chunk: RetrievedChunk) -> str:

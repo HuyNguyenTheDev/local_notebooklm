@@ -13,6 +13,7 @@ from backend.ai.agents.chat import (
     Answer,
     Listing,
     Reading,
+    Recalling,
     Searching,
     StepResult,
     Thinking,
@@ -28,6 +29,7 @@ from backend.ai.rag.retrieval import (
     load_chunks,
 )
 from backend.core.db import SessionDep, open_session
+from backend.infra.checkpoints import get_checkpointer
 from backend.infra.llm import LLMUnavailable
 from backend.infra.usage import start_recording
 from backend.modules.chat.models import ChatSession
@@ -147,8 +149,13 @@ async def stream_answer(
 
     yield {"type": "session", "session_id": str(session_id)}
     try:
-        async for event in run_chat_agent(question, history, library):
+        agent = run_chat_agent(
+            question, history, library, checkpointer=get_checkpointer(), session_id=session_id
+        )
+        async for event in agent:
             match event:
+                case Recalling():
+                    yield add_step("recalling")
                 case Thinking(text):
                     yield add_step("thinking", text)
                 case Searching(query):

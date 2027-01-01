@@ -2,6 +2,7 @@ import { Step } from "@/lib/api";
 import { useUi } from "@/lib/ui";
 
 const STEPS = {
+  recalling: { icon: "history", label: "stepRecalling" },
   thinking: { icon: "psychology", label: "stepThinking" },
   searching: { icon: "search", label: "stepSearching" },
   listing: { icon: "list_alt", label: "stepListing" },
@@ -63,7 +64,8 @@ function describeResult(step: Step, t: (key: string) => string): string {
   if (step.kind === "reading" && step.start !== null) {
     return `${t("stepPassages")} ${step.start}–${step.start + count - 1} / ${step.total}`;
   }
-  return `${t("stepPassagesFound")}: ${count} · ${step.filenames.join(", ")}`;
+  const label = step.kind === "recalling" ? "stepPassageCount" : "stepPassagesFound";
+  return `${t(label)}: ${count} · ${step.filenames.join(", ")}`;
 }
 
 function Pending({ text }: { text: string }) {

@@ -1,5 +1,6 @@
 """Run the real app against a throwaway Postgres and Qdrant. Only external APIs are faked."""
 
+import asyncio
 import json
 import re
 import zlib
@@ -16,7 +17,7 @@ from testcontainers.core.wait_strategies import HttpWaitStrategy
 
 from backend.core.config import get_settings
 from backend.core.db import get_engine
-from backend.infra import qdrant
+from backend.infra import checkpoints, qdrant
 from backend.infra.usage import record
 from backend.main import app
 from backend.modules.documents.ingest import ingest_document
@@ -60,7 +61,9 @@ def search_index(alembic_config):
 @pytest.fixture(scope="session")
 def app_client(alembic_config, search_index):
     command.upgrade(alembic_config, "head")
-    with TestClient(app) as client:
+    checkpoints.create_tables()
+    # On Windows, psycopg does not work with the default event loop.
+    with TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client:
         client.portal.call(rebuild_index)  # Like the `migrate` container does
         yield client
 
@@ -138,7 +141,7 @@ def llm_calls(monkeypatch):
     async def stream_message(messages, tools, *, allow_tools):
         calls.append(messages.copy())
         record("chat", {"prompt_tokens": 100, "completion_tokens": 20, "cost": 0.001})
-        question = messages[-1]["content"]
+        question = messages[-1]["content"].split("\n\n")[-1]  # Without the note about the memory
         if tools and messages[-1]["role"] == "user" and not question.startswith("Hello"):
             arguments = json.dumps({"query": question, "keywords": question})
             function = {"name": "search_documents", "arguments": arguments}

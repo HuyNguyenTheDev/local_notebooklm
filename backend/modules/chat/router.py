@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
 from backend.core.db import SessionDep
+from backend.infra.checkpoints import forget_chats
 from backend.modules.chat.models import ChatSession
 from backend.modules.chat.repository import ChatRepository
 from backend.modules.chat.schemas import (
@@ -42,7 +43,7 @@ async def ask_question(
     """Answer a question as a stream of server-sent events.
 
     Without a session ID, this starts a new chat session. Each event is a JSON object whose
-    `type` is session, status, token, sources, done or error.
+    `type` is session, steps, token, sources, done or error.
     """
     try:
         session_id, history = await chat.save_question(workspace.id, body.session_id, body.question)
@@ -87,5 +88,6 @@ async def rename_chat_session(
 async def delete_chat_session(
     chat_session: ChatSessionDep, chats: ChatRepositoryDep, session: SessionDep
 ) -> None:
+    await forget_chats([chat_session.id])
     await chats.delete_session(chat_session)
     await session.commit()

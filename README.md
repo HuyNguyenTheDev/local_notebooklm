@@ -13,6 +13,7 @@ Local NotebookLM is a self-hosted document Q&A app inspired by NotebookLM. It le
 - Files that cannot be read show the reason, such as a password or no text.
 - Document actions: view content, view chunks with PDF page numbers, rename, delete, and retry failed files.
 - Persistent chat sessions and chat history per workspace.
+- The assistant remembers the passages it found last, so follow-up questions need no new search.
 - Token usage page: tokens, real cost, speed and success rate per task and model, with CSV export.
 - Hybrid search in Qdrant: by meaning (vectors) and by exact words (BM25), with a measured quality.
 - Choose which documents a question is about, or search all of them.
@@ -73,7 +74,7 @@ Ask questions against uploaded sources and review answers with retrieved context
 | Background jobs | Redis, `taskiq` (worker and scheduler) |
 | Document parsing | `pypdf`, TXT/Markdown parser, optional external PDF parser API |
 | Chunking | `langchain-text-splitters` |
-| Chat agent | LangGraph |
+| Chat agent | LangGraph, with its Postgres checkpointer as memory |
 | Search | Qdrant: vector search, BM25, and both merged with reciprocal rank fusion |
 | AI models | [OpenRouter](https://openrouter.ai) for chat and embeddings |
 
@@ -138,7 +139,7 @@ local_notebooklm/
 │   ├── ai/
 │   │   ├── agents/              # Chat agent: decides when to search the documents
 │   │   └── rag/                 # Parsing, chunking, retrieval
-│   ├── infra/                   # OpenRouter, Qdrant, file storage and job queue
+│   ├── infra/                   # OpenRouter, Qdrant, agent memory, file storage and job queue
 │   ├── migrations/              # Alembic database migrations
 │   ├── models.py                # Imports every table, for the worker and the migrations
 │   ├── worker.py                # Worker and scheduler entry point
@@ -361,6 +362,12 @@ Measure whether the chat model obeys commands hidden in a document. Read the ans
 
 ```bash
 uv run python -m evals.injection
+```
+
+Measure whether the assistant uses what it remembers, and searches for what it does not. This needs Docker, calls the real `CHAT_MODEL` and `EMBED_MODEL` and costs about six cents:
+
+```bash
+uv run python -m evals.memory
 ```
 
 Production frontend build:

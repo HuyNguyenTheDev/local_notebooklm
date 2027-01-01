@@ -68,6 +68,16 @@ class Library:
             self._documents = [LibraryDocument(*row) for row in rows]
         return self._documents
 
+    async def load(self, passage_ids: Sequence[UUID]) -> list[RetrievedChunk]:
+        """Return the passages that still exist, in documents that this question may use."""
+        statement = select(Chunk.id).where(Chunk.id.in_(passage_ids))
+        if self._document_ids is not None:
+            statement = statement.where(Chunk.document_id.in_(self._document_ids))
+        async with open_session() as session:
+            allowed = (await session.scalars(statement)).all()
+            chunks = await load_chunks(session, self._workspace_id, allowed)
+        return sorted(chunks.values(), key=lambda chunk: (chunk.filename, chunk.chunk_index))
+
     async def read(self, document: LibraryDocument, start: int) -> list[RetrievedChunk]:
         """Return the passages from number `start` on, as many as fit in one reading."""
         # Documents from before tokens were counted have no count.

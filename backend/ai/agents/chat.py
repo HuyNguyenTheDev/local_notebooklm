@@ -8,25 +8,32 @@ knowledge.
 
 LangGraph runs the steps:
 
-    START -> call_model -> END
-              ^      |
-              |      v
-             run_tools
+    START -> recall -> call_model -> END
+                        ^      |
+                        |      v
+                       run_tools
+
+A checkpointer saves `memory` after each question: which passages the last search or reading found.
+The next question starts with them, so the model does not have to look them up again.
 """
 
+import json
 import logging
-import operator
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
+from itertools import accumulate
 from typing import Annotated, TypedDict
+from uuid import UUID
 
+from langgraph.channels import UntrackedValue
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 
 from backend.ai.agents.tools import LIBRARY_TOOLS, ListCall, ReadCall, SearchCall, parse_call
 from backend.ai.prompts import load_prompt
-from backend.ai.rag.citations import clean_citations, remove_citations
-from backend.ai.rag.context import build_context, build_reading, quote
+from backend.ai.rag.citations import cited_numbers, clean_citations, remove_citations
+from backend.ai.rag.context import build_context, build_memory, build_reading, quote
 from backend.ai.rag.library import Library, LibraryDocument
 from backend.ai.rag.retrieval import RetrievedChunk
 from backend.infra.llm import LLMUnavailable, Thought, stream_message
@@ -38,6 +45,15 @@ _MAX_HISTORY_MESSAGES = 10
 _MAX_TOOL_CALLS = 6
 _MAX_READS = 2  # Two readings stay below 100,000 tokens, where the price of the model goes up
 _MAX_LISTED = 100
+# All passages in one prompt, about as much as two readings. Remembered ones have to make room.
+_MAX_PASSAGE_CHARS = 150_000
+_MEMORY_CALL_ID = "memory"
+# Written right before the question, because further away the model overlooks it. It then says that
+# something is not in the documents without having searched.
+_MEMORY_NOTE = (
+    "(Note from the app: the user has more documents than the passages above. If the question is "
+    "about something else, call search_documents before you answer.)"
+)
 
 SYSTEM_PROMPT = load_prompt("chat")
 # Used when there are no documents to look in.
@@ -50,6 +66,11 @@ class Thinking:
     """What the model thought or said before its next step. Short questions often have none."""
 
     text: str
+
+
+@dataclass(frozen=True)
+class Recalling:
+    """The passages of an earlier question are given to the model again."""
 
 
 @dataclass(frozen=True)
@@ -69,7 +90,7 @@ class Reading:
 
 @dataclass(frozen=True)
 class StepResult:
-    """What came out of the search, list or reading that started last."""
+    """What came out of the step that started last."""
 
     count: int  # Passages, or documents in a list
     filenames: list[str] = field(default_factory=list)  # Where a search found them
@@ -89,12 +110,20 @@ class Answer:
 
 
 class AgentState(TypedDict):
-    """What the steps pass on to each other. A step returns only the fields that it changes."""
+    """What the steps pass on to each other. A step returns only the fields that it changes.
 
-    messages: Annotated[list[dict], operator.add]  # New messages are added to the earlier ones
-    found: list[RetrievedChunk]  # [c1] refers to the first one
-    used: int  # Tool calls
-    reads: int
+    Only `memory` is saved for the next question. It has no text, so nothing of a document is left
+    in it when the document is deleted.
+    """
+
+    memory: list[str]  # IDs of the passages that the last search or reading found
+    messages: Annotated[list[dict], UntrackedValue]
+    found: Annotated[list[RetrievedChunk], UntrackedValue]  # [c1] refers to the first one
+    recalled: Annotated[int, UntrackedValue]  # How many of them come from the memory
+    forgotten: Annotated[int, UntrackedValue]  # How many of them had to make room since
+    looked_up: Annotated[list[UUID], UntrackedValue]  # Found for this question, new or not
+    used: Annotated[int, UntrackedValue]  # Tool calls
+    reads: Annotated[int, UntrackedValue]
 
 
 @dataclass(frozen=True)
@@ -102,6 +131,31 @@ class AgentContext:
     """What the steps may use. The model never sees it, and it is not part of the state."""
 
     library: Library | None
+
+
+async def recall(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
+    """Put what the model found for an earlier question back into the conversation."""
+    library = runtime.context.library
+    ids = [UUID(id) for id in state.get("memory", [])]
+    chunks = _limit_chars(await library.load(ids)) if library and ids else []
+    if not chunks:
+        return {}
+    runtime.stream_writer(Recalling())
+    runtime.stream_writer(StepResult(len(chunks), _list_filenames(chunks)))
+    messages = list(state["messages"])
+    # Where they were the last time: between the previous question and its answer.
+    answers = [n for n, message in enumerate(messages) if message["role"] == "assistant"]
+    place = answers[-1] if answers else len(messages) - 1
+    arguments = json.dumps({"query": messages[place - 1]["content"], "keywords": ""})
+    function = {"name": "search_documents", "arguments": arguments}
+    call = {"id": _MEMORY_CALL_ID, "type": "function", "function": function}
+    question = messages.pop()
+    messages.append(question | {"content": f"{_MEMORY_NOTE}\n\n{question['content']}"})
+    messages[place:place] = [
+        {"role": "assistant", "content": None, "tool_calls": [call]},
+        {"role": "tool", "tool_call_id": _MEMORY_CALL_ID, "content": build_memory(chunks)},
+    ]
+    return {"messages": messages, "found": chunks, "recalled": len(chunks)}
 
 
 async def call_model(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
@@ -126,7 +180,7 @@ async def call_model(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
         for text in (thought, message.get("content") or ""):
             if text.strip():
                 write(Thinking(text.strip()))
-    return {"messages": [message]}
+    return {"messages": [*state["messages"], message]}
 
 
 def choose_next_step(state: AgentState, runtime: Runtime[AgentContext]) -> str:
@@ -136,8 +190,9 @@ def choose_next_step(state: AgentState, runtime: Runtime[AgentContext]) -> str:
 
 async def run_tools(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
     library, write = runtime.context.library, runtime.stream_writer
-    found, used, reads = list(state["found"]), state["used"], state["reads"]
-    answers = []
+    messages, found = list(state["messages"]), list(state["found"])
+    looked_up, forgotten = list(state["looked_up"]), state["forgotten"]
+    used, reads = state["used"], state["reads"]
     for call in state["messages"][-1]["tool_calls"]:
         used += 1
         action = parse_call(call) if used <= _MAX_TOOL_CALLS else None
@@ -145,9 +200,12 @@ async def run_tools(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
             case SearchCall(query, keywords):
                 write(Searching(query))
                 chunks = await library.search(query, keywords)
-                filenames = list(dict.fromkeys(chunk.filename for chunk in chunks))
-                write(StepResult(len(chunks), filenames))
-                result = _add_new_chunks(found, chunks) if chunks else "No matching passages."
+                looked_up += [chunk.id for chunk in chunks]
+                write(StepResult(len(chunks), _list_filenames(chunks)))
+                if chunks:
+                    result = _add_new_chunks(found, chunks, forgotten)
+                else:
+                    result = "No matching passages."
             case ListCall():
                 write(Listing())
                 documents = await library.list_documents()
@@ -165,44 +223,80 @@ async def run_tools(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
                     write(Reading(document.filename))
                     chunks = await library.read(document, start)
                     write(StepResult(len(chunks), start=start, total=document.passage_count))
+                    looked_up += [chunk.id for chunk in chunks]
+                    if _count_chars(found[forgotten:]) + _count_chars(chunks) > _MAX_PASSAGE_CHARS:
+                        messages = [_forget(message) for message in messages]
+                        forgotten = state["recalled"]
                     can_continue = reads < _MAX_READS and used < _MAX_TOOL_CALLS
                     result = _describe_reading(document, start, len(chunks), can_continue)
                     if chunks:
-                        result += "\n" + _add_new_chunks(found, chunks, is_reading=True)
+                        result += "\n" + _add_new_chunks(found, chunks, forgotten, is_reading=True)
             case None if used > _MAX_TOOL_CALLS:
                 result = "Error: tool limit reached. Answer with what you have."
             case None:
                 result = "Error: unknown tool, or arguments that are missing or wrong."
-        answers.append({"role": "tool", "tool_call_id": call["id"], "content": result})
-    return {"messages": answers, "found": found, "used": used, "reads": reads}
+        messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
+    update = {
+        "messages": messages,
+        "found": found,
+        "looked_up": looked_up,
+        "forgotten": forgotten,
+        "used": used,
+        "reads": reads,
+    }
+    if len(found) > state["recalled"]:  # Otherwise the earlier passages were all that it needed
+        update["memory"] = [str(id) for id in dict.fromkeys(looked_up)]
+    return update
 
 
 def _may_use_tools(state: AgentState, runtime: Runtime[AgentContext]) -> bool:
     return runtime.context.library is not None and state["used"] < _MAX_TOOL_CALLS
 
 
-def build_graph():
+def build_graph(checkpointer: BaseCheckpointSaver | None = None):
     graph = StateGraph(AgentState, context_schema=AgentContext)
+    graph.add_node(recall)
     graph.add_node(call_model)
     graph.add_node(run_tools)
-    graph.add_edge(START, "call_model")
+    graph.add_edge(START, "recall")
+    graph.add_edge("recall", "call_model")
     graph.add_conditional_edges("call_model", choose_next_step, ["run_tools", END])
     graph.add_edge("run_tools", "call_model")
-    return graph.compile()
-
-
-_graph = build_graph()
+    return graph.compile(checkpointer=checkpointer)
 
 
 async def run_chat_agent(
-    question: str, history: list[dict], library: Library | None
-) -> AsyncIterator[Thinking | Searching | Listing | Reading | StepResult | Token | Answer]:
-    """Yield progress while working, then one Answer. Without a library, there are no tools."""
+    question: str,
+    history: list[dict],
+    library: Library | None,
+    *,
+    checkpointer: BaseCheckpointSaver | None = None,
+    session_id: UUID | None = None,
+) -> AsyncIterator[
+    Recalling | Thinking | Searching | Listing | Reading | StepResult | Token | Answer
+]:
+    """Yield progress while working, then one Answer. Without a library, there are no tools.
+
+    With a checkpointer, the agent remembers what it found earlier in the same session.
+    """
     messages = build_messages(question, history, SYSTEM_PROMPT if library else GENERAL_PROMPT)
-    state = AgentState(messages=messages, found=[], used=0, reads=0)
+    # Everything but the memory, which the checkpointer adds.
+    state = {
+        "messages": messages,
+        "found": [],
+        "recalled": 0,
+        "forgotten": 0,
+        "looked_up": [],
+        "used": 0,
+        "reads": 0,
+    }
     # "custom" is what the steps write, "values" is the whole state after each step.
-    async for mode, data in _graph.astream(
-        state, context=AgentContext(library), stream_mode=["custom", "values"]
+    async for mode, data in build_graph(checkpointer).astream(
+        state,
+        {"configurable": {"thread_id": str(session_id)}},
+        context=AgentContext(library),
+        stream_mode=["custom", "values"],
+        durability="exit" if checkpointer else None,  # Save once, at the end
     ):
         if mode == "custom":
             yield data
@@ -213,7 +307,11 @@ async def run_chat_agent(
     if not text:
         logger.error("The model returned no text")
         raise LLMUnavailable
-    yield Answer(clean_citations(text, len(state["found"])), state["found"])
+    text = clean_citations(text, len(state["found"]))
+    if cited_numbers(text):
+        yield Answer(text, state["found"])
+    else:  # Then the passages from the memory were not needed
+        yield Answer(text, state["found"][state["recalled"] :])
 
 
 def build_messages(
@@ -263,11 +361,35 @@ def _describe_reading(document: LibraryDocument, start: int, count: int, can_con
     return f"{text} The rest cannot be read for this question."
 
 
+def _list_filenames(chunks: list[RetrievedChunk]) -> list[str]:
+    return list(dict.fromkeys(chunk.filename for chunk in chunks))
+
+
+def _count_chars(chunks: list[RetrievedChunk]) -> int:
+    return sum(len(chunk.content) for chunk in chunks)
+
+
+def _limit_chars(chunks: list[RetrievedChunk]) -> list[RetrievedChunk]:
+    sizes = accumulate(len(chunk.content) for chunk in chunks)
+    return chunks[: sum(size <= _MAX_PASSAGE_CHARS for size in sizes)]
+
+
+def _forget(message: dict) -> dict:
+    """Empty the message with the passages of an earlier question. Others stay as they are."""
+    if message.get("tool_call_id") != _MEMORY_CALL_ID:
+        return message
+    return message | {"content": "Removed to make room. Look them up again if you need them."}
+
+
 def _add_new_chunks(
-    found: list[RetrievedChunk], results: list[RetrievedChunk], *, is_reading: bool = False
+    found: list[RetrievedChunk],
+    results: list[RetrievedChunk],
+    forgotten: int,
+    *,
+    is_reading: bool = False,
 ) -> str:
-    """Remember chunks not seen before and describe them to the model."""
-    known = {chunk.id for chunk in found}
+    """Remember chunks that the model does not have and describe them to it."""
+    known = {chunk.id for chunk in found[forgotten:]}
     new = [chunk for chunk in results if chunk.id not in known]
     if not new:
         return "Only passages you have already seen."

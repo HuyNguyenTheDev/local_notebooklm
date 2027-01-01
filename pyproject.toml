@@ -20,6 +20,8 @@ dependencies = [
     "taskiq-redis>=1.0",
     "qdrant-client>=1.16",
     "langgraph>=1.3.6",
+    "langgraph-checkpoint-postgres>=3.1",
+    "psycopg[binary]>=3.2",
 ]
 
 [dependency-groups]
