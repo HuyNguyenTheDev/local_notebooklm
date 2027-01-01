@@ -15,6 +15,9 @@ type ChatBoxProps = {
   /** The documents to search in, out of all that can be searched. */
   selectedIds: string[];
   searchableCount: number;
+  /** A question from another tab. The user can change it before sending it. */
+  draft: string | null;
+  onDraftUsed: () => void;
 };
 
 const ERROR_TEXT = {
@@ -34,6 +37,8 @@ export default function ChatBox({
   onSessionsChanged,
   selectedIds,
   searchableCount,
+  draft,
+  onDraftUsed,
 }: ChatBoxProps) {
   const { t } = useUi();
   const [question, setQuestion] = useState("");
@@ -44,6 +49,7 @@ export default function ChatBox({
   const [live, setLive] = useState<ChatMessage | null>(null);
   const [isHybridSearch, setIsHybridSearch] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   // Follow the answer as it grows, until the user scrolls up to read something else.
   const followRef = useRef(true);
   const lastTopRef = useRef(0);
@@ -112,6 +118,14 @@ export default function ChatBox({
       cancelled = true;
     };
   }, [activeSessionId, workspaceId]);
+
+  // After the effect above, which empties the input.
+  useEffect(() => {
+    if (!draft) return;
+    setQuestion(draft);
+    inputRef.current?.focus();
+    onDraftUsed();
+  }, [draft, onDraftUsed]);
 
   const handleNewChat = () => {
     setQuestion("");
@@ -314,6 +328,7 @@ export default function ChatBox({
         <form onSubmit={handleSubmit} className="flex gap-2.5 items-end">
           <div className="flex-1 relative">
             <textarea
+              ref={inputRef}
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               onKeyDown={(e) => {

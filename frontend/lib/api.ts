@@ -135,6 +135,37 @@ export type UsageRun = {
   created_at: string;
 };
 
+/** Something to study with that was created from the documents. */
+export type Artifact = {
+  id: string;
+  kind: "mindmap";
+  title: string;
+  status: "pending" | "processing" | "done" | "failed";
+  /** Null until the worker has divided the documents, and when it has finished. */
+  progress: { step: "reading" | "arranging"; done: number; total: number } | null;
+  error_code: string | null;
+  created_at: string;
+};
+
+export type MindmapNode = { title: string; passage_ids: string[]; children: MindmapNode[] };
+
+export type MindmapContent = {
+  title: string;
+  branches: MindmapNode[];
+  passage_count: number;
+  idea_count: number;
+  /** Ideas that were left out because another one says the same. */
+  repeated_count: number;
+};
+
+export type SourcePassage = Omit<Source, "number">;
+
+export type ArtifactDetail = Artifact & {
+  content: MindmapContent | null;
+  /** By passage ID. Passages of deleted documents are missing. */
+  sources: Record<string, SourcePassage>;
+};
+
 // Use "localhost", not "127.0.0.1": browsers treat them as different sites and would not
 // send the login cookies from http://localhost:3000.
 const API_BASE_URL = process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:8000";
@@ -283,6 +314,29 @@ export function renameDocument(id: string, filename: string, workspaceId: string
 
 export function deleteDocument(id: string, workspaceId: string): Promise<void> {
   return request(`/workspaces/${workspaceId}/documents/${id}`, { method: "DELETE" });
+}
+
+// Study
+
+export function getArtifacts(workspaceId: string): Promise<Artifact[]> {
+  return request(`/workspaces/${workspaceId}/artifacts`);
+}
+
+export function getArtifact(id: string, workspaceId: string): Promise<ArtifactDetail> {
+  return request(`/workspaces/${workspaceId}/artifacts/${id}`);
+}
+
+/** Start creating a mind map of all documents. The titles in it are in the given language. */
+export function createMindmap(workspaceId: string, language: "en" | "vi"): Promise<Artifact> {
+  return request(`/workspaces/${workspaceId}/artifacts`, json("POST", { kind: "mindmap", input: { language } }));
+}
+
+export function retryArtifact(id: string, workspaceId: string): Promise<void> {
+  return request(`/workspaces/${workspaceId}/artifacts/${id}/retry`, { method: "POST" });
+}
+
+export function deleteArtifact(id: string, workspaceId: string): Promise<void> {
+  return request(`/workspaces/${workspaceId}/artifacts/${id}`, { method: "DELETE" });
 }
 
 // Chat

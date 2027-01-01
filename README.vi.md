@@ -99,6 +99,7 @@ Xem số token và chi phí thật của mỗi lần chạy, đặt hạn mức 
 - Phiên chat mới có sẵn câu hỏi để chọn, và mỗi câu trả lời gợi ý thêm tối đa ba câu.
 - Hỏi một chi tiết, hoặc yêu cầu tóm tắt cả tài liệu. Tài liệu rất dài chỉ được đọc một phần, và câu trả lời nói rõ đã đọc đến đâu.
 - Tắt Hybrid để chỉ tìm theo nghĩa, không tìm theo từ chính xác.
+- Biến mọi tài liệu của workspace thành mindmap trong tab Học tập. Mở từng nhánh, bấm vào một ý để đọc nguồn hoặc hỏi AI về ý đó, và lưu cây thành ảnh PNG.
 
 **Tài khoản và chi phí**
 
@@ -348,7 +349,7 @@ Các đường dẫn sau bắt đầu bằng `/workspaces/{workspace_id}`:
 | `/chat/sessions` | GET | Liệt kê phiên chat |
 | `/chat/sessions/{session_id}` | PATCH, DELETE | Đổi tên hoặc xóa phiên chat |
 | `/chat/sessions/{session_id}/messages` | GET | Xem tin nhắn, kèm các bước và nguồn của mỗi câu trả lời |
-| `/artifacts` | POST | Tạo mindmap chạy nền: `{"kind": "mindmap", "input": {"language": "vi"}}`. Chưa có giao diện trong app. Trả về HTTP 429 nếu đã hết hạn mức |
+| `/artifacts` | POST | Tạo mindmap chạy nền: `{"kind": "mindmap", "input": {"language": "vi"}}`. Trả về HTTP 429 nếu đã hết hạn mức |
 | `/artifacts` | GET | Liệt kê mindmap, kèm trạng thái và tiến độ |
 | `/artifacts/{artifact_id}` | GET, DELETE | Xem mindmap kèm nguồn, hoặc xóa |
 | `/artifacts/{artifact_id}/retry` | POST | Thử lại mindmap bị lỗi |

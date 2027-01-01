@@ -7,6 +7,7 @@ import ChatBox from "@/components/ChatBox";
 import ChatSessionsSidebar from "@/components/ChatSessionsSidebar";
 import FileUpload from "@/components/FileUpload";
 import KnowledgeList from "@/components/KnowledgeList";
+import StudyView from "@/components/study/StudyView";
 import {
   ChatSession,
   deleteChatSession,
@@ -24,7 +25,7 @@ type WorkspaceEntryPageProps = {
   params: Promise<{ workspaceId: string }>;
 };
 
-type ActiveView = "sources" | "chat";
+type ActiveView = "sources" | "chat" | "study";
 
 export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) {
   const { t } = useUi();
@@ -38,6 +39,9 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
   const [activeChatSessionId, setActiveChatSessionId] = useState<string | null>(null);
   const [loadingChatSessions, setLoadingChatSessions] = useState(true);
   const [activeView, setActiveView] = useState<ActiveView>("chat");
+  // Once opened, this tab stays in the page, so its branches are still open when the user is back.
+  const [wasStudyOpened, setWasStudyOpened] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
   const [showUploadModal, setShowUploadModal] = useState(false);
   // Remembering what is not selected means that new documents are selected automatically.
   const [deselectedIds, setDeselectedIds] = useState<ReadonlySet<string>>(new Set());
@@ -117,6 +121,13 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
     void loadDocuments();
   };
 
+  const clearDraft = useCallback(() => setDraft(null), []);
+
+  const handleAsk = (question: string) => {
+    setDraft(question);
+    setActiveView("chat");
+  };
+
   const handleCreateChatSession = () => {
     setActiveChatSessionId(null);
     setActiveView("chat");
@@ -181,6 +192,21 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
                 <span className="material-symbols-outlined text-[16px]">book</span>
                 {t("sources")}
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setWasStudyOpened(true);
+                  setActiveView("study");
+                }}
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
+                  activeView === "study"
+                    ? "bg-white dark:bg-slate-700 text-primary shadow-sm"
+                    : "text-on-surface-variant hover:text-on-surface"
+                }`}
+              >
+                <span className="material-symbols-outlined text-[16px]">school</span>
+                {t("study")}
+              </button>
             </div>
 
             {/* Upload button */}
@@ -200,7 +226,18 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
 
       {/* Content area */}
       <div className="flex-1 overflow-hidden">
-        {activeView === "sources" ? (
+        {wasStudyOpened && (
+          <div className={activeView === "study" ? "h-full" : "hidden"}>
+            <StudyView
+              key={workspaceId}
+              workspaceId={workspaceId}
+              documentCount={searchable.length}
+              onAddSource={() => setShowUploadModal(true)}
+              onAsk={handleAsk}
+            />
+          </div>
+        )}
+        {activeView === "study" ? null : activeView === "sources" ? (
           /* Sources view: bento document grid */
           <div className="h-full overflow-y-auto px-8 py-6">
             {loading ? (
@@ -244,6 +281,8 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
                 onSessionsChanged={() => void refreshChatSessions()}
                 selectedIds={selected.map((document) => document.id)}
                 searchableCount={searchable.length}
+                draft={draft}
+                onDraftUsed={clearDraft}
               />
             </div>
             <div className="w-72 border-l border-outline-variant/10 overflow-hidden p-4 flex flex-col">

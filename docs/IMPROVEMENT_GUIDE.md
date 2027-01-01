@@ -669,7 +669,7 @@ Mỗi nhóm là một pull request riêng, xong nhóm nào merge nhóm đó.
 |---|---|---|
 | **0** (xong) | README bản tiếng Việt | Đổi ngôn ngữ ngay đầu README |
 | **A** (code xong, chưa chạy với AI thật) | Khung chạy skill và workflow mindmap (AI, backend) | Tạo được mindmap qua trang `/docs` của API |
-| **B** | Tab Học tập và giao diện mindmap (frontend) | Xem cây, bấm vào ý để đọc nguồn |
+| **B** (code xong, mới thử với dữ liệu giả) | Tab Học tập và giao diện mindmap (frontend) | Xem cây, bấm vào ý để đọc nguồn |
 | **C** | Gọi skill từ chat | Nhờ Tommy tạo mindmap, mở kết quả từ thẻ trong chat |
 | **D** | Quiz: tạo câu hỏi, làm bài, chấm ngay từng câu | Làm quiz trọn vẹn |
 | **E** | Đo chất lượng và sửa prompt | Biết bao nhiêu câu hỏi và ý dùng được |
@@ -816,16 +816,17 @@ Tab **Học tập** nằm cạnh Hỏi đáp và Nguồn tài liệu. Cột trá
 
 | Màn hình | Cách hoạt động |
 |---|---|
-| Tạo mới | Chọn Mindmap hoặc Trắc nghiệm. Quiz có thêm số câu (5, 10, 15) và độ khó |
+| Tạo mới | Chọn Mindmap hoặc Trắc nghiệm. Chưa có quiz thì chỉ có nút tạo mindmap. Quiz có thêm số câu (5, 10, 15) và độ khó |
 | Đang tạo | Hỏi trạng thái mỗi 2 giây, hiện từng bước và số phần đã xong |
 | Mindmap | Lúc đầu chỉ mở tầng nhánh. Mở, đóng nhánh, phóng to, kéo, tải ảnh PNG. Bấm vào ý thì nguồn hiện ở cột phải |
 | Làm quiz | Bấm đáp án là chấm ngay, hiện giải thích và đoạn nguồn. Ô số cho biết câu đúng, sai, chưa làm |
 | Kết quả | Điểm, xem riêng câu sai, làm lại |
 
 - Nút **"Hỏi AI về ý này"** sang tab Hỏi đáp với câu viết sẵn. Người dùng tự bấm gửi, nên không tốn tiền ngoài ý muốn.
-- **Tự vẽ cây** bằng SVG và nút HTML. Cây chỉ có 4 cột nên cách tính vị trí ngắn. Thư viện như React Flow mạnh hơn mức cần và làm trang nặng thêm.
+- Sang tab khác rồi quay lại thì các nhánh đang mở vẫn giữ nguyên.
+- **Tự vẽ cây** bằng SVG và nút HTML, cách tính vị trí nằm trong `lib/mindmap.ts`. Ảnh PNG dùng chung cách tính này nên giống hệt màn hình. Cây chỉ có 4 cột nên cách tính vị trí ngắn. Thư viện như React Flow mạnh hơn mức cần và làm trang nặng thêm.
 - Đủ tiếng Anh, tiếng Việt, nền sáng và nền tối như phần còn lại của app.
-- Chưa có tài liệu nào sẵn sàng thì nút tạo bị khóa, kèm link sang Nguồn tài liệu.
+- Chưa có tài liệu nào sẵn sàng thì nút tạo bị khóa, kèm nút Thêm nguồn.
 
 ### 5.6 Gọi skill từ chat
 
