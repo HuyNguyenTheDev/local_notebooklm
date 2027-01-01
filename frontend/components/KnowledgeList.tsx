@@ -10,7 +10,7 @@ import {
   getDocumentContent,
   renameDocument,
 } from "@/lib/api";
-import { INGEST_ERRORS, isSearchable, STATUS_STYLES } from "@/lib/documents";
+import { FILE_BADGE_COLORS, FILE_ICONS, INGEST_ERRORS, isSearchable, STATUS_STYLES } from "@/lib/documents";
 import { useUi } from "@/lib/ui";
 
 type KnowledgeListProps = {
@@ -23,18 +23,6 @@ type KnowledgeListProps = {
 };
 
 const CHECKBOX = "h-4 w-4 shrink-0 cursor-pointer accent-primary";
-
-const FILE_ICONS: Record<string, string> = {
-  pdf: "picture_as_pdf",
-  txt: "text_snippet",
-  md: "article",
-};
-
-const BADGE_COLORS: Record<string, string> = {
-  pdf: "bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-400",
-  txt: "bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400",
-  md: "bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-400",
-};
 
 export default function KnowledgeList({
   workspaceId,
@@ -214,7 +202,7 @@ export default function KnowledgeList({
                     </p>
                   )}
                   <div className="flex items-center gap-1.5 mt-1">
-                    <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${BADGE_COLORS[doc.file_type.toLowerCase()] ?? "bg-surface-container text-on-surface-variant"}`}>
+                    <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${FILE_BADGE_COLORS[doc.file_type.toLowerCase()] ?? "bg-surface-container text-on-surface-variant"}`}>
                       {doc.file_type.toUpperCase()}
                     </span>
                     <span className={`whitespace-nowrap text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${STATUS_STYLES[doc.parse_status].color}`}>

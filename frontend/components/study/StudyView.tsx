@@ -13,7 +13,7 @@ import {
   getArtifacts,
   retryArtifact,
 } from "@/lib/api";
-import { useUi } from "@/lib/ui";
+import { Language, useUi } from "@/lib/ui";
 import CreateStudy from "@/components/study/CreateStudy";
 import MindmapView from "@/components/study/MindmapView";
 import StudyList from "@/components/study/StudyList";
@@ -36,7 +36,7 @@ const ERROR_TEXT: Record<string, string> = {
 
 /** The "Study" tab: what was created on the left, and the open one or a form next to it. */
 export default function StudyView({ workspaceId, documents, onAddSource, onAsk }: StudyViewProps) {
-  const { language, t } = useUi();
+  const { t } = useUi();
   const [artifacts, setArtifacts] = useState<Artifact[] | null>(null);
   // Nothing active means that the user is about to create something.
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -89,7 +89,7 @@ export default function StudyView({ workspaceId, documents, onAddSource, onAsk }
     setActiveId(id);
   };
 
-  const handleCreate = async (documentIds: string[] | null) => {
+  const handleCreate = async (documentIds: string[] | null, language: Language) => {
     setError(null);
     setIsCreating(true);
     try {
@@ -151,7 +151,7 @@ export default function StudyView({ workspaceId, documents, onAddSource, onAsk }
             <CreateStudy
               documents={documents}
               isCreating={isCreating}
-              onCreate={(documentIds) => void handleCreate(documentIds)}
+              onCreate={(documentIds, language) => void handleCreate(documentIds, language)}
               onAddSource={onAddSource}
             />
           ) : isInProgress(active) ? (

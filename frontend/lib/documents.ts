@@ -1,5 +1,18 @@
 import { DocumentPreview, IngestErrorCode, ParseStatus, SourcePassage } from "@/lib/api";
 
+/** By file type, in lower case. */
+export const FILE_ICONS: Record<string, string> = {
+  pdf: "picture_as_pdf",
+  txt: "text_snippet",
+  md: "article",
+};
+
+export const FILE_BADGE_COLORS: Record<string, string> = {
+  pdf: "bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-400",
+  txt: "bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400",
+  md: "bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-400",
+};
+
 /** How to show each state of a document. The labels are keys of the texts in `ui.tsx`. */
 export const STATUS_STYLES = {
   uploading: {

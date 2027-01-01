@@ -681,7 +681,7 @@ Flashcard và tóm tắt tài liệu dài để sau nhóm E.
 ### 5.2 Những điều đã chốt
 
 - **Có hai lối vào:** tab Học tập và chat. Cả hai gọi cùng một hàm tạo.
-- **Màn hình tạo cho chọn tài liệu, mặc định là tất cả.** Chỉ hiện những tài liệu đã sẵn sàng. Tạo từ chat thì dùng các tài liệu đang chọn.
+- **Màn hình tạo cho chọn tài liệu và ngôn ngữ.** Mặc định là tất cả tài liệu đã sẵn sàng và ngôn ngữ của giao diện. Tạo từ chat thì dùng các tài liệu đang chọn.
 - **Quiz chấm ngay từng câu.** Câu đã trả lời thì khóa, không đổi được.
 - **Chạy trong worker.** Đóng trình duyệt thì vẫn được tạo tiếp.
 - **Workflow, không phải agent.** Chat là agent vì không biết trước người dùng hỏi gì. Các bước tạo mindmap và quiz luôn giống nhau, nên code định sẵn các bước, AI chỉ viết nội dung trong từng bước. Cách này rẻ, dễ test và ổn định hơn.
@@ -757,7 +757,7 @@ class Question(BaseModel):
 
 Thêm hàm `complete(messages, schema)` vào `infra/llm.py`, dùng `response_format` của OpenRouter. Model hiện tại có hỗ trợ. Schema chỉ bảo đảm đúng **dạng**, nên code vẫn phải kiểm tra nội dung.
 
-**Prompt** nằm trong `ai/prompts/`, mỗi bước một file. Đoạn tài liệu là dữ liệu, không phải mệnh lệnh, như trong chat. Kết quả viết theo ngôn ngữ của giao diện.
+**Prompt** nằm trong `ai/prompts/`, mỗi bước một file. Đoạn tài liệu là dữ liệu, không phải mệnh lệnh, như trong chat. Kết quả viết bằng ngôn ngữ người dùng chọn.
 
 LangGraph chạy các phần song song, tối đa 4 phần cùng lúc. Không dùng checkpointer: worker tắt giữa chừng thì làm lại từ đầu, vì mỗi lần chạy rất rẻ.
 
