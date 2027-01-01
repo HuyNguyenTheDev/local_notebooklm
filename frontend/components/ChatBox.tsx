@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
-import { ChatErrorCode, ChatMessage, getChatMessages, streamChat } from "@/lib/api";
+import { ChatErrorCode, ChatMessage, getChatMessages, Source, streamChat } from "@/lib/api";
 import { useUi } from "@/lib/ui";
 import MessageBubble from "@/components/MessageBubble";
 
@@ -22,6 +22,8 @@ const ERROR_TEXT = {
   internal: "chatErrorInternal",
 } as const satisfies Record<ChatErrorCode, string>;
 
+const END_MARGIN = 24; // Pixels from the end that still count as the end
+
 export default function ChatBox({
   workspaceId,
   activeSessionId,
@@ -39,7 +41,10 @@ export default function ChatBox({
   const [draft, setDraft] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [isHybridSearch, setIsHybridSearch] = useState(true);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  // Follow the answer as it grows, until the user scrolls up to read something else.
+  const followRef = useRef(true);
+  const lastTopRef = useRef(0);
   const requestRef = useRef<AbortController | null>(null);
   // The session this box is chatting in, whose messages are already on screen.
   const liveSessionRef = useRef<string | null>(null);
@@ -50,9 +55,19 @@ export default function ChatBox({
   const hasMessages = useMemo(() => messages.length > 0, [messages]);
 
   useEffect(() => {
+    const box = scrollRef.current;
+    if (!box || !followRef.current) return;
     // Smooth scrolling cannot keep up with text that grows many times per second.
-    messagesEndRef.current?.scrollIntoView({ behavior: draft ? "instant" : "smooth" });
+    box.scrollTo({ top: box.scrollHeight, behavior: draft ? "instant" : "smooth" });
   }, [messages, isTyping, draft]);
+
+  const handleScroll = () => {
+    const box = scrollRef.current;
+    if (!box) return;
+    if (box.scrollHeight - box.clientHeight - box.scrollTop < END_MARGIN) followRef.current = true;
+    else if (box.scrollTop < lastTopRef.current) followRef.current = false;
+    lastTopRef.current = box.scrollTop;
+  };
 
   // Leaving the chat stops the answer.
   useEffect(() => () => requestRef.current?.abort(), []);
@@ -61,6 +76,7 @@ export default function ChatBox({
     // The first question of a new chat creates the session. Do not reload what is on screen.
     if (activeSessionId && activeSessionId === liveSessionRef.current) return;
     liveSessionRef.current = null;
+    followRef.current = true;
     requestRef.current?.abort();
 
     let cancelled = false;
@@ -107,18 +123,19 @@ export default function ChatBox({
     const controller = new AbortController();
     requestRef.current = controller;
     const searchMode = isHybridSearch ? "hybrid" : "vector";
-    const addAnswer = (content: string, sources: string[] = []) =>
+    const addAnswer = (content: string, sources: Source[] = []) =>
       setMessages((prev) => [
         ...prev,
         { role: "assistant", content, sources, search_mode: searchMode },
       ]);
 
+    followRef.current = true;
     setQuestion("");
     setMessages((prev) => [...prev, { role: "user", content: trimmed }]);
     setIsTyping(true);
 
     let answer = "";
-    let sources: string[] = [];
+    let sources: Source[] = [];
     let finished = false;
     try {
       const events = streamChat(
@@ -220,7 +237,12 @@ export default function ChatBox({
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 bg-gradient-to-b from-surface-container-lowest to-surface-container-low dark:from-slate-900 dark:to-slate-950">
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
+        data-chat-scroll
+        className="flex-1 overflow-y-auto px-5 py-4 space-y-4 bg-gradient-to-b from-surface-container-lowest to-surface-container-low dark:from-slate-900 dark:to-slate-950"
+      >
         {isLoadingHistory ? (
           <div className="flex h-full items-center justify-center">
             <div className="text-xs font-medium text-on-surface-variant">Loading chat history...</div>
@@ -280,7 +302,6 @@ export default function ChatBox({
                 </div>
               </div>
             )}
-            <div ref={messagesEndRef} />
           </>
         )}
       </div>

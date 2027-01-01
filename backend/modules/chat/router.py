@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
 from backend.core.db import SessionDep
-from backend.modules.chat.models import ChatSession, Message
+from backend.modules.chat.models import ChatSession
 from backend.modules.chat.repository import ChatRepository
 from backend.modules.chat.schemas import (
     ChatMessageRecord,
@@ -69,9 +69,9 @@ async def list_chat_sessions(
 
 @router.get("/sessions/{session_id}/messages", response_model=list[ChatMessageRecord])
 async def list_chat_messages(
-    chat_session: ChatSessionDep, chats: ChatRepositoryDep
-) -> Sequence[Message]:
-    return await chats.list_messages(chat_session.id)
+    chat_session: ChatSessionDep, chat: Annotated[ChatService, Depends()]
+) -> list[ChatMessageRecord]:
+    return await chat.list_messages(chat_session)
 
 
 @router.patch("/sessions/{session_id}", response_model=ChatSessionPreview)

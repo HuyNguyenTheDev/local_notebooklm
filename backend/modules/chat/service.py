@@ -9,24 +9,25 @@ from uuid import UUID
 from fastapi import Depends
 
 from backend.ai.agents.chat import Answer, Searching, Token, run_chat_agent
-from backend.ai.rag.context import truncate
 from backend.ai.rag.retrieval import (
     RetrievedChunk,
     SearchMode,
     SearchUnavailable,
+    load_chunks,
     search_chunks,
 )
 from backend.core.db import SessionDep, open_session
 from backend.infra.llm import LLMUnavailable
 from backend.infra.usage import start_recording
+from backend.modules.chat.models import ChatSession
 from backend.modules.chat.repository import ChatRepository
+from backend.modules.chat.schemas import ChatMessageRecord, Source
 from backend.modules.usage.service import save_chat_usage
 
 logger = logging.getLogger(__name__)
 
 _TOP_K = 5
 _MAX_TITLE_CHARS = 80
-_MAX_SOURCE_CHARS = 1200
 
 
 class ChatSessionNotFound(Exception):
@@ -54,6 +55,38 @@ class ChatService:
         await self.chats.add_message(chat_session.id, "user", question)
         await self.session.commit()
         return chat_session.id, history
+
+    async def list_messages(self, chat_session: ChatSession) -> list[ChatMessageRecord]:
+        """Return the messages together with the sources of each answer."""
+        messages = await self.chats.list_messages(chat_session.id)
+        chunk_ids = {chunk_id for message in messages for chunk_id in message.source_chunks}
+        chunks = await load_chunks(self.session, chat_session.workspace_id, chunk_ids)
+        return [
+            ChatMessageRecord(
+                id=message.id,
+                session_id=message.session_id,
+                role=message.role,
+                content=message.content,
+                sources=[
+                    _to_source(number, chunks[chunk_id])
+                    for number, chunk_id in enumerate(message.source_chunks, 1)
+                    if chunk_id in chunks
+                ],
+                created_at=message.created_at,
+            )
+            for message in messages
+        ]
+
+
+def _to_source(number: int, chunk: RetrievedChunk) -> Source:
+    return Source(
+        number=number,
+        filename=chunk.filename,
+        chunk_index=chunk.chunk_index,
+        page_start=chunk.page_start,
+        page_end=chunk.page_end,
+        content=chunk.content,
+    )
 
 
 async def stream_answer(
@@ -98,7 +131,10 @@ async def stream_answer(
                         )
                     # Before the last events, because the browser may leave once it has them.
                     await save_usage("completed")
-                    sources = [truncate(chunk.content, _MAX_SOURCE_CHARS) for chunk in chunks]
+                    sources = [
+                        _to_source(number, chunk).model_dump()
+                        for number, chunk in enumerate(chunks, 1)
+                    ]
                     yield {"type": "sources", "sources": sources}
                     yield {"type": "done"}
         return

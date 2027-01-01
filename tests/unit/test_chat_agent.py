@@ -8,8 +8,8 @@ from backend.ai.agents.chat import Answer, Searching, Token
 from backend.ai.rag.retrieval import RetrievedChunk
 from backend.infra.llm import LLMUnavailable
 
-CATS = RetrievedChunk(uuid4(), "Cats sleep.")
-DOGS = RetrievedChunk(uuid4(), "Dogs bark.")
+CATS = RetrievedChunk(uuid4(), "Cats sleep.", "cats.pdf", 0, 3, 4)
+DOGS = RetrievedChunk(uuid4(), "Dogs bark.", "dogs.md", 2, None, None)
 
 
 def call(query="q", name="search_documents", arguments=None):
@@ -73,7 +73,7 @@ async def test_search_results_are_given_to_the_model(run):
     assert searches == [("cats?", "k")]
     tool_message = requests[1][0][-1]
     assert tool_message["tool_call_id"] == "call-cats?"
-    assert tool_message["content"] == "[Chunk 1]: Cats sleep."
+    assert tool_message["content"] == "[c1] (cats.pdf, pages 3-4): Cats sleep."
 
 
 async def test_chunks_from_several_searches_are_numbered_once(run):
@@ -81,9 +81,27 @@ async def test_chunks_from_several_searches_are_numbered_once(run):
 
     assert steps[-1].chunks == [CATS, DOGS]
     assert [m["content"] for m in requests[1][0][-2:]] == [
-        "[Chunk 1]: Cats sleep.",
-        "[Chunk 2]: Dogs bark.",
+        "[c1] (cats.pdf, pages 3-4): Cats sleep.",
+        "[c2] (dogs.md): Dogs bark.",
     ]
+
+
+async def test_citations_without_a_source_are_removed(run):
+    steps, _, _ = await run([[call()], "They sleep [c1][c2]."], [[CATS]])
+
+    assert steps[-1] == Answer("They sleep [c1].", [CATS])
+
+
+async def test_old_citations_are_hidden_from_the_model(run):
+    history = [
+        {"role": "user", "content": "What is [c1]?"},
+        {"role": "assistant", "content": "Dogs bark [c1]."},
+    ]
+
+    _, requests, _ = await run(["Hi."], history=history)
+
+    contents = [message["content"] for message in requests[0][0][1:]]
+    assert contents == ["What is [c1]?", "Dogs bark.", "Q?"]
 
 
 async def test_searching_stops_at_the_limit(run):

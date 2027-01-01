@@ -141,7 +141,7 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
   };
 
   return (
-    <div className="flex flex-col h-full min-h-[calc(100vh-57px)]">
+    <div className="flex flex-col h-full">
       {/* Page header */}
       <div className="px-8 pt-4 pb-2 border-b border-outline-variant/10">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5">

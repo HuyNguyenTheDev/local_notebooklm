@@ -1,6 +1,21 @@
-import { memo } from "react";
+import { createContext, memo, useContext } from "react";
 import ReactMarkdown, { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+
+import Citation, { CITATION_STYLE } from "@/components/Citation";
+import { Source } from "@/lib/api";
+import { citationNumber, hideUnfinishedCitation, remarkCitations } from "@/lib/citations";
+
+/** The sources of the answer being shown. Undefined while the answer is still being written. */
+const SourcesContext = createContext<Source[] | undefined>(undefined);
+
+function NumberedCitation({ number }: { number: number }) {
+  const sources = useContext(SourcesContext);
+  if (!sources) return <span className={CITATION_STYLE}>{number}</span>;
+  // No source: the model made the number up, or the document was deleted.
+  const source = sources.find((item) => item.number === number);
+  return source ? <Citation source={source} /> : null;
+}
 
 const COMPONENTS: Components = {
   p: ({ children }) => <p className="my-2">{children}</p>,
@@ -14,16 +29,20 @@ const COMPONENTS: Components = {
       {children}
     </ol>
   ),
-  a: ({ children, href }) => (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="text-primary underline dark:text-indigo-300"
-    >
-      {children}
-    </a>
-  ),
+  a: ({ children, href }) => {
+    const number = citationNumber(href);
+    if (number !== null) return <NumberedCitation number={number} />;
+    return (
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-primary underline dark:text-indigo-300"
+      >
+        {children}
+      </a>
+    );
+  },
   blockquote: ({ children }) => (
     <blockquote className="my-2 border-l-4 border-primary/30 pl-3 opacity-80">{children}</blockquote>
   ),
@@ -57,13 +76,19 @@ const COMPONENTS: Components = {
  * Raw HTML in the text is never rendered. Images are blocked too: a malicious document could
  * make the model add an image whose address sends private text to another server.
  */
-function Markdown({ text }: { text: string }) {
+function Markdown({ text, sources }: { text: string; sources?: Source[] }) {
   return (
-    <div className="break-words [&>:first-child]:mt-0 [&>:last-child]:mb-0">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} disallowedElements={["img"]} components={COMPONENTS}>
-        {text}
-      </ReactMarkdown>
-    </div>
+    <SourcesContext.Provider value={sources}>
+      <div className="break-words [&>:first-child]:mt-0 [&>:last-child]:mb-0">
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm, remarkCitations]}
+          disallowedElements={["img"]}
+          components={COMPONENTS}
+        >
+          {sources ? text : hideUnfinishedCitation(text)}
+        </ReactMarkdown>
+      </div>
+    </SourcesContext.Provider>
   );
 }
 

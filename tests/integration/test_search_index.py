@@ -19,7 +19,8 @@ TEXT = "Alembic runs migrations."
 
 
 def sources(events):
-    return next(event["sources"] for event in events if event["type"] == "sources")
+    found = next(event["sources"] for event in events if event["type"] == "sources")
+    return [source["content"] for source in found]
 
 
 def found(client, workspace, question=TEXT, mode="hybrid"):

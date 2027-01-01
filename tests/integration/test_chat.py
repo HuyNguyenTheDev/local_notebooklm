@@ -1,6 +1,9 @@
 import pytest
+from sqlalchemy import update
 
+from backend.core.db import open_session
 from backend.infra.llm import LLMUnavailable
+from backend.modules.documents.models import Chunk
 from tests.integration.conftest import ask, create_workspace, upload
 
 POSTGRES = "Postgres stores data in tables and rows."
@@ -8,7 +11,8 @@ CATS = "Cats sleep most of the day."
 
 
 def sources(events):
-    return next(event["sources"] for event in events if event["type"] == "sources")
+    found = next(event["sources"] for event in events if event["type"] == "sources")
+    return [source["content"] for source in found]
 
 
 def stored_messages(client, workspace, session_id):
@@ -30,7 +34,19 @@ def test_events_arrive_in_order(client, workspace, documents, llm_calls):
         {"type": "status", "status": "searching", "query": "Postgres tables and rows"},
         {"type": "token", "text": "fake "},
         {"type": "token", "text": "answer"},
-        {"type": "sources", "sources": [POSTGRES]},
+        {
+            "type": "sources",
+            "sources": [
+                {
+                    "number": 1,
+                    "filename": "db.txt",
+                    "chunk_index": 0,
+                    "page_start": None,
+                    "page_end": None,
+                    "content": POSTGRES,
+                }
+            ],
+        },
         {"type": "done"},
     ]
 
@@ -40,7 +56,7 @@ def test_the_model_gets_the_matching_chunk(client, workspace, documents, llm_cal
     events = ask(client, workspace, "Postgres tables and rows", search_mode=mode)
 
     assert sources(events) == [POSTGRES]
-    assert llm_calls[1][-1]["content"] == f"[Chunk 1]: {POSTGRES}"
+    assert llm_calls[1][-1]["content"] == f"[c1] (db.txt): {POSTGRES}"
 
 
 def test_a_greeting_is_answered_without_a_search(
@@ -95,6 +111,47 @@ def test_conversation_is_saved_and_sent_as_history(client, workspace, documents,
         "fake answer",
         "Hello second",
     ]
+
+
+def stored_sources(client, workspace, session_id):
+    messages = client.get(f"{workspace}/chat/sessions/{session_id}/messages").json()
+    return [message["sources"] for message in messages]
+
+
+def test_sources_are_still_there_after_a_reload(client, workspace, documents, llm_calls):
+    events = ask(client, workspace, "Postgres tables and rows")
+
+    shown = next(event["sources"] for event in events if event["type"] == "sources")
+    assert shown != []
+    assert stored_sources(client, workspace, events[0]["session_id"]) == [[], shown]
+
+
+def test_the_other_sources_keep_their_numbers_when_a_document_is_deleted(
+    client, workspace, llm_calls
+):
+    upload(client, workspace, ("a.txt", "Red apple."), ("b.txt", "Green apple."))
+    session_id = ask(client, workspace, "apple")[0]["session_id"]
+    _, [first, second] = stored_sources(client, workspace, session_id)
+    assert (first["number"], second["number"]) == (1, 2)
+
+    for document in client.get(f"{workspace}/documents").json():
+        if document["filename"] == first["filename"]:
+            client.delete(f"{workspace}/documents/{document['id']}")
+
+    assert stored_sources(client, workspace, session_id) == [[], [second]]
+
+
+def test_sources_show_the_current_name_and_the_pages(client, workspace, documents, llm_calls, run):
+    async def add_pages():
+        async with open_session() as session, session.begin():
+            await session.execute(update(Chunk).values(page_start=4, page_end=8))
+
+    run(add_pages)
+    session_id = ask(client, workspace, POSTGRES)[0]["session_id"]
+    client.patch(f"{workspace}/documents/{documents[0]['id']}", json={"filename": "new.txt"})
+
+    _, [source] = stored_sources(client, workspace, session_id)
+    assert (source["filename"], source["page_start"], source["page_end"]) == ("new.txt", 4, 8)
 
 
 def test_new_chat_is_named_after_its_first_question(client, workspace, llm_calls):

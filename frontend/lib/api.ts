@@ -36,14 +36,23 @@ export type DocumentChunk = {
   embed_model?: string | null;
 };
 
+/** A chunk that the AI was given for an answer. */
+export type Source = {
+  number: number;
+  filename: string;
+  chunk_index: number;
+  page_start: number | null;
+  page_end: number | null;
+  content: string;
+};
+
 export type ChatMessage = {
   id?: string;
   session_id?: string;
   role: "user" | "assistant";
   content: string;
-  sources?: string[];
+  sources?: Source[];
   search_mode?: ChatSearchMode;
-  source_chunks?: string[];
   created_at?: string;
 };
 
@@ -61,7 +70,7 @@ export type ChatEvent =
   // Text received before a status belongs to the search step, not to the answer.
   | { type: "status"; status: "searching"; query: string }
   | { type: "token"; text: string }
-  | { type: "sources"; sources: string[] }
+  | { type: "sources"; sources: Source[] }
   | { type: "done" }
   | { type: "error"; code: ChatErrorCode };
 

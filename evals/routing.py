@@ -47,7 +47,8 @@ CASES = [
 
 
 async def search(_query: str, _keywords: str) -> list[RetrievedChunk]:
-    return [RetrievedChunk(uuid4(), "Máy chủ được kiểm tra vào thứ Hai hằng tuần.")]
+    content = "Máy chủ được kiểm tra vào thứ Hai hằng tuần."
+    return [RetrievedChunk(uuid4(), content, "van-hanh.md", 0, None, None)]
 
 
 async def main() -> None:
