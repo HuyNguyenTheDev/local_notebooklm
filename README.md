@@ -4,6 +4,8 @@
 
 # Local NotebookLM
 
+**English** · [Tiếng Việt](README.vi.md)
+
 **Chat with your own documents, and see where every answer comes from.**
 
 A self-hosted document Q&A app inspired by NotebookLM. Upload PDF, TXT or Markdown files, ask questions in your own language,<br>and check each statement against the passage it was taken from.
@@ -253,6 +255,7 @@ local_notebooklm/
 │   ├── IMPROVEMENT_GUIDE.md     # Roadmap (Vietnamese)
 │   ├── phases/                  # How each finished phase works (Vietnamese)
 │   └── images/features/         # README screenshots
+├── README.vi.md                 # This document in Vietnamese
 ├── CLAUDE.md                    # Rules for keeping the documents up to date
 ├── compose.yaml                 # Containers for the whole stack
 ├── compose.override.yaml        # Live reload for local development
@@ -431,7 +434,7 @@ These call the real AI models, so they cost money. All of them except `routing` 
 
 ## Project status
 
-Version `3.0.0`. The project is developed in phases, while learning. The [roadmap](docs/IMPROVEMENT_GUIDE.md) and a [description of each finished phase](docs/phases/) are in Vietnamese. Next comes creating quizzes from documents.
+Version `3.0.0`. The project is developed in phases, while learning. The [roadmap](docs/IMPROVEMENT_GUIDE.md) and a [description of each finished phase](docs/phases/) are in Vietnamese. Next come mind maps and quizzes made from the documents.
 
 > [!CAUTION]
 > The app is made for local development and learning. Before production, generate a `JWT_SECRET`, serve over HTTPS with `COOKIE_SECURE=true`, and add request rate limits (especially on login), email verification, password reset, monitoring, backup jobs and secret rotation.
