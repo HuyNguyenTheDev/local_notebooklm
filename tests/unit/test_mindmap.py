@@ -6,10 +6,12 @@ from backend.ai.workflows.mindmap import (
     Branch,
     FoundIdea,
     Group,
+    Idea,
     Mindmap,
     Node,
     Tree,
     build_branches,
+    find_forgotten,
     find_problems,
     show_mindmap,
     start_sections,
@@ -73,12 +75,19 @@ def test_wrong_numbers_and_empty_boxes_are_left_out():
     assert forgotten == {2: ideas[1]}
 
 
-@pytest.mark.parametrize("sections, max_ideas", [(1, 8), (25, 8), (50, 4), (150, 2)])
+@pytest.mark.parametrize("sections, max_ideas", [(1, 16), (12, 16), (50, 4), (150, 2)])
 def test_more_sections_give_fewer_ideas_each(sections, max_ideas):
     sends = start_sections({"sections": [[]] * sections})
 
     assert len(sends) == sections
     assert {send.arg["max_ideas"] for send in sends} == {max_ideas}
+
+
+def test_passages_without_an_idea_are_noticed():
+    ideas = [Idea(title="A", evidence=[1, 3]), Idea(title="B", evidence=[3, 9])]
+
+    assert find_forgotten(ideas, [5], 6) == [2, 4, 6]
+    assert find_forgotten(ideas, [2, 4, 5, 6], 6) == []
 
 
 def test_every_source_is_shown_once():

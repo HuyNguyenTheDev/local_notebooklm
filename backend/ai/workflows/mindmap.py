@@ -7,6 +7,9 @@
 This is a workflow and not an agent: the steps are always the same, so the code decides them and
 the model only fills in the content.
 
+A model that reads a section must account for every passage: an idea covers it, or it has nothing to
+learn. The code asks once more about those that were forgotten.
+
 The step that arranges the tree sees only a numbered list of ideas, and answers with numbers. So
 it cannot add an idea that has no source, and the code notices every idea that it forgets.
 """
@@ -32,7 +35,7 @@ from backend.infra.llm import LLMUnavailable, complete
 from backend.infra.tracing import trace_group
 
 _MAX_IDEAS = 200  # Of all sections together, so that they can still be arranged
-_MAX_IDEAS_PER_SECTION = 8
+_MAX_IDEAS_PER_SECTION = 16  # About one for each passage
 _MIN_IDEAS_PER_SECTION = 2
 _MAX_CHILDREN = 8  # Of one box. The user opens one box after the other, so the tree stays clear.
 _MAX_TITLE_CHARS = 120
@@ -50,12 +53,13 @@ class _Answer(BaseModel):
 
 
 class Idea(_Answer):
+    evidence: list[int]  # Numbers of passages. First, so the model looks before it writes.
     title: str
-    evidence: list[int]  # Numbers of passages
 
 
 class Ideas(_Answer):
     ideas: list[Idea]
+    skipped: list[int]  # Passages with nothing to learn, such as a table of contents
 
 
 class Group(_Answer):
@@ -141,11 +145,22 @@ async def find_ideas(state: SectionState, runtime: Runtime[MindmapContext]) -> d
     if not chunks:
         return {"ideas": []}  # Deleted in the meantime
     text += f"\n\nFind at most {state['max_ideas']} ideas."
+    messages = _ask("mindmap_ideas", text, context.language)
     details = {"section": state["number"], "passages": len(chunks)}
-    with trace_group("find_ideas", metadata=details):
-        answer = await complete(_ask("mindmap_ideas", text, context.language), Ideas)
+    with trace_group("find_ideas", metadata=details) as step:
+        answer = await complete(messages, Ideas)
+        found = answer.ideas[: state["max_ideas"]]
+        forgotten = find_forgotten(found, answer.skipped, len(chunks))
+        space = state["max_ideas"] - len(found)
+        if forgotten and space:
+            messages += [
+                {"role": "assistant", "content": answer.model_dump_json()},
+                {"role": "user", "content": _ask_again(forgotten, space, context.language)},
+            ]
+            found += (await complete(messages, Ideas)).ideas[:space]
+        step.update(metadata=details | {"ideas": len(found), "forgotten": len(forgotten)})
     ideas = []
-    for idea in answer.ideas[: state["max_ideas"]]:
+    for idea in found:
         # A set could change the order.
         numbers = [n for n in dict.fromkeys(idea.evidence) if 1 <= n <= len(chunks)]
         title = quote(idea.title, _MAX_TITLE_CHARS)
@@ -153,6 +168,12 @@ async def find_ideas(state: SectionState, runtime: Runtime[MindmapContext]) -> d
             sources = [chunks[n - 1] for n in numbers]
             ideas.append(FoundIdea(title, sources[0].filename, [chunk.id for chunk in sources]))
     return {"ideas": ideas}
+
+
+def find_forgotten(ideas: Sequence[Idea], skipped: Sequence[int], passage_count: int) -> list[int]:
+    """Return the passages that no idea covers and that were not skipped on purpose."""
+    seen = {number for idea in ideas for number in idea.evidence}
+    return sorted(set(range(1, passage_count + 1)) - seen - set(skipped))
 
 
 async def arrange(state: MindmapState, runtime: Runtime[MindmapContext]) -> dict:
@@ -293,6 +314,15 @@ def _ask(prompt: str, content: str, language: str) -> list[dict]:
         {"role": "system", "content": load_prompt(prompt)},
         {"role": "user", "content": f"{content}\n\nWrite all titles in {_LANGUAGES[language]}."},
     ]
+
+
+def _ask_again(forgotten: list[int], max_ideas: int, language: str) -> str:
+    return (
+        f"These passages are neither in an idea nor in skipped: {forgotten}. Read them again. "
+        f"Return only new ideas for them, at most {max_ideas}, and do not repeat earlier ideas. "
+        "If a passage has nothing new, put it in skipped. "
+        f"Write all titles in {_LANGUAGES[language]}."
+    )
 
 
 def _clean(title: str) -> str:

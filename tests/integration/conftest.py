@@ -172,7 +172,8 @@ def mindmap_calls(monkeypatch):
         record("chat", {"prompt_tokens": 100, "completion_tokens": 20, "cost": 0.001})
         if schema is Ideas:
             codes = [int(code) for code in re.findall(r"^\[c(\d+)\]", text, re.MULTILINE)]
-            return Ideas(ideas=[Idea(title=f"Idea {code}", evidence=[code]) for code in codes])
+            ideas = [Idea(title=f"Idea {code}", evidence=[code]) for code in codes]
+            return Ideas(ideas=ideas, skipped=[])
         numbers = [int(number) for number in re.findall(r"^(\d+)\. ", text, re.MULTILINE)]
         branches = [Branch(title="All", ideas=numbers, groups=[])]
         return Tree(title="Animals", branches=branches, repeated=[])

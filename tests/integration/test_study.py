@@ -173,7 +173,7 @@ def test_a_wrong_tree_is_arranged_again(client, workspace, documents, monkeypatc
         if schema is Ideas:
             # Passage 9 does not exist, so only the first idea has a source.
             good, bad = Idea(title="Good", evidence=[1, 9]), Idea(title="Bad", evidence=[9])
-            return Ideas(ideas=[good, bad])
+            return Ideas(ideas=[good, bad], skipped=[2])
         sent.append(messages.copy())
         numbers = [1, 1, 5] if len(sent) == 1 else [1]
         branches = [Branch(title="B", ideas=numbers, groups=[])]
@@ -193,7 +193,8 @@ def test_a_wrong_tree_is_arranged_again(client, workspace, documents, monkeypatc
 def test_a_forgotten_idea_is_still_in_the_tree(client, workspace, documents, monkeypatch):
     async def complete(_messages, schema):
         if schema is Ideas:
-            return Ideas(ideas=[Idea(title=f"Idea {n}", evidence=[1]) for n in (1, 2, 3)])
+            ideas = [Idea(title=f"Idea {n}", evidence=[1]) for n in (1, 2, 3)]
+            return Ideas(ideas=ideas, skipped=[2])
         branches = [Branch(title="B", ideas=[1], groups=[])]
         return Tree(title="T", branches=branches, repeated=[3])  # Idea 2 is missing both times
 
@@ -210,7 +211,7 @@ def test_a_forgotten_idea_is_still_in_the_tree(client, workspace, documents, mon
 def test_ideas_cannot_all_be_repeated(client, workspace, documents, monkeypatch):
     async def complete(_messages, schema):
         if schema is Ideas:
-            return Ideas(ideas=[Idea(title="Idea", evidence=[1])])
+            return Ideas(ideas=[Idea(title="Idea", evidence=[1])], skipped=[2])
         return Tree(title="", branches=[], repeated=[1])
 
     monkeypatch.setattr(MODEL, complete)
@@ -220,9 +221,34 @@ def test_ideas_cannot_all_be_repeated(client, workspace, documents, monkeypatch)
     assert [idea["title"] for idea in data["content"]["branches"][0]["children"]] == ["Idea"]
 
 
+def test_the_model_is_asked_once_more_about_forgotten_passages(
+    client, workspace, documents, monkeypatch
+):
+    requests = []
+
+    async def complete(messages, schema):
+        if schema is Tree:
+            return Tree(
+                title="T", branches=[Branch(title="All", ideas=[1, 2], groups=[])], repeated=[]
+            )
+        requests.append(messages[-1]["content"])
+        number = len(requests)  # The first answer forgets the second passage
+        return Ideas(ideas=[Idea(title=f"Idea {number}", evidence=[number])], skipped=[])
+
+    monkeypatch.setattr(MODEL, complete)
+    data = client.get(create_mindmap(client, workspace)).json()
+
+    assert len(requests) == 2
+    assert requests[1].startswith("These passages are neither in an idea nor in skipped: [2].")
+    assert [box["title"] for box in data["content"]["branches"][0]["children"]] == [
+        "Idea 1",
+        "Idea 2",
+    ]
+
+
 def test_documents_without_ideas_fail_at_once(client, workspace, documents, monkeypatch):
     async def complete(_messages, _schema):
-        return Ideas(ideas=[])
+        return Ideas(ideas=[], skipped=[1, 2])
 
     monkeypatch.setattr(MODEL, complete)
 

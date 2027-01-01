@@ -704,7 +704,7 @@ chia phần ─┬► rút ý phần 1 ─┐
            └► rút ý phần N ─┘
 ```
 
-1. **Rút ý:** mỗi phần cho tối đa 8 ý ngắn. Nhiều phần thì mỗi phần ít ý hơn, để tổng cộng khoảng 200 ý. Đoạn tài liệu được đánh số 1, 2, 3..., và AI ghi số của đoạn làm nguồn. Không bắt AI chép UUID, vì dài và dễ sai.
+1. **Rút ý:** mỗi phần cho tối đa 16 ý ngắn. Mỗi đoạn phải nằm trong một ý, hoặc được AI ghi rõ là không có gì để học. Code tìm các đoạn bị quên và hỏi AI thêm một lần. Nhiều phần thì mỗi phần ít ý hơn, để tổng cộng khoảng 200 ý. Đoạn tài liệu được đánh số 1, 2, 3..., và AI ghi số của đoạn làm nguồn. Không bắt AI chép UUID, vì dài và dễ sai.
 2. **Gộp:** AI chỉ nhận danh sách ý đã đánh số, không đọc lại tài liệu, rồi xếp **số của ý** vào nhánh. Nhờ vậy nó không thể thêm một ý không có nguồn.
 3. **Kiểm tra bằng code:** số có thật, mỗi ý chỉ nằm ở một chỗ, và mỗi ô có tối đa 8 ô con. Ý nào không có trong cây thì AI phải ghi rõ là trùng với ý khác. Sai thì yêu cầu AI xếp lại một lần. Vẫn sai thì code bỏ số sai, và đưa ý bị quên vào nhánh "Ý khác".
 
@@ -732,8 +732,13 @@ chia phần ─┬► viết 2 câu cho phần 1 ─► kiểm tra ─┐
 
 ```python
 class Idea(BaseModel):
+    evidence: list[int]  # số của các đoạn tài liệu, viết trước để AI nhìn nguồn rồi mới viết ý
     title: str
-    evidence: list[int]  # số của các đoạn tài liệu
+
+
+class Ideas(BaseModel):
+    ideas: list[Idea]
+    skipped: list[int]  # các đoạn không có gì để học
 
 
 class Group(BaseModel):
@@ -870,7 +875,7 @@ evals/quiz.py, evals/mindmap.py      # mới, nhóm E
 - **Chạy thật** một lần cuối mỗi nhóm A, B, C, D để xem kết quả, hỏi trước khi chạy.
 - **Nhóm E:** tạo 30 câu hỏi và 3 mindmap từ tài liệu mẫu, tự đọc và ghi tỷ lệ dùng được. Sau đó thử thêm bước **làm thử**: AI trả lời câu hỏi mà chỉ thấy đoạn nguồn, sai đáp án thì loại câu đó. Nếu tỷ lệ không tốt hơn rõ thì bỏ bước này.
 
-**Chi phí ước tính** theo giá của `claude-haiku-5.5` ngày 01/01/2027 (0,10 USD cho một triệu token vào, 0,50 USD cho một triệu token ra). Cột token là số đã lưu lúc xử lý tài liệu. Dòng đầu là số thật, các dòng mindmap sau tính từ đó.
+**Chi phí ước tính** theo giá của `claude-haiku-5.5` ngày 01/01/2027 (0,10 USD cho một triệu token vào, 0,50 USD cho một triệu token ra). Cột token là số đã lưu lúc xử lý tài liệu. Dòng đầu là số thật, các dòng mindmap sau tính từ đó. Tất cả đo trước khi tăng số ý mỗi phần từ 8 lên 16, nên cần đo lại.
 
 | Việc | Chi phí |
 |---|---|
