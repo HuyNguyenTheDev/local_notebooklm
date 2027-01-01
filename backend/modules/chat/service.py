@@ -97,6 +97,7 @@ class ChatService:
                     if chunk_id in chunks
                 ],
                 steps=message.steps,
+                suggestions=message.suggestions,
                 created_at=message.created_at,
             )
             for message in messages
@@ -199,10 +200,15 @@ async def stream_answer(
                     yield show_steps()
                 case Token(text):
                     yield {"type": "token", "text": text}
-                case Answer(text, chunks):
+                case Answer(text, chunks, suggestions):
                     async with open_session() as session, session.begin():
                         await ChatRepository(session).add_message(
-                            session_id, "assistant", text, [chunk.id for chunk in chunks], steps
+                            session_id,
+                            "assistant",
+                            text,
+                            [chunk.id for chunk in chunks],
+                            steps,
+                            suggestions,
                         )
                     trace.update(output=text)
                     trace.end()
@@ -213,6 +219,8 @@ async def stream_answer(
                         for number in _numbers_to_show(text, len(chunks))
                     ]
                     yield {"type": "sources", "sources": sources}
+                    if suggestions:
+                        yield {"type": "suggestions", "suggestions": suggestions}
                     yield {"type": "done"}
         return
     except (asyncio.CancelledError, GeneratorExit):

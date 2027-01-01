@@ -65,6 +65,8 @@ export type ChatMessage = {
   content: string;
   sources?: Source[];
   steps?: Step[];
+  /** Questions to ask next */
+  suggestions?: string[];
   search_mode?: ChatSearchMode;
   created_at?: string;
 };
@@ -84,6 +86,7 @@ export type ChatEvent =
   | { type: "steps"; steps: Step[] }
   | { type: "token"; text: string }
   | { type: "sources"; sources: Source[] }
+  | { type: "suggestions"; suggestions: string[] }
   | { type: "done" }
   | { type: "error"; code: ChatErrorCode };
 

@@ -96,6 +96,7 @@ Xem số token và chi phí thật của mỗi lần chạy, đặt hạn mức 
 
 - Phiên chat được lưu theo workspace, kèm các bước và nguồn của mỗi câu trả lời.
 - Chọn tài liệu cho câu hỏi, hoặc tìm trong tất cả. Không chọn tài liệu nào thì AI trả lời bằng kiến thức chung.
+- Phiên chat mới có sẵn câu hỏi để chọn, và mỗi câu trả lời gợi ý thêm tối đa ba câu.
 - Hỏi một chi tiết, hoặc yêu cầu tóm tắt cả tài liệu. Tài liệu rất dài chỉ được đọc một phần, và câu trả lời nói rõ đã đọc đến đâu.
 - Tắt Hybrid để chỉ tìm theo nghĩa, không tìm theo từ chính xác.
 

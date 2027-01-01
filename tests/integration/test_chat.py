@@ -78,6 +78,28 @@ def test_a_greeting_is_answered_without_a_search(
     assert sources(events) == []
 
 
+def test_suggested_questions_are_sent_and_saved(client, workspace, monkeypatch):
+    histories = []
+
+    async def stream_message(messages, _tools, *, allow_tools):
+        histories.append([message["content"] for message in messages[1:]])
+        text = "Hi.\n\n<next_questions>\nWhat next?\n</next_questions>"
+        yield text
+        yield {"role": "assistant", "content": text}
+
+    monkeypatch.setattr("backend.ai.agents.chat.stream_message", stream_message)
+
+    events = ask(client, workspace, "Hello")
+    session_id = events[0]["session_id"]
+    ask(client, workspace, "Hello again", session_id=session_id)
+
+    assert events[-2:] == [{"type": "suggestions", "suggestions": ["What next?"]}, {"type": "done"}]
+    messages = client.get(f"{workspace}/chat/sessions/{session_id}/messages").json()
+    assert [message["suggestions"] for message in messages[:2]] == [[], ["What next?"]]
+    assert messages[1]["content"] == "Hi."
+    assert histories[1] == ["Hello", "Hi.", "Hello again"]
+
+
 def test_a_document_can_be_read_as_a_whole(client, workspace, documents, monkeypatch):
     async def stream_message(messages, _tools, *, allow_tools):
         if messages[-1]["role"] == "tool":

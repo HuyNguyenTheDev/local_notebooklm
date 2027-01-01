@@ -5,6 +5,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, ChatErrorCode, ChatMessage, getChatMessages, Source, Step, streamChat } from "@/lib/api";
 import { useUi } from "@/lib/ui";
 import MessageBubble from "@/components/MessageBubble";
+import Suggestions from "@/components/Suggestions";
 
 type ChatBoxProps = {
   workspaceId: string;
@@ -21,6 +22,8 @@ const ERROR_TEXT = {
   model_unavailable: "chatErrorModel",
   internal: "chatErrorInternal",
 } as const satisfies Record<ChatErrorCode, string>;
+
+const STARTERS = ["starterSummary", "starterTopics", "starterConcepts"] as const;
 
 const END_MARGIN = 24; // Pixels from the end that still count as the end
 
@@ -52,6 +55,8 @@ export default function ChatBox({
   const allSelected = selectedIds.length > 0 && selectedIds.length === searchableCount;
 
   const hasMessages = useMemo(() => messages.length > 0, [messages]);
+  // Only for the latest answer. Older ones are about what the user has already moved on from.
+  const suggestions = live ? [] : messages[messages.length - 1]?.suggestions ?? [];
 
   useEffect(() => {
     const box = scrollRef.current;
@@ -114,9 +119,13 @@ export default function ChatBox({
     onSessionChange(null);
   };
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const trimmed = question.trim();
+    void send(question);
+  };
+
+  const send = async (text: string) => {
+    const trimmed = text.trim();
     if (!trimmed || isTyping) return;
 
     const controller = new AbortController();
@@ -128,7 +137,7 @@ export default function ChatBox({
       setLive(null);
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content, sources, steps, search_mode: searched ? searchMode : undefined },
+        { role: "assistant", content, sources, steps, suggestions: nextQuestions, search_mode: searched ? searchMode : undefined },
       ]);
     };
     const showProgress = () => setLive({ role: "assistant", content: answer, steps });
@@ -141,6 +150,7 @@ export default function ChatBox({
     let answer = "";
     let steps: Step[] = [];
     let sources: Source[] = [];
+    let nextQuestions: string[] = [];
     let finished = false;
     showProgress();
     try {
@@ -171,6 +181,9 @@ export default function ChatBox({
             break;
           case "sources":
             sources = event.sources;
+            break;
+          case "suggestions":
+            nextQuestions = event.suggestions;
             break;
           case "done":
             finished = true;
@@ -260,27 +273,22 @@ export default function ChatBox({
                 className="material-symbols-outlined text-primary text-[28px]"
                 style={{ fontVariationSettings: "'FILL' 1" }}
               >
-                chat_bubble
+                smart_toy
               </span>
             </div>
-            <p className="font-bold text-on-surface text-sm mb-1">{t("startQuestion")}</p>
-            <p className="text-xs text-on-surface-variant max-w-xs leading-relaxed">
-              {t("startQuestionHint")}
+            <h3 className="mb-2 font-headline text-xl font-extrabold text-on-surface">{t("welcomeTitle")}</h3>
+            <p className="mb-6 max-w-md text-sm leading-relaxed text-on-surface-variant">
+              {t(selectedIds.length > 0 ? "welcomeText" : "welcomeNoDocuments")}
             </p>
-
-            {/* Suggested questions */}
-            {/* <div className="mt-6 flex flex-col gap-2 w-full max-w-sm">
-              {[t("suggestedQ1"), t("suggestedQ2"), t("suggestedQ3")].map((suggestion) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  onClick={() => setQuestion(suggestion)}
-                  className="text-left px-4 py-2.5 rounded-xl bg-surface-container dark:bg-slate-800 hover:bg-surface-container-high hover:text-primary text-xs font-medium text-on-surface-variant transition-all border border-outline-variant/20 hover:border-primary/30"
-                >
-                  {suggestion}
-                </button>
-              ))}
-            </div> */}
+            {selectedIds.length > 0 && (
+              <div className="w-full max-w-2xl">
+                <Suggestions
+                  questions={STARTERS.map((key) => t(key))}
+                  label={t("suggestions")}
+                  onPick={(text) => void send(text)}
+                />
+              </div>
+            )}
           </div>
         ) : (
           <>
@@ -288,6 +296,15 @@ export default function ChatBox({
             {(live ? [...messages, live] : messages).map((message, index) => (
               <MessageBubble key={index} message={message} isLive={message === live} />
             ))}
+            {suggestions.length > 0 && (
+              <div className="pl-[42px]">
+                <Suggestions
+                  questions={suggestions}
+                  label={t("suggestions")}
+                  onPick={(text) => void send(text)}
+                />
+              </div>
+            )}
           </>
         )}
       </div>
@@ -302,7 +319,7 @@ export default function ChatBox({
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
-                  void handleSubmit(e as unknown as FormEvent<HTMLFormElement>);
+                  void send(question);
                 }
               }}
               placeholder={t("chatPlaceholder")}

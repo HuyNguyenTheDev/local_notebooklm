@@ -96,6 +96,7 @@ See the tokens and the real cost of every run, set a spending limit per user, an
 
 - Chat sessions are saved per workspace, with the steps and the sources of each answer.
 - Choose which documents a question is about, or search all of them. With none selected, the AI answers from general knowledge.
+- A new chat starts with questions to choose from, and every answer suggests up to three more.
 - Ask for a detail, or for a summary of a whole document. Very long documents are read in part, and the answer says how far.
 - Turn off Hybrid to search only by meaning, without exact words.
 

@@ -131,6 +131,22 @@ async def test_citations_without_a_source_are_removed(run):
     assert steps[-1] == Answer("They sleep [c1].", [CATS])
 
 
+async def test_suggested_questions_are_separate_from_the_answer(run):
+    text = "They sleep [c1].\n\n<next_questions>\nWhy do they sleep?\n</next_questions>"
+
+    steps, _, _ = await run([[call()], text], [[CATS]])
+
+    assert steps[-2:] == [
+        Token("They sleep [c1].\n\n"),
+        Answer("They sleep [c1].", [CATS], ["Why do they sleep?"]),
+    ]
+
+
+async def test_suggestions_alone_are_not_an_answer(run):
+    with pytest.raises(LLMUnavailable):
+        await run(["<next_questions>\nWhy?\n</next_questions>"])
+
+
 async def test_old_citations_are_hidden_from_the_model(run):
     history = [
         {"role": "user", "content": "What is [c1]?"},

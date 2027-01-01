@@ -31,6 +31,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 
+from backend.ai.agents.suggestions import SuggestionFilter, split_suggestions
 from backend.ai.agents.tools import LIBRARY_TOOLS, ListCall, ReadCall, SearchCall, parse_call
 from backend.ai.prompts import load_prompt
 from backend.ai.rag.citations import cited_numbers, clean_citations, remove_citations
@@ -109,6 +110,7 @@ class Token:
 class Answer:
     text: str  # [c1] refers to the first chunk
     chunks: list[RetrievedChunk]
+    suggestions: list[str] = field(default_factory=list)  # Questions to ask next
 
 
 class AgentState(TypedDict):
@@ -169,6 +171,7 @@ async def call_model(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
     write = runtime.stream_writer
     message: dict = {}
     thought = ""
+    visible = SuggestionFilter()
     async for part in stream_message(
         state["messages"], tools, allow_tools=_may_use_tools(state, runtime)
     ):
@@ -179,11 +182,14 @@ async def call_model(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
                 if thought.strip():
                     write(Thinking(thought.strip()))
                 thought = ""
-                write(Token(text))
+                if text := visible.feed(text):
+                    write(Token(text))
             case _:
                 message = part
+    if text := visible.finish():
+        write(Token(text))
     if message.get("tool_calls"):
-        for text in (thought, message.get("content") or ""):
+        for text in (thought, split_suggestions(message.get("content") or "")[0]):
             if text.strip():
                 write(Thinking(text.strip()))
     return {"messages": [*state["messages"], message]}
@@ -324,15 +330,15 @@ async def run_chat_agent(
             else:
                 state = data
 
-    text = state["messages"][-1].get("content")
+    text, suggestions = split_suggestions(state["messages"][-1].get("content") or "")
     if not text:
         logger.error("The model returned no text")
         raise LLMUnavailable
     text = clean_citations(text, len(state["found"]))
     if cited_numbers(text):
-        yield Answer(text, state["found"])
+        yield Answer(text, state["found"], suggestions)
     else:  # Then the passages from the memory were not needed
-        yield Answer(text, state["found"][state["recalled"] :])
+        yield Answer(text, state["found"][state["recalled"] :], suggestions)
 
 
 def build_messages(

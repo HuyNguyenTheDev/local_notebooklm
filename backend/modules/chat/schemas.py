@@ -60,4 +60,5 @@ class ChatMessageRecord(BaseModel):
     content: str
     sources: list[Source]
     steps: list[Step]
+    suggestions: list[str]  # Questions to ask next
     created_at: datetime
