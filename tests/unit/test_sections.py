@@ -38,7 +38,7 @@ def test_a_large_workspace_has_longer_sections_instead_of_more():
 def test_a_section_never_reaches_the_expensive_size():
     sections = divide([document(4000)])
 
-    assert {len(section) for section in sections} == {60, 40}
+    assert {len(section) for section in sections} == {40}
     assert len(flat(sections)) == 4000
 
 

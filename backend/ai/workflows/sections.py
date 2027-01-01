@@ -15,9 +15,9 @@ from backend.modules.documents.models import Chunk, Document
 # A model notices more in a short text, so sections are short as long as there are not too many.
 _SECTION_TOKENS = 4_000
 _MAX_SECTIONS = 50
-# A request of 100,000 tokens or more costs five times as much per token. The chat model counts
-# about 1.5 times as many tokens in Vietnamese text as the embedding model, whose count is stored.
-_MAX_SECTION_TOKENS = 60_000
+# A request of 100,000 tokens or more costs five times as much per token. The stored counts come
+# from the embedding model. For Vietnamese text, the chat model counted 2.3 times as many.
+_MAX_SECTION_TOKENS = 40_000
 
 
 @dataclass(frozen=True)

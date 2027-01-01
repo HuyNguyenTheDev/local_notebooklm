@@ -29,6 +29,7 @@ from backend.ai.rag.context import quote
 from backend.ai.workflows.sections import Passage, describe_section, divide, list_passages
 from backend.ai.workflows.skill import Progress, ReportProgress, StudyFailed, StudyInput, View
 from backend.infra.llm import LLMUnavailable, complete
+from backend.infra.tracing import trace_group
 
 _MAX_IDEAS = 200  # Of all sections together, so that they can still be arranged
 _MAX_IDEAS_PER_SECTION = 8
@@ -119,6 +120,7 @@ class MindmapState(TypedDict):
 class SectionState(TypedDict):
     """One section, which is all that one `find_ideas` sees."""
 
+    number: int
     section: list[Passage]
     max_ideas: int
 
@@ -128,7 +130,8 @@ def start_sections(state: MindmapState) -> list[Send]:
     share = _MAX_IDEAS // len(sections)
     max_ideas = max(_MIN_IDEAS_PER_SECTION, min(share, _MAX_IDEAS_PER_SECTION))
     return [
-        Send("find_ideas", {"section": section, "max_ideas": max_ideas}) for section in sections
+        Send("find_ideas", {"number": number, "section": section, "max_ideas": max_ideas})
+        for number, section in enumerate(sections, start=1)
     ]
 
 
@@ -138,7 +141,9 @@ async def find_ideas(state: SectionState, runtime: Runtime[MindmapContext]) -> d
     if not chunks:
         return {"ideas": []}  # Deleted in the meantime
     text += f"\n\nFind at most {state['max_ideas']} ideas."
-    answer = await complete(_ask("mindmap_ideas", text, context.language), Ideas)
+    details = {"section": state["number"], "passages": len(chunks)}
+    with trace_group("find_ideas", metadata=details):
+        answer = await complete(_ask("mindmap_ideas", text, context.language), Ideas)
     ideas = []
     for idea in answer.ideas[: state["max_ideas"]]:
         # A set could change the order.
@@ -159,13 +164,14 @@ async def arrange(state: MindmapState, runtime: Runtime[MindmapContext]) -> dict
         for number, idea in enumerate(ideas, start=1)
     ]
     messages = _ask("mindmap_tree", "\n".join(lines), runtime.context.language)
-    tree = await complete(messages, Tree)
-    if problems := find_problems(tree, len(ideas)):
-        messages += [
-            {"role": "assistant", "content": tree.model_dump_json()},
-            {"role": "user", "content": f"Arrange them again. Problems: {'; '.join(problems)}"},
-        ]
+    with trace_group("arrange", metadata={"ideas": len(ideas)}):
         tree = await complete(messages, Tree)
+        if problems := find_problems(tree, len(ideas)):
+            messages += [
+                {"role": "assistant", "content": tree.model_dump_json()},
+                {"role": "user", "content": f"Arrange them again. Problems: {'; '.join(problems)}"},
+            ]
+            tree = await complete(messages, Tree)
     # Mistakes that are still there are repaired instead of asking a third time.
     branches, forgotten = build_branches(tree, ideas)
     # Not every idea can repeat another one, so an empty tree means that the model was wrong.

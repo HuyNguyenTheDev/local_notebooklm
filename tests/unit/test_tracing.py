@@ -64,6 +64,21 @@ async def test_a_failed_call_is_marked_without_the_text_of_the_error(monkeypatch
     assert "SECRET" not in call.to_json() + question.to_json()
 
 
+async def test_steps_inside_a_group_belong_to_it(traces):
+    trace = start_trace()
+    with tracing.trace_group("group"):
+        with tracing.trace_step("inside", "tool"):
+            pass
+    with tracing.trace_step("after", "tool"):
+        pass
+    trace.end()
+
+    steps = {step.name: step for step in traces()}
+    assert steps["inside"].parent.span_id == steps["group"].context.span_id
+    assert steps["group"].parent.span_id == steps["chat"].context.span_id
+    assert steps["after"].parent.span_id == steps["chat"].context.span_id
+
+
 async def test_questions_at_the_same_time_do_not_mix(traces):
     async def ask(name):
         trace = start_trace(name)

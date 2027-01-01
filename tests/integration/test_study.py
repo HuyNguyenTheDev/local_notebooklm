@@ -324,4 +324,6 @@ def test_a_trace_has_no_text_of_the_documents(client, workspace, documents, mind
 
     [trace] = [step for step in traces() if step.name == "create_mindmap"]
     assert trace.attributes["session.id"] == mindmap.rsplit("/", 1)[1]
+    children = [step.name for step in traces() if step.parent and step.parent == trace.context]
+    assert children == ["find_ideas", "arrange"]
     assert "Cats" not in str([dict(step.attributes) for step in traces()])

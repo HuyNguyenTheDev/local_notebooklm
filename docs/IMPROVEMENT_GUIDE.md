@@ -668,8 +668,8 @@ Mỗi nhóm là một pull request riêng, xong nhóm nào merge nhóm đó.
 | Nhóm | Làm gì | Xong thì thấy gì |
 |---|---|---|
 | **0** (xong) | README bản tiếng Việt | Đổi ngôn ngữ ngay đầu README |
-| **A** (code xong, chưa chạy với AI thật) | Khung chạy skill và workflow mindmap (AI, backend) | Tạo được mindmap qua trang `/docs` của API |
-| **B** (code xong, mới thử với dữ liệu giả) | Tab Học tập và giao diện mindmap (frontend) | Xem cây, bấm vào ý để đọc nguồn |
+| **A** (code xong, đã chạy thật một lần) | Khung chạy skill và workflow mindmap (AI, backend) | Tạo được mindmap qua trang `/docs` của API |
+| **B** (code xong, đã xem một mindmap thật) | Tab Học tập và giao diện mindmap (frontend) | Xem cây, bấm vào ý để đọc nguồn |
 | **C** | Gọi skill từ chat | Nhờ Tommy tạo mindmap, mở kết quả từ thẻ trong chat |
 | **D** | Quiz: tạo câu hỏi, làm bài, chấm ngay từng câu | Làm quiz trọn vẹn |
 | **E** | Đo chất lượng và sửa prompt | Biết bao nhiêu câu hỏi và ý dùng được |
@@ -691,7 +691,7 @@ Flashcard và tóm tắt tài liệu dài để sau nhóm E.
 **Bước chung: chia tài liệu thành các phần.** Code làm việc này, không gọi AI (`ai/workflows/sections.py`).
 
 - Mỗi phần gồm các đoạn liền nhau, tối đa 4.000 token.
-- **Mindmap đọc hết mọi đoạn.** Trên 200.000 token thì các phần dài hơn, để số phần vẫn khoảng 50. Một phần không bao giờ quá 60.000 token, vì Haiku 5.5 tính giá gấp 5 cho request từ 100.000 token.
+- **Mindmap đọc hết mọi đoạn.** Trên 200.000 token thì các phần dài hơn, để số phần vẫn khoảng 50. Một phần không bao giờ quá 40.000 token, vì Haiku 5.5 tính giá gấp 5 cho request từ 100.000 token, và với tiếng Việt thì nó đếm gấp khoảng 2,3 lần số token đã lưu.
 - Nhiều tài liệu ngắn thì dùng chung một phần, để gọi AI ít lần hơn.
 - Quiz có một phần cho mỗi 2 câu hỏi.
 - Quiz không đọc hết, nên kết quả ghi "đã đọc X trên Y đoạn".
@@ -869,13 +869,14 @@ evals/quiz.py, evals/mindmap.py      # mới, nhóm E
 - **Chạy thật** một lần cuối mỗi nhóm A, B, C, D để xem kết quả, hỏi trước khi chạy.
 - **Nhóm E:** tạo 30 câu hỏi và 3 mindmap từ tài liệu mẫu, tự đọc và ghi tỷ lệ dùng được. Sau đó thử thêm bước **làm thử**: AI trả lời câu hỏi mà chỉ thấy đoạn nguồn, sai đáp án thì loại câu đó. Nếu tỷ lệ không tốt hơn rõ thì bỏ bước này.
 
-**Chi phí ước tính** theo giá của `claude-haiku-5.5` ngày 01/01/2027 (0,10 USD cho một triệu token vào, 0,50 USD cho một triệu token ra). Số thật sẽ đo ở nhóm A.
+**Chi phí ước tính** theo giá của `claude-haiku-5.5` ngày 01/01/2027 (0,10 USD cho một triệu token vào, 0,50 USD cho một triệu token ra). Cột token là số đã lưu lúc xử lý tài liệu. Dòng đầu là số thật, các dòng mindmap sau tính từ đó.
 
 | Việc | Chi phí |
 |---|---|
-| Mindmap từ 40.000 token (khoảng 170 đoạn) | Khoảng 0,01 USD |
-| Mindmap từ 200.000 token (khoảng 850 đoạn) | Khoảng 0,05 USD |
-| Mindmap từ 1 triệu token (khoảng 4.300 đoạn) | Khoảng 0,17 USD |
+| Mindmap từ 22.000 token (97 đoạn, tiếng Việt) | **0,008 USD** |
+| Mindmap từ 40.000 token (khoảng 170 đoạn) | Khoảng 0,015 USD |
+| Mindmap từ 200.000 token (khoảng 850 đoạn) | Khoảng 0,06 USD |
+| Mindmap từ 1 triệu token (khoảng 4.300 đoạn) | Khoảng 0,25 USD |
 | Quiz 10 câu | Khoảng 0,005 USD |
 | Một lượt eval của nhóm E | Khoảng 0,05 USD |
 
