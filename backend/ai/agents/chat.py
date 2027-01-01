@@ -17,7 +17,7 @@ LangGraph runs the steps:
 import logging
 import operator
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Annotated, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -29,7 +29,7 @@ from backend.ai.rag.citations import clean_citations, remove_citations
 from backend.ai.rag.context import build_context, build_reading, quote
 from backend.ai.rag.library import Library, LibraryDocument
 from backend.ai.rag.retrieval import RetrievedChunk
-from backend.infra.llm import LLMUnavailable, stream_message
+from backend.infra.llm import LLMUnavailable, Thought, stream_message
 
 logger = logging.getLogger(__name__)
 
@@ -44,18 +44,37 @@ SYSTEM_PROMPT = load_prompt("chat")
 GENERAL_PROMPT = load_prompt("chat_general")
 
 
+# The steps that the user can follow. Text sent before a step is not part of the answer.
+@dataclass(frozen=True)
+class Thinking:
+    """What the model thought or said before its next step. Short questions often have none."""
+
+    text: str
+
+
 @dataclass(frozen=True)
 class Searching:
-    """A search has started. Text sent before this was a preamble, not part of the answer."""
-
     query: str
 
 
 @dataclass(frozen=True)
-class Reading:
-    """A document is being read. As with a search, text sent before this was a preamble."""
+class Listing:
+    pass
 
+
+@dataclass(frozen=True)
+class Reading:
     filename: str
+
+
+@dataclass(frozen=True)
+class StepResult:
+    """What came out of the search, list or reading that started last."""
+
+    count: int  # Passages, or documents in a list
+    filenames: list[str] = field(default_factory=list)  # Where a search found them
+    start: int | None = None  # The first passage of a reading
+    total: int | None = None  # All passages of the document
 
 
 @dataclass(frozen=True)
@@ -87,14 +106,26 @@ class AgentContext:
 
 async def call_model(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
     tools = LIBRARY_TOOLS if runtime.context.library else []
+    write = runtime.stream_writer
     message: dict = {}
+    thought = ""
     async for part in stream_message(
         state["messages"], tools, allow_tools=_may_use_tools(state, runtime)
     ):
-        if isinstance(part, str):
-            runtime.stream_writer(Token(part))
-        else:
-            message = part
+        match part:
+            case Thought(text):
+                thought += text
+            case str(text):
+                if thought.strip():
+                    write(Thinking(thought.strip()))
+                thought = ""
+                write(Token(text))
+            case _:
+                message = part
+    if message.get("tool_calls"):
+        for text in (thought, message.get("content") or ""):
+            if text.strip():
+                write(Thinking(text.strip()))
     return {"messages": [message]}
 
 
@@ -114,9 +145,14 @@ async def run_tools(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
             case SearchCall(query, keywords):
                 write(Searching(query))
                 chunks = await library.search(query, keywords)
+                filenames = list(dict.fromkeys(chunk.filename for chunk in chunks))
+                write(StepResult(len(chunks), filenames))
                 result = _add_new_chunks(found, chunks) if chunks else "No matching passages."
             case ListCall():
-                result = _describe_documents(await library.list_documents())
+                write(Listing())
+                documents = await library.list_documents()
+                write(StepResult(len(documents)))
+                result = _describe_documents(documents)
             case ReadCall(number, start):
                 documents = await library.list_documents()
                 if not 1 <= number <= len(documents):
@@ -128,6 +164,7 @@ async def run_tools(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
                     document = documents[number - 1]
                     write(Reading(document.filename))
                     chunks = await library.read(document, start)
+                    write(StepResult(len(chunks), start=start, total=document.passage_count))
                     can_continue = reads < _MAX_READS and used < _MAX_TOOL_CALLS
                     result = _describe_reading(document, start, len(chunks), can_continue)
                     if chunks:
@@ -159,7 +196,7 @@ _graph = build_graph()
 
 async def run_chat_agent(
     question: str, history: list[dict], library: Library | None
-) -> AsyncIterator[Searching | Reading | Token | Answer]:
+) -> AsyncIterator[Thinking | Searching | Listing | Reading | StepResult | Token | Answer]:
     """Yield progress while working, then one Answer. Without a library, there are no tools."""
     messages = build_messages(question, history, SYSTEM_PROMPT if library else GENERAL_PROMPT)
     state = AgentState(messages=messages, found=[], used=0, reads=0)

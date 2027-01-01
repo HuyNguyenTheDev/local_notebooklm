@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
@@ -41,10 +41,23 @@ class Source(BaseModel):
     content: str
 
 
+class Step(BaseModel):
+    """One thing that the AI did before it answered."""
+
+    kind: Literal["thinking", "searching", "listing", "reading"]
+    text: str = ""  # The thought, the search query or the file name
+    # The result. Missing while the step is running, and for thoughts.
+    count: int | None = None  # Passages, or documents in a list
+    filenames: list[str] = []  # Where a search found them
+    start: int | None = None  # The first passage of a reading
+    total: int | None = None  # All passages of the document
+
+
 class ChatMessageRecord(BaseModel):
     id: UUID
     session_id: UUID
     role: str
     content: str
     sources: list[Source]
+    steps: list[Step]
     created_at: datetime

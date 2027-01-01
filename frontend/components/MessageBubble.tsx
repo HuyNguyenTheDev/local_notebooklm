@@ -1,3 +1,4 @@
+import AgentSteps from "@/components/AgentSteps";
 import Markdown from "@/components/Markdown";
 import { ChatMessage, ChatSearchMode } from "@/lib/api";
 import { hasCitations } from "@/lib/citations";
@@ -6,6 +7,8 @@ import { useUi } from "@/lib/ui";
 
 type MessageBubbleProps = {
   message: ChatMessage;
+  /** The answer is still on its way. */
+  isLive?: boolean;
 };
 
 const SEARCH_MODES = {
@@ -14,7 +17,7 @@ const SEARCH_MODES = {
   bm25: "searchBm25",
 } as const satisfies Record<ChatSearchMode, string>;
 
-export default function MessageBubble({ message }: MessageBubbleProps) {
+export default function MessageBubble({ message, isLive = false }: MessageBubbleProps) {
   const { t } = useUi();
   const isUser = message.role === "user";
   const sources = !isUser ? message.sources ?? [] : [];
@@ -53,7 +56,10 @@ export default function MessageBubble({ message }: MessageBubbleProps) {
         {isUser ? (
           <p className="whitespace-pre-wrap">{message.content}</p>
         ) : (
-          <Markdown text={message.content} sources={message.sources} />
+          <>
+            <AgentSteps steps={message.steps ?? []} isWorking={isLive && !message.content} />
+            <Markdown text={message.content} sources={message.sources} />
+          </>
         )}
         {sources.length > 0 && (
           <details className="mt-3 rounded-lg border border-outline-variant/20 bg-surface-container-low dark:bg-slate-900/60">

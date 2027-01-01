@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
-import { ChatErrorCode, ChatMessage, getChatMessages, Source, streamChat } from "@/lib/api";
+import { ChatErrorCode, ChatMessage, getChatMessages, Source, Step, streamChat } from "@/lib/api";
 import { useUi } from "@/lib/ui";
 import MessageBubble from "@/components/MessageBubble";
 
@@ -37,10 +37,8 @@ export default function ChatBox({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
-  // The answer while it is being written. It joins `messages` when it is complete.
-  const [draft, setDraft] = useState("");
-  // What the AI is doing before it writes, such as searching
-  const [activity, setActivity] = useState("");
+  // The answer while the AI works on it. It joins `messages` when it is complete.
+  const [live, setLive] = useState<ChatMessage | null>(null);
   const [isHybridSearch, setIsHybridSearch] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
   // Follow the answer as it grows, until the user scrolls up to read something else.
@@ -59,8 +57,8 @@ export default function ChatBox({
     const box = scrollRef.current;
     if (!box || !followRef.current) return;
     // Smooth scrolling cannot keep up with text that grows many times per second.
-    box.scrollTo({ top: box.scrollHeight, behavior: draft ? "instant" : "smooth" });
-  }, [messages, isTyping, draft]);
+    box.scrollTo({ top: box.scrollHeight, behavior: live?.content ? "instant" : "smooth" });
+  }, [messages, live]);
 
   const handleScroll = () => {
     const box = scrollRef.current;
@@ -124,11 +122,16 @@ export default function ChatBox({
     const controller = new AbortController();
     requestRef.current = controller;
     const searchMode = isHybridSearch ? "hybrid" : "vector";
-    const addAnswer = (content: string, sources: Source[] = []) =>
+    const addAnswer = (content: string, sources: Source[] = []) => {
+      // The AI can also read a document, or answer at once.
+      const searched = steps.some((step) => step.kind === "searching");
+      setLive(null);
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content, sources, search_mode: searched ? searchMode : undefined },
+        { role: "assistant", content, sources, steps, search_mode: searched ? searchMode : undefined },
       ]);
+    };
+    const showProgress = () => setLive({ role: "assistant", content: answer, steps });
 
     followRef.current = true;
     setQuestion("");
@@ -136,9 +139,10 @@ export default function ChatBox({
     setIsTyping(true);
 
     let answer = "";
+    let steps: Step[] = [];
     let sources: Source[] = [];
-    let searched = false; // It can also read a document, or answer at once
     let finished = false;
+    showProgress();
     try {
       const events = streamChat(
         trimmed,
@@ -156,19 +160,14 @@ export default function ChatBox({
             liveSessionRef.current = event.session_id;
             onSessionChange(event.session_id);
             break;
-          case "status":
+          case "steps":
             answer = "";
-            setDraft("");
-            searched ||= event.status === "searching";
-            setActivity(
-              event.status === "reading"
-                ? `${t("readingDocument")} ${event.filename}`
-                : `${t("searchingDocuments")} ${event.query}`,
-            );
+            steps = event.steps;
+            showProgress();
             break;
           case "token":
             answer += event.text;
-            setDraft(answer);
+            showProgress();
             break;
           case "sources":
             sources = event.sources;
@@ -193,8 +192,7 @@ export default function ChatBox({
       if (requestRef.current === controller) {
         requestRef.current = null;
         setIsTyping(false);
-        setDraft("");
-        setActivity("");
+        setLive(null);
       }
       onSessionsChanged();
     }
@@ -285,30 +283,10 @@ export default function ChatBox({
           </div>
         ) : (
           <>
-            {messages.map((message, index) => (
-              <MessageBubble key={index} message={message} />
+            {/* In one list, so an answer keeps its bubble, and what is open in it, when it is done. */}
+            {(live ? [...messages, live] : messages).map((message, index) => (
+              <MessageBubble key={index} message={message} isLive={message === live} />
             ))}
-            {draft && <MessageBubble message={{ role: "assistant", content: draft }} />}
-            {isTyping && !draft && (
-              <div className="flex items-end gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-primary flex items-center justify-center shrink-0">
-                  <span
-                    className="material-symbols-outlined text-on-primary text-[15px]"
-                    style={{ fontVariationSettings: "'FILL' 1" }}
-                  >
-                    smart_toy
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 bg-white dark:bg-slate-800 px-4 py-3 rounded-2xl rounded-bl-sm shadow-sm">
-                  <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: "0ms" }} />
-                  <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: "150ms" }} />
-                  <span className="w-1.5 h-1.5 rounded-full bg-primary animate-bounce" style={{ animationDelay: "300ms" }} />
-                  <span className="text-xs text-on-surface-variant ml-1">
-                    {activity || t("typing")}
-                  </span>
-                </div>
-              </div>
-            )}
           </>
         )}
       </div>

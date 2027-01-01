@@ -46,8 +46,9 @@ async def test_tool_calls_and_reasoning_are_put_back_together(openrouter_api):
         )
     )
 
-    [message] = await read()
+    *thoughts, message = await read()
 
+    assert thoughts == [llm.Thought("I "), llm.Thought("think")]
     assert message["reasoning_details"] == [
         {"index": 0, "type": "reasoning.text", "text": "I think", "signature": "s"}
     ]

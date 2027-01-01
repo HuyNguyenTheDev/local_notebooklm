@@ -10,6 +10,14 @@ POSTGRES = "Postgres stores data in tables and rows."
 CATS = "Cats sleep most of the day."
 
 
+def step(kind, text="", **result):
+    empty = {"count": None, "filenames": [], "start": None, "total": None}
+    return {"kind": kind, "text": text, **empty, **result}
+
+
+SEARCHED = step("searching", "Postgres tables and rows", count=1, filenames=["db.txt"])
+
+
 def sources(events):
     found = next(event["sources"] for event in events if event["type"] == "sources")
     return [source["content"] for source in found]
@@ -31,7 +39,8 @@ def test_events_arrive_in_order(client, workspace, documents, llm_calls):
     session_id = client.get(f"{workspace}/chat/sessions").json()[0]["id"]
     assert events == [
         {"type": "session", "session_id": session_id},
-        {"type": "status", "status": "searching", "query": "Postgres tables and rows"},
+        {"type": "steps", "steps": [step("searching", "Postgres tables and rows")]},
+        {"type": "steps", "steps": [SEARCHED]},
         {"type": "token", "text": "fake "},
         {"type": "token", "text": "answer"},
         {
@@ -80,7 +89,9 @@ def test_a_document_can_be_read_as_a_whole(client, workspace, documents, monkeyp
 
     events = ask(client, workspace, "Summarize cats.txt")
 
-    assert events[1] == {"type": "status", "status": "reading", "filename": "cats.txt"}
+    assert events[1] == {"type": "steps", "steps": [step("reading", "cats.txt")]}
+    done = step("reading", "cats.txt", count=1, start=1, total=1)
+    assert events[2] == {"type": "steps", "steps": [done]}
     assert sources(events) == [CATS]
 
 
@@ -202,6 +213,14 @@ def test_sources_are_still_there_after_a_reload(client, workspace, documents, ll
     shown = next(event["sources"] for event in events if event["type"] == "sources")
     assert shown != []
     assert stored_sources(client, workspace, events[0]["session_id"]) == [[], shown]
+
+
+def test_steps_are_still_there_after_a_reload(client, workspace, documents, llm_calls):
+    session_id = ask(client, workspace, "Postgres tables and rows")[0]["session_id"]
+    ask(client, workspace, "Hello", session_id=session_id)
+
+    messages = client.get(f"{workspace}/chat/sessions/{session_id}/messages").json()
+    assert [message["steps"] for message in messages] == [[], [SEARCHED], [], []]
 
 
 def test_the_other_sources_keep_their_numbers_when_a_document_is_deleted(

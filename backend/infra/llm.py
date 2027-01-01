@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
 
 from backend.core.config import get_settings
 from backend.infra import openrouter
@@ -16,10 +17,17 @@ class LLMUnavailable(Exception):
     pass
 
 
+@dataclass(frozen=True)
+class Thought:
+    """A piece of the thinking of the model, which is not part of its answer."""
+
+    text: str
+
+
 async def stream_message(
     messages: list[dict], tools: list[dict], *, allow_tools: bool
-) -> AsyncIterator[str | dict]:
-    """Yield text as the model writes it, then the complete assistant message as a dict."""
+) -> AsyncIterator[str | Thought | dict]:
+    """Yield text and thoughts as they arrive, then the complete assistant message as a dict."""
     model = get_settings().chat_model
     payload = {
         "model": model,
@@ -46,6 +54,9 @@ async def stream_message(
                 _add_tool_call_part(tool_calls, part)
             for part in delta.get("reasoning_details") or []:
                 _add_reasoning_part(reasoning, part)
+                # Some models only send thoughts that are encrypted. Those have neither field.
+                if piece := part.get("text") or part.get("summary"):
+                    yield Thought(piece)
     except (openrouter.OpenRouterError, LookupError, TypeError) as exc:
         logger.exception("LLM request failed")
         raise LLMUnavailable from exc

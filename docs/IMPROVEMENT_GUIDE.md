@@ -516,7 +516,7 @@ Với database ngoài mạng nội bộ, **bật TLS có kiểm tra chứng ch�
 | `deletions` | `id`, `workspace_id`, `document_id`, `created_at` |
 | `chunks` | `id`, `document_id`, `workspace_id`, `chunk_index`, `page_start`, `page_end`, `content`, `token_count` |
 | `chat_sessions` | `id`, `workspace_id`, `user_id`, `title` |
-| `messages` | `id`, `session_id`, `role`, `content`, `source_chunks`, `status`, `trace_id` |
+| `messages` | `id`, `session_id`, `role`, `content`, `source_chunks`, `steps` (JSONB), `status`, `trace_id` |
 | `study_artifacts` | `id`, `workspace_id`, `kind`, `status`, `input` (JSONB), `output` (JSONB) |
 | `usage_events` | `id`, `user_id`, `workspace_id`, `document_id`, `chat_session_id`, `feature`, `model`, `status`, `input_tokens`, `output_tokens`, `cost_usd`, `latency_ms`, `created_at` |
 
@@ -713,14 +713,14 @@ async with AsyncPostgresSaver.from_conn_string(checkpoint_dsn) as checkpointer:
 
 ### 4.5 Streaming bằng SSE (đã làm)
 
-`run_chat_agent` chạy graph với `stream_mode=["custom", "values"]`: `custom` là những gì các node tự gửi ra (đang tìm, đang đọc, từng chữ), `values` là state sau mỗi bước. `backend/modules/chat/service.py` đổi chúng thành event SSE.
+`run_chat_agent` chạy graph với `stream_mode=["custom", "values"]`: `custom` là những gì các node tự gửi ra (suy nghĩ, các bước và kết quả, từng chữ), `values` là state sau mỗi bước. `backend/modules/chat/service.py` đổi chúng thành event SSE.
 
 Các loại event gửi cho frontend:
 
 | Event | Khi nào |
 |---|---|
 | `session` | Đầu tiên, kèm `session_id` |
-| `status` | Đang tìm (`searching`) hoặc đang đọc một tài liệu (`reading`). Chữ nhận được trước đó không thuộc câu trả lời, giao diện phải bỏ đi |
+| `steps` | Mọi bước AI đã làm tới lúc này: suy nghĩ, tìm, xem danh sách, đọc, kèm kết quả. Chữ nhận được trước đó không thuộc câu trả lời, giao diện phải bỏ đi |
 | `token` | Có thêm chữ |
 | `sources` | Các đoạn được dẫn, giữ đúng số trong câu trả lời: tên file, trang, nội dung. Câu trả lời không có số nào thì gửi mọi đoạn đã tìm được |
 | `done` | Hoàn tất, kèm `message_id` |

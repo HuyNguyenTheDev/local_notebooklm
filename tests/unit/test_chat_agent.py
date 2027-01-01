@@ -5,10 +5,18 @@ from uuid import uuid4
 import pytest
 
 from backend.ai.agents import chat
-from backend.ai.agents.chat import Answer, Reading, Searching, Token
+from backend.ai.agents.chat import (
+    Answer,
+    Listing,
+    Reading,
+    Searching,
+    StepResult,
+    Thinking,
+    Token,
+)
 from backend.ai.rag.library import LibraryDocument
 from backend.ai.rag.retrieval import RetrievedChunk
-from backend.infra.llm import LLMUnavailable
+from backend.infra.llm import LLMUnavailable, Thought
 
 CATS = RetrievedChunk(uuid4(), "Cats sleep.", "cats.pdf", 0, 3, 4)
 DOGS = RetrievedChunk(uuid4(), "Dogs bark.", "dogs.md", 2, None, None)
@@ -89,7 +97,12 @@ async def test_without_a_library_the_model_gets_no_tools(monkeypatch):
 async def test_search_results_are_given_to_the_model(run):
     steps, requests, library = await run([[call("cats?")], "They sleep."], [[CATS]])
 
-    assert steps == [Searching("cats?"), Token("They sleep."), Answer("They sleep.", [CATS])]
+    assert steps == [
+        Searching("cats?"),
+        StepResult(1, ["cats.pdf"]),
+        Token("They sleep."),
+        Answer("They sleep.", [CATS]),
+    ]
     assert library.searches == [("cats?", "k")]
     tool_message = requests[1][0][-1]
     assert tool_message["tool_call_id"] == "call-cats?"
@@ -133,7 +146,14 @@ async def test_a_document_is_read_in_parts_and_can_be_cited(run):
         turns, documents=[("a.md", []), ("zoo.pdf", [CATS, DOGS, birds])]
     )
 
-    assert steps[:2] == [Reading("zoo.pdf"), Reading("zoo.pdf")]
+    assert steps[:6] == [
+        Listing(),
+        StepResult(2),
+        Reading("zoo.pdf"),
+        StepResult(2, start=1, total=3),
+        Reading("zoo.pdf"),
+        StepResult(1, start=3, total=3),
+    ]
     assert steps[-1] == Answer("All of them [c1][c3].", [CATS, DOGS, birds])
     assert [messages[-1]["content"] for messages, _ in requests[1:]] == [
         "1. a.md (0 passages)\n2. zoo.pdf (3 passages)",
@@ -218,6 +238,43 @@ async def test_a_bad_tool_call_is_reported_back_to_the_model(run, bad):
     assert library.searches == library.readings == []
     assert requests[1][0][-1]["content"].startswith("Error:")
     assert steps[-1] == Answer("Sorry.", [])
+
+
+async def test_thoughts_are_passed_on_before_what_they_lead_to(monkeypatch):
+    turns = iter(
+        [
+            [
+                Thought("I need "),
+                Thought("the list.\n\n"),
+                "Let me look.",
+                {
+                    "role": "assistant",
+                    "content": "Let me look.",
+                    "tool_calls": [call(name="list_documents", arguments="{}")],
+                },
+            ],
+            [Thought("Nothing there."), "No files.", {"role": "assistant", "content": "No files."}],
+        ]
+    )
+
+    async def stream_message(_messages, _tools, *, allow_tools):
+        for part in next(turns):
+            yield part
+
+    monkeypatch.setattr(chat, "stream_message", stream_message)
+    library = FakeLibrary([], [])
+    steps = [step async for step in chat.run_chat_agent("Q?", [], library)]
+
+    assert steps == [
+        Thinking("I need the list."),
+        Token("Let me look."),
+        Thinking("Let me look."),  # It turned out to be a preamble
+        Listing(),
+        StepResult(0),
+        Thinking("Nothing there."),
+        Token("No files."),
+        Answer("No files.", []),
+    ]
 
 
 async def test_an_empty_answer_is_a_failure(run):

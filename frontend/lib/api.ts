@@ -46,12 +46,25 @@ export type Source = {
   content: string;
 };
 
+/** One thing that the AI did before it answered. */
+export type Step = {
+  kind: "thinking" | "searching" | "listing" | "reading";
+  /** The thought, the search query or the file name */
+  text: string;
+  /** Passages, or documents in a list. Null while the step is running, and for thoughts. */
+  count: number | null;
+  filenames: string[];
+  start: number | null;
+  total: number | null;
+};
+
 export type ChatMessage = {
   id?: string;
   session_id?: string;
   role: "user" | "assistant";
   content: string;
   sources?: Source[];
+  steps?: Step[];
   search_mode?: ChatSearchMode;
   created_at?: string;
 };
@@ -67,9 +80,8 @@ export type ChatErrorCode = "search_unavailable" | "model_unavailable" | "intern
 /** What the server sends while it answers a question, in this order. */
 export type ChatEvent =
   | { type: "session"; session_id: string }
-  // Text received before a status belongs to the work on the answer, not to the answer.
-  | { type: "status"; status: "searching"; query: string }
-  | { type: "status"; status: "reading"; filename: string }
+  // All the steps so far. Text received before this is not part of the answer.
+  | { type: "steps"; steps: Step[] }
   | { type: "token"; text: string }
   | { type: "sources"; sources: Source[] }
   | { type: "done" }

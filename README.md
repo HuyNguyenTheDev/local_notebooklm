@@ -240,7 +240,7 @@ Only Docker is required:
 docker compose up --build
 ```
 
-Saved changes in `backend/` and `frontend/` apply automatically. Run `docker compose up -d` after changing `.env`, and add `--build` after changing dependencies, frontend config files or migrations. To run the production build instead, use `docker compose -f compose.yaml up --build`.
+Saved changes in `backend/` and `frontend/` apply automatically. Run `docker compose up -d` after changing `.env` or adding a migration, and add `--build` after changing dependencies or frontend config files. To run the production build instead, use `docker compose -f compose.yaml up --build`.
 
 ### Option B: Run the code outside Docker
 
@@ -304,7 +304,7 @@ These paths start with `/workspaces/{workspace_id}`:
 | `/chat` | POST | Ask a question; the answer is streamed as server-sent events |
 | `/chat/sessions` | GET | List chat sessions |
 | `/chat/sessions/{session_id}` | PATCH, DELETE | Rename or delete chat session |
-| `/chat/sessions/{session_id}/messages` | GET | Read chat messages and the sources of each answer |
+| `/chat/sessions/{session_id}/messages` | GET | Read chat messages, with the steps and the sources of each answer |
 
 ## Usage Flow
 

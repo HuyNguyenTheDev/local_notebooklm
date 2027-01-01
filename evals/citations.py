@@ -10,7 +10,7 @@ import asyncio
 import sys
 from uuid import UUID, uuid4
 
-from backend.ai.agents.chat import Answer, Reading, Searching, Token, run_chat_agent
+from backend.ai.agents.chat import Answer, Token, run_chat_agent
 from backend.ai.rag.citations import cited_numbers
 from backend.ai.rag.library import LibraryDocument
 from backend.ai.rag.reading import count_passages_to_read
@@ -67,12 +67,12 @@ async def main() -> None:
         async with limit:
             async for step in run_chat_agent(question, [], library):
                 match step:
-                    case Searching() | Reading():
-                        written = ""
                     case Token(text):
                         written += text
                     case Answer():
                         return written, step
+                    case _:
+                        written = ""
         raise AssertionError("The agent always ends with an answer")
 
     questions = load_questions()

@@ -3,12 +3,22 @@
 import logging
 import time
 from collections.abc import AsyncIterator
+from dataclasses import asdict
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends
 
-from backend.ai.agents.chat import Answer, Reading, Searching, Token, run_chat_agent
+from backend.ai.agents.chat import (
+    Answer,
+    Listing,
+    Reading,
+    Searching,
+    StepResult,
+    Thinking,
+    Token,
+    run_chat_agent,
+)
 from backend.ai.rag.citations import cited_numbers
 from backend.ai.rag.library import Library
 from backend.ai.rag.retrieval import (
@@ -22,7 +32,7 @@ from backend.infra.llm import LLMUnavailable
 from backend.infra.usage import start_recording
 from backend.modules.chat.models import ChatSession
 from backend.modules.chat.repository import ChatRepository
-from backend.modules.chat.schemas import ChatMessageRecord, Source
+from backend.modules.chat.schemas import ChatMessageRecord, Source, Step
 from backend.modules.usage.service import save_chat_usage
 
 logger = logging.getLogger(__name__)
@@ -79,6 +89,7 @@ class ChatService:
                     for number, chunk_id in shown[message.id]
                     if chunk_id in chunks
                 ],
+                steps=message.steps,
                 created_at=message.created_at,
             )
             for message in messages
@@ -120,25 +131,41 @@ async def stream_answer(
     library = None if document_ids == [] else Library(workspace_id, search_mode, document_ids)
     calls = start_recording()
     started = time.monotonic()
+    steps: list[dict] = []
 
     async def save_usage(status: str) -> None:
         latency_ms = round((time.monotonic() - started) * 1000)
         await save_chat_usage(workspace_id, session_id, calls, latency_ms, status)
 
+    def add_step(kind: str, text: str = "") -> dict:
+        steps.append(Step(kind=kind, text=text).model_dump())
+        return show_steps()
+
+    def show_steps() -> dict:
+        """All the steps so far, so the browser does not have to put them together."""
+        return {"type": "steps", "steps": [step.copy() for step in steps]}
+
     yield {"type": "session", "session_id": str(session_id)}
     try:
-        async for step in run_chat_agent(question, history, library):
-            match step:
+        async for event in run_chat_agent(question, history, library):
+            match event:
+                case Thinking(text):
+                    yield add_step("thinking", text)
                 case Searching(query):
-                    yield {"type": "status", "status": "searching", "query": query}
+                    yield add_step("searching", query)
+                case Listing():
+                    yield add_step("listing")
                 case Reading(filename):
-                    yield {"type": "status", "status": "reading", "filename": filename}
+                    yield add_step("reading", filename)
+                case StepResult():
+                    steps[-1] |= asdict(event)
+                    yield show_steps()
                 case Token(text):
                     yield {"type": "token", "text": text}
                 case Answer(text, chunks):
                     async with open_session() as session, session.begin():
                         await ChatRepository(session).add_message(
-                            session_id, "assistant", text, [chunk.id for chunk in chunks]
+                            session_id, "assistant", text, [chunk.id for chunk in chunks], steps
                         )
                     # Before the last events, because the browser may leave once it has them.
                     await save_usage("completed")
