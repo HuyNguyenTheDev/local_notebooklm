@@ -10,6 +10,7 @@ import {
   getDocumentContent,
   renameDocument,
 } from "@/lib/api";
+import { SkeletonText } from "@/components/Skeleton";
 import { FILE_BADGE_COLORS, FILE_ICONS, INGEST_ERRORS, isSearchable, STATUS_STYLES } from "@/lib/documents";
 import { useUi } from "@/lib/ui";
 
@@ -182,12 +183,12 @@ export default function KnowledgeList({
           documents.map((doc, index) => (
             <article
               key={doc.id}
-              className="group rounded-xl bg-surface-container-low dark:bg-slate-800/60 hover:bg-surface-container dark:hover:bg-slate-800 p-3 transition-all animate-fadeIn"
+              className="group rounded-xl border border-outline-variant bg-surface-container-low hover:bg-surface-container p-3 transition-all animate-fadeIn"
               style={{ animationDelay: `${index * 40}ms` }}
             >
               <div className="flex items-start gap-2.5">
                 {/* Icon */}
-                <div className="w-8 h-8 rounded-lg bg-white dark:bg-slate-700 flex items-center justify-center shrink-0 shadow-sm">
+                <div className="w-8 h-8 rounded-lg bg-surface-container-lowest flex items-center justify-center shrink-0 shadow-sm">
                   <span className="material-symbols-outlined text-primary text-[16px]">
                     {FILE_ICONS[doc.file_type.toLowerCase()] ?? "description"}
                   </span>
@@ -202,7 +203,7 @@ export default function KnowledgeList({
                       value={editingName}
                       onChange={(e) => setEditingName(e.target.value)}
                       placeholder={t("renamePlaceholder")}
-                      className="w-full rounded-lg border border-primary/50 bg-white dark:bg-slate-800 px-2 py-1 text-xs font-semibold outline-none focus:ring-2 focus:ring-primary/20"
+                      className="w-full rounded-lg border border-primary/50 bg-surface-container-lowest px-2 py-1 text-xs font-semibold outline-none focus:ring-2 focus:ring-primary/20"
                       onKeyDown={(e) => {
                         if (e.key === "Enter") void handleRenameSubmit(doc.id);
                         if (e.key === "Escape") setEditingId(null);
@@ -260,7 +261,7 @@ export default function KnowledgeList({
                         </svg>
                       </button>
                       {openMenuId === doc.id && (
-                        <div className="absolute right-0 z-50 mt-1 w-44 overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900 shadow-xl animate-slideIn">
+                        <div className="absolute right-0 z-50 mt-1 w-44 overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest shadow-xl animate-slideIn">
                           <button
                             type="button"
                             onClick={() => void handleViewContent(doc)}
@@ -323,7 +324,7 @@ export default function KnowledgeList({
         onClick={() => setViewing(null)}
       >
         <div
-          className="bg-white dark:bg-slate-900 rounded-xxl shadow-2xl p-6 w-full max-w-3xl mx-4 animate-rise"
+          className="bg-surface-container-lowest rounded-xxl shadow-2xl p-6 w-full max-w-3xl mx-4 animate-rise"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex items-center justify-between mb-4">
@@ -344,18 +345,16 @@ export default function KnowledgeList({
             </button>
           </div>
 
-          <div className="border-2 border-dashed rounded-[1.2rem] p-5 bg-surface-container-lowest dark:bg-slate-950/40">
+          <div className="border-2 border-dashed rounded-[1.2rem] p-5 bg-surface-container-lowest">
             {viewing.loading ? (
-              <div className="text-sm text-on-surface-variant">
-                {t("loading")}
-              </div>
+              <SkeletonText />
             ) : viewing.mode === "chunks" ? (
               <div className="max-h-[60vh] overflow-y-auto space-y-3 pr-1">
                 {viewing.chunks.length > 0 ? (
                   viewing.chunks.map((chunk) => (
                     <section
                       key={chunk.id}
-                      className="rounded-xl border border-outline-variant/20 bg-white/70 dark:bg-slate-900/70 p-4"
+                      className="rounded-xl border border-outline-variant bg-surface-container-low p-4"
                     >
                       <div className="flex items-center justify-between gap-3 mb-2">
                         <span className="text-xs font-bold text-primary">

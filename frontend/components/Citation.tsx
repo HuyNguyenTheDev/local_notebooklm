@@ -88,7 +88,7 @@ export default function Citation({ source }: { source: Source }) {
         onFocus={open}
         onBlur={closeSoon}
         aria-label={`${t("citation")} ${source.number}: ${source.filename}`}
-        className={`${CITATION_STYLE} cursor-pointer transition-colors hover:bg-slate-200 hover:text-slate-800 dark:hover:bg-slate-600 dark:hover:text-white`}
+        className={`${CITATION_STYLE} cursor-pointer transition-colors hover:bg-primary hover:text-on-primary`}
       >
         {source.number}
       </button>
@@ -100,13 +100,13 @@ export default function Citation({ source }: { source: Source }) {
             role="tooltip"
             onWheel={scrollChat}
             style={{ ...position, width: CARD_WIDTH, maxHeight: CARD_MAX_HEIGHT }}
-            className="fixed z-50 flex max-w-[calc(100vw-16px)] flex-col rounded-2xl border border-outline-variant/20 bg-white p-4 text-left shadow-2xl animate-fadeIn dark:border-slate-700 dark:bg-slate-900"
+            className="fixed z-50 flex max-w-[calc(100vw-16px)] flex-col rounded-2xl border border-outline-variant bg-surface-container-lowest p-4 text-left shadow-2xl animate-fadeIn"
           >
-            <p className="break-words text-sm font-semibold text-on-surface dark:text-slate-100">{source.filename}</p>
-            <p className="mt-0.5 text-[11px] font-medium text-primary dark:text-indigo-300">
+            <p className="break-words text-sm font-semibold text-on-surface">{source.filename}</p>
+            <p className="mt-0.5 text-[11px] font-medium text-primary">
               {formatLocation(source, t)}
             </p>
-            <p ref={textRef} className="mt-2 min-h-0 overflow-y-auto whitespace-pre-wrap break-words text-xs leading-relaxed text-on-surface-variant dark:text-slate-300">
+            <p ref={textRef} className="mt-2 min-h-0 overflow-y-auto whitespace-pre-wrap break-words text-xs leading-relaxed text-on-surface-variant">
               {source.content}
             </p>
           </div>,
@@ -117,4 +117,4 @@ export default function Citation({ source }: { source: Source }) {
 }
 
 export const CITATION_STYLE =
-  "mx-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-slate-100 px-1.5 align-middle text-[10px] font-semibold leading-none text-slate-500 dark:bg-slate-700 dark:text-slate-300";
+  "mx-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-surface-container px-1.5 align-middle text-[10px] font-semibold leading-none text-on-surface-variant";

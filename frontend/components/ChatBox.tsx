@@ -4,11 +4,14 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiError, ChatErrorCode, ChatMessage, getChatMessages, Source, Step, streamChat } from "@/lib/api";
 import { useUi } from "@/lib/ui";
+import { Skeleton, SkeletonGroup } from "@/components/Skeleton";
 import MessageBubble from "@/components/MessageBubble";
 import Suggestions from "@/components/Suggestions";
 
 type ChatBoxProps = {
   workspaceId: string;
+  /** The sessions or documents are not known yet. */
+  isLoading: boolean;
   activeSessionId: string | null;
   onSessionChange: (sessionId: string | null) => void;
   onSessionsChanged: () => void;
@@ -34,6 +37,7 @@ const END_MARGIN = 24; // Pixels from the end that still count as the end
 
 export default function ChatBox({
   workspaceId,
+  isLoading,
   activeSessionId,
   onSessionChange,
   onSessionsChanged,
@@ -230,9 +234,9 @@ export default function ChatBox({
   };
 
   return (
-    <div className="flex h-full flex-col rounded-xxl bg-surface-container-lowest dark:bg-slate-900 overflow-hidden border border-outline-variant/10">
+    <div className="flex h-full flex-col bg-surface-container-lowest overflow-hidden">
       {/* Header */}
-      <div className="flex items-center gap-3 px-5 py-4 border-b border-outline-variant/10 bg-white/60 dark:bg-slate-900/60 backdrop-blur-sm shrink-0">
+      <div className="flex items-center gap-3 px-5 py-4 border-b border-outline-variant bg-surface-container-lowest backdrop-blur-sm shrink-0">
         <div className="w-9 h-9 shrink-0 rounded-xl bg-primary flex items-center justify-center shadow-sm">
           <span
             className="material-symbols-outlined text-on-primary text-[18px]"
@@ -254,7 +258,7 @@ export default function ChatBox({
             className={`h-8 inline-flex items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
               isHybridSearch
                 ? "border-primary/30 bg-primary text-on-primary shadow-sm"
-                : "border-outline-variant/20 bg-surface-container-low text-on-surface-variant hover:border-primary/30 hover:text-primary"
+                : "border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-primary/30 hover:text-primary"
             }`}
           >
             <span className="material-symbols-outlined text-[16px]">hub</span>
@@ -277,12 +281,17 @@ export default function ChatBox({
         ref={scrollRef}
         onScroll={handleScroll}
         data-chat-scroll
-        className="flex-1 overflow-y-auto px-5 py-4 space-y-4 bg-gradient-to-b from-surface-container-lowest to-surface-container-low dark:from-slate-900 dark:to-slate-950"
+        className="flex-1 overflow-y-auto px-5 py-4 space-y-4 bg-well"
       >
-        {isLoadingHistory ? (
-          <div className="flex h-full items-center justify-center">
-            <div className="text-xs font-medium text-on-surface-variant">{t("loading")}</div>
-          </div>
+        {isLoadingHistory || (isLoading && !hasMessages) ? (
+          <SkeletonGroup className="space-y-5">
+            <Skeleton className="ml-auto h-11 w-2/5 rounded-2xl" />
+            <div className="max-w-[78%] space-y-3 rounded-2xl border border-outline-variant bg-surface-container-lowest p-4">
+              <Skeleton className="h-3 w-full" />
+              <Skeleton className="h-3 w-11/12" />
+              <Skeleton className="h-3 w-3/5" />
+            </div>
+          </SkeletonGroup>
         ) : !hasMessages ? (
           <div className="flex h-full flex-col items-center justify-center py-12 text-center">
             <div className="w-16 h-16 rounded-2xl bg-primary-container flex items-center justify-center mb-4">
@@ -333,7 +342,7 @@ export default function ChatBox({
       </div>
 
       {/* Input */}
-      <div className="px-5 py-4 border-t border-outline-variant/10 bg-white/60 dark:bg-slate-900/60 backdrop-blur-sm shrink-0">
+      <div className="px-5 py-4 border-t border-outline-variant bg-surface-container-lowest backdrop-blur-sm shrink-0">
         <form onSubmit={handleSubmit} className="flex gap-2.5 items-end">
           <div className="flex-1 min-w-0">
             <textarea
@@ -348,7 +357,7 @@ export default function ChatBox({
               }}
               placeholder={t("chatPlaceholder")}
               rows={1}
-              className="block w-full [field-sizing:content] rounded-xl border border-outline-variant/40 bg-surface-container-low dark:!bg-slate-950/40 px-4 py-[11px] text-sm leading-5 outline-none transition-colors resize-none placeholder:whitespace-nowrap placeholder:text-on-surface-variant focus:border-primary focus:ring-2 focus:ring-primary/15 dark:text-slate-100"
+              className="block w-full [field-sizing:content] rounded-xl border border-outline bg-well px-4 py-[11px] text-sm leading-5 outline-none transition-colors resize-none placeholder:whitespace-nowrap placeholder:text-on-surface-variant focus:border-primary focus:ring-2 focus:ring-primary/15"
               style={{ minHeight: "44px", maxHeight: "120px" }}
             />
           </div>

@@ -80,7 +80,7 @@ export default function FileDropZone({ workspaceId, onUploaded, className, child
 
       <div aria-live="polite" className="shrink-0">
         {waitingCount > 0 && (
-          <p className="mt-3 flex items-center gap-2 rounded-xl bg-primary-container/60 px-3 py-2.5 text-xs font-semibold text-on-primary-container dark:bg-indigo-950 dark:text-indigo-100">
+          <p className="mt-3 flex items-center gap-2 rounded-xl bg-primary-container/60 px-3 py-2.5 text-xs font-semibold text-on-primary-container">
             <span aria-hidden="true" className="material-symbols-outlined animate-spin text-[16px]">
               progress_activity
             </span>
@@ -109,12 +109,12 @@ export default function FileDropZone({ workspaceId, onUploaded, className, child
       )}
 
       {isDragging && (
-        <div className="pointer-events-none absolute inset-2 z-40 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary bg-primary-container/95 p-4 text-center dark:border-indigo-300 dark:bg-indigo-950/95">
-          <span aria-hidden="true" className="material-symbols-outlined text-4xl text-primary dark:text-indigo-200">
+        <div className="pointer-events-none absolute inset-2 z-40 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary bg-primary-container/95 p-4 text-center">
+          <span aria-hidden="true" className="material-symbols-outlined text-4xl text-primary">
             upload_file
           </span>
-          <p className="text-sm font-bold text-on-primary-container dark:text-indigo-50">{t("dropHere")}</p>
-          <p className="text-xs text-on-primary-container/80 dark:text-indigo-200">{ACCEPTED_FILES.join(", ")}</p>
+          <p className="text-sm font-bold text-on-primary-container">{t("dropHere")}</p>
+          <p className="text-xs text-on-primary-container/80">{ACCEPTED_FILES.join(", ")}</p>
         </div>
       )}
     </div>

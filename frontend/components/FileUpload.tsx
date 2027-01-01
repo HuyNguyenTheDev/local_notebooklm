@@ -69,7 +69,7 @@ export default function FileUpload({ workspaceId, onUploaded }: FileUploadProps)
         className={`group block cursor-pointer rounded-xxl border-2 border-dashed transition-all ${
           isDragging
             ? "border-primary bg-primary/5"
-            : "border-outline-variant/40 hover:border-primary/50 hover:bg-primary/5"
+            : "border-outline-variant hover:border-primary/50 hover:bg-primary/5"
         }`}
         onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
         onDragLeave={() => setIsDragging(false)}
@@ -83,7 +83,7 @@ export default function FileUpload({ workspaceId, onUploaded }: FileUploadProps)
           onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
         />
         <div className="flex flex-col items-center justify-center gap-3 p-8 text-center">
-          <div className="w-16 h-16 rounded-full bg-surface-container-low dark:bg-slate-800 flex items-center justify-center group-hover:scale-110 transition-transform duration-300">
+          <div className="w-16 h-16 rounded-full bg-surface-container-low flex items-center justify-center group-hover:scale-110 transition-transform duration-300">
             <span className="material-symbols-outlined text-3xl text-primary">upload_file</span>
           </div>
           <div>
@@ -103,8 +103,8 @@ export default function FileUpload({ workspaceId, onUploaded }: FileUploadProps)
 
       {/* File list */}
       {files.length > 0 && (
-        <div className="rounded-xxl bg-surface-container-low dark:bg-slate-800/60 overflow-hidden">
-          <div className="px-4 py-2 border-b border-outline-variant/10 flex items-center justify-between">
+        <div className="rounded-xxl bg-surface-container-low overflow-hidden">
+          <div className="px-4 py-2 border-b border-outline-variant flex items-center justify-between">
             <p className="text-xs font-semibold text-on-surface-variant">{fileSummary}</p>
             <button
               type="button"
@@ -114,7 +114,7 @@ export default function FileUpload({ workspaceId, onUploaded }: FileUploadProps)
               {t("clearAll")}
             </button>
           </div>
-          <div className="max-h-36 overflow-y-auto divide-y divide-outline-variant/10">
+          <div className="max-h-36 overflow-y-auto divide-y divide-outline-variant">
             {files.map((file) => (
               <div key={file.name} className="flex items-center gap-3 px-4 py-2.5">
                 <span className="material-symbols-outlined text-primary text-[18px] shrink-0">

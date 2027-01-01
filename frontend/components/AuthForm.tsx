@@ -10,7 +10,7 @@ import { useUi } from "@/lib/ui";
 const MIN_PASSWORD_LENGTH = 12; // Same as the API
 
 const INPUT_CLASS =
-  "w-full rounded-xl border border-outline-variant/50 bg-surface-container-low dark:!bg-slate-950/40 px-4 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 transition-all";
+  "w-full rounded-xl border border-outline bg-well px-4 py-2.5 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 transition-all";
 
 export default function AuthForm({ mode }: { mode: "login" | "register" }) {
   const { t } = useUi();
@@ -44,7 +44,7 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
     <div className="min-h-full flex items-center justify-center p-6">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-sm flex flex-col gap-4 rounded-xxl bg-surface-container-lowest dark:bg-slate-900 border border-outline-variant/20 p-8 animate-rise"
+        className="w-full max-w-sm flex flex-col gap-4 rounded-xxl bg-surface-container-lowest border border-outline-variant p-8 animate-rise"
       >
         <h1 className="text-2xl font-extrabold font-headline">{title}</h1>
 

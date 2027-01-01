@@ -17,7 +17,7 @@ export default function UsageChart({ daily }: { daily: DailyUsage[] }) {
           <span className="-translate-y-1/2">{formatCompact(highest, language)}</span>
           <span className="translate-y-1/2">0</span>
         </div>
-        <div className="flex h-56 lg:h-80 min-w-0 flex-1 items-end border-y border-outline-variant/20">
+        <div className="flex h-56 lg:h-80 min-w-0 flex-1 items-end border-y border-outline-variant">
           {daily.map((day, index) => {
             const total = day.input_tokens + day.output_tokens;
             const label = `${formatDay(day.day, language)}: ${formatCompact(total, language)} tokens`;
@@ -45,7 +45,7 @@ export default function UsageChart({ daily }: { daily: DailyUsage[] }) {
                   )}
                 </div>
                 <div
-                  className={`pointer-events-none absolute top-1 z-10 hidden whitespace-nowrap rounded-lg bg-white px-3 py-1.5 shadow-lg group-hover:block group-focus-visible:block dark:bg-slate-800 ${side}`}
+                  className={`pointer-events-none absolute top-1 z-10 hidden whitespace-nowrap rounded-lg bg-surface-container-lowest px-3 py-1.5 shadow-lg group-hover:block group-focus-visible:block ${side}`}
                 >
                   <p className="text-[11px] font-bold text-on-surface">{label}</p>
                   <p className="text-[10px] text-on-surface-variant">{details}</p>

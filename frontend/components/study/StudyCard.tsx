@@ -62,20 +62,20 @@ export default function StudyCard({ workspaceId, artifactId, onOpen }: StudyCard
   return (
     <section
       aria-label={t("mindmap")}
-      className="mt-3 rounded-xl border border-outline-variant/40 bg-surface-container-low p-3 dark:border-slate-600 dark:bg-slate-900/60"
+      className="mt-3 rounded-xl border border-outline-variant bg-surface-container-low p-3"
     >
       <div className="flex items-center gap-3">
         <span
           aria-hidden="true"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary-container text-primary dark:bg-indigo-900 dark:text-indigo-100"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary-container text-primary"
         >
           <span className="material-symbols-outlined text-[20px]">account_tree</span>
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-bold text-on-surface dark:text-slate-100">{artifact?.title ?? t("mindmap")}</p>
+          <p className="truncate text-sm font-bold text-on-surface">{artifact?.title ?? t("mindmap")}</p>
           <p
             aria-live="polite"
-            className={`text-xs ${artifact?.status === "failed" ? "text-error dark:text-red-400" : "text-on-surface-variant dark:text-slate-300"}`}
+            className={`text-xs ${artifact?.status === "failed" ? "text-error" : "text-on-surface-variant"}`}
           >
             {t(status)}
             {counts}

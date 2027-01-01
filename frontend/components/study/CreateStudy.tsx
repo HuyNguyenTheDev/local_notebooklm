@@ -2,6 +2,7 @@
 
 import { ReactNode, useState } from "react";
 
+import SlidingPill from "@/components/SlidingPill";
 import { DocumentPreview } from "@/lib/api";
 import { FILE_BADGE_COLORS, FILE_ICONS } from "@/lib/documents";
 import { Language, useUi } from "@/lib/ui";
@@ -33,8 +34,8 @@ export default function CreateStudy({ documents, isCreating, onCreate, onAddSour
 
   return (
     <div className="flex flex-1 flex-col items-center overflow-y-auto p-6">
-      <div className="my-auto w-full max-w-2xl shrink-0 overflow-hidden rounded-2xl border border-outline-variant/30 shadow-sm dark:border-slate-700">
-        <header className="flex items-center gap-6 bg-primary-container/50 px-6 py-5 dark:bg-indigo-950/50">
+      <div className="my-auto w-full max-w-2xl shrink-0 overflow-hidden rounded-2xl border border-outline-variant bg-surface-container-lowest shadow-sm">
+        <header className="flex items-center gap-6 bg-primary-container/50 px-6 py-5">
           <div className="min-w-0 flex-1">
             <h1 className="font-headline text-xl font-extrabold text-on-surface">{t("mindmapCreateTitle")}</h1>
             <p className="mt-1.5 text-sm leading-relaxed text-on-surface-variant">{t("mindmapCreateHint")}</p>
@@ -46,12 +47,12 @@ export default function CreateStudy({ documents, isCreating, onCreate, onAddSour
           {documents.length > 0 ? (
             <DocumentPicker documents={documents} chosen={chosen} onChange={setChosenIds} />
           ) : (
-            <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-outline-variant/60 px-4 py-6 text-center dark:border-slate-600">
+            <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-outline-variant px-4 py-6 text-center">
               <p className="text-sm text-on-surface-variant">{t("studyNoDocuments")}</p>
               <button
                 type="button"
                 onClick={onAddSource}
-                className="flex min-h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold text-primary transition-colors hover:bg-primary/10 dark:text-indigo-300"
+                className="flex min-h-10 items-center gap-2 rounded-xl px-4 text-sm font-bold text-primary transition-colors hover:bg-primary/10"
               >
                 <span className="material-symbols-outlined text-[18px]">note_add</span>
                 {t("addSource")}
@@ -63,13 +64,14 @@ export default function CreateStudy({ documents, isCreating, onCreate, onAddSour
             <SectionTitle id="study-language" icon="translate">
               {t("mindmapLanguage")}
             </SectionTitle>
-            <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-container-low p-1 dark:bg-slate-800">
+            <div className="relative grid grid-cols-2 rounded-xl border border-outline-variant bg-surface-container p-1 dark:bg-well">
+              <SlidingPill index={LANGUAGES.findIndex(({ value }) => value === language)} count={LANGUAGES.length} />
               {LANGUAGES.map(({ value, label }) => (
                 <label
                   key={value}
                   className={`relative flex min-h-10 cursor-pointer items-center justify-center rounded-lg text-sm transition-colors ${FOCUS} ${
                     language === value
-                      ? "bg-white font-bold text-primary shadow-sm dark:bg-slate-600 dark:text-white"
+                      ? "font-bold text-primary"
                       : "font-medium text-on-surface-variant hover:text-on-surface"
                   }`}
                 >
@@ -104,7 +106,7 @@ export default function CreateStudy({ documents, isCreating, onCreate, onAddSour
 function SectionTitle({ id, icon, children }: { id: string; icon: string; children: ReactNode }) {
   return (
     <h2 id={id} className="mb-2.5 flex items-center gap-2 text-sm font-bold text-on-surface">
-      <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-primary dark:text-indigo-300">
+      <span aria-hidden="true" className="material-symbols-outlined text-[18px] text-primary">
         {icon}
       </span>
       {children}
@@ -132,14 +134,14 @@ function DocumentPicker({ documents, chosen, onChange }: DocumentPickerProps) {
     <div role="group" aria-labelledby="study-documents" className="relative">
       <SectionTitle id="study-documents" icon="library_books">
         {t("studyDocuments")}
-        <span className="rounded-full bg-primary-container px-2 py-0.5 text-xs font-bold text-on-primary-container dark:bg-indigo-900 dark:text-indigo-100">
+        <span className="rounded-full bg-primary-container px-2 py-0.5 text-xs font-bold text-on-primary-container">
           {chosen.length}/{documents.length}
         </span>
       </SectionTitle>
       <button
         type="button"
         onClick={() => onChange(allChosen ? new Set() : null)}
-        className="absolute -top-1.5 right-0 min-h-8 rounded-lg px-2 text-xs font-bold text-primary transition-colors hover:bg-primary/10 dark:text-indigo-300"
+        className="absolute -top-1.5 right-0 min-h-8 rounded-lg px-2 text-xs font-bold text-primary transition-colors hover:bg-primary/10"
       >
         {t(allChosen ? "deselectAll" : "selectAll")}
       </button>
@@ -154,8 +156,8 @@ function DocumentPicker({ documents, chosen, onChange }: DocumentPickerProps) {
               title={document.filename}
               className={`relative flex min-h-[3.75rem] min-w-0 cursor-pointer items-center gap-3 rounded-xl border px-3 transition-colors ${FOCUS} ${
                 isChosen
-                  ? "border-primary/60 bg-primary/5 dark:border-indigo-400/60 dark:bg-indigo-500/10"
-                  : "border-outline-variant/40 hover:bg-surface-container-low dark:border-slate-700 dark:hover:bg-slate-800"
+                  ? "border-primary/60 bg-primary/5"
+                  : "border-outline-variant hover:bg-surface-container-low"
               }`}
             >
               <input
@@ -205,7 +207,7 @@ function Preview() {
           <path d={`M250 ${y}C275 ${y} 275 ${y - 8} 300 ${y - 8}M250 ${y}C275 ${y} 275 ${y + 8} 300 ${y + 8}`} />
         </g>
       ))}
-      {box(40, 57, 70, 16, "fill-primary dark:fill-indigo-400")}
+      {box(40, 57, 70, 16, "fill-primary dark:fill-inverse-primary")}
       {[30, 65, 100].flatMap((y) => [
         box(170, y - 8, 80, 16, "fill-sky-400 dark:fill-sky-600"),
         box(300, y - 14, 60, 12, "fill-emerald-400 dark:fill-emerald-600"),

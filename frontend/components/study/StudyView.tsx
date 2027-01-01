@@ -15,6 +15,7 @@ import {
 } from "@/lib/api";
 import { getErrorText, isInProgress, STUDY_POLL_MS } from "@/lib/study";
 import { Language, useUi } from "@/lib/ui";
+import { Skeleton, SkeletonGroup } from "@/components/Skeleton";
 import CreateStudy from "@/components/study/CreateStudy";
 import MindmapView from "@/components/study/MindmapView";
 import StudyList from "@/components/study/StudyList";
@@ -136,7 +137,7 @@ export default function StudyView({ workspaceId, documents, onAddSource, onAsk, 
 
   return (
     <div className="flex h-full overflow-hidden">
-      <div className="flex w-56 shrink-0 flex-col overflow-hidden border-r border-outline-variant/10 p-3 lg:w-72 lg:p-4">
+      <div className="flex w-56 shrink-0 flex-col overflow-hidden border-r border-outline-variant p-3 lg:w-72 lg:p-4">
         <StudyList
           artifacts={artifacts}
           activeId={activeId ?? null}
@@ -145,10 +146,10 @@ export default function StudyView({ workspaceId, documents, onAddSource, onAsk, 
           onDelete={(id) => void handleDelete(id)}
         />
       </div>
-      <div className="min-w-0 flex-1 overflow-hidden p-2">
-        <section className="flex h-full flex-col overflow-hidden rounded-3xl border border-outline-variant/10 bg-white dark:bg-slate-900">
+      <div className="min-w-0 flex-1 overflow-hidden">
+        <section className="flex h-full flex-col overflow-hidden bg-well">
           {error && (
-            <p role="alert" className="border-b border-outline-variant/10 px-5 py-3 text-sm font-medium text-error">
+            <p role="alert" className="border-b border-outline-variant px-5 py-3 text-sm font-medium text-error">
               {t(error)}
             </p>
           )}
@@ -219,7 +220,17 @@ function FinishedArtifact({ artifact, workspaceId, documentCount, onAsk }: Finis
   }, [load, documentCount]);
 
   if (!detail?.content) {
-    return hasFailed ? <Failed text={t("serverUnavailable")} onRetry={() => load()} /> : null;
+    if (hasFailed) return <Failed text={t("serverUnavailable")} onRetry={() => load()} />;
+    return (
+      <SkeletonGroup className="flex flex-1 items-center justify-center gap-12 p-8">
+        <Skeleton className="h-11 w-36" />
+        <div className="space-y-4">
+          {[0, 1, 2, 3].map((index) => (
+            <Skeleton key={index} className="h-9 w-52" />
+          ))}
+        </div>
+      </SkeletonGroup>
+    );
   }
   const { content } = detail;
   const facts = [
@@ -229,7 +240,7 @@ function FinishedArtifact({ artifact, workspaceId, documentCount, onAsk }: Finis
   ];
   return (
     <>
-      <header className="flex items-center gap-3 border-b border-outline-variant/10 px-5 py-3.5">
+      <header className="flex items-center gap-3 border-b border-outline-variant bg-surface-container-lowest px-5 py-3.5">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-on-primary">
           <span className="material-symbols-outlined text-[18px]">account_tree</span>
         </span>

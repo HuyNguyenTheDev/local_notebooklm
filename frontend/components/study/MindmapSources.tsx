@@ -74,7 +74,7 @@ export default function MindmapSources({ box, sources, onAsk, onClose }: Mindmap
     <aside
       ref={panelRef}
       aria-label={t("mindmapSources")}
-      className="relative flex shrink-0 flex-col gap-3.5 border-l border-outline-variant/20 bg-white p-4 dark:bg-slate-900"
+      className="relative flex shrink-0 flex-col gap-3.5 border-l border-outline-variant bg-surface-container-lowest p-4"
       style={{ width, minWidth: MIN_WIDTH, maxWidth: `calc(100% - ${MAP_WIDTH}px)` }}
     >
       <div
@@ -94,7 +94,7 @@ export default function MindmapSources({ box, sources, onAsk, onClose }: Mindmap
         className="group absolute inset-y-0 -left-2 z-10 flex w-4 cursor-col-resize touch-none items-center justify-center outline-none"
       >
         <span className="absolute inset-y-0 w-0.5 transition-colors group-hover:bg-primary/50 group-focus-visible:bg-primary group-active:bg-primary" />
-        <span className="relative h-10 w-1.5 rounded-full bg-outline-variant transition-colors group-hover:bg-primary group-focus-visible:bg-primary group-active:bg-primary dark:bg-slate-500" />
+        <span className="relative h-10 w-1.5 rounded-full bg-outline-variant transition-colors group-hover:bg-primary group-focus-visible:bg-primary group-active:bg-primary" />
       </div>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
@@ -132,9 +132,9 @@ export default function MindmapSources({ box, sources, onAsk, onClose }: Mindmap
       )}
       <ul className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto">
         {found.map((id) => (
-          <li key={id} className="rounded-2xl border border-outline-variant/40 px-3.5 py-3">
+          <li key={id} className="rounded-2xl border border-outline-variant px-3.5 py-3">
             <p className="break-words text-xs font-semibold text-on-surface">{sources[id].filename}</p>
-            <p className="text-[11px] font-medium text-primary dark:text-indigo-300">{formatLocation(sources[id], t)}</p>
+            <p className="text-[11px] font-medium text-primary">{formatLocation(sources[id], t)}</p>
             <p className="mt-2 whitespace-pre-wrap break-words text-xs leading-relaxed text-on-surface-variant">
               {sources[id].content}
             </p>

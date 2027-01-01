@@ -18,7 +18,7 @@ export default function StudyProgress({ artifact }: { artifact: Artifact }) {
           <div className="mb-2.5 flex justify-between gap-3 font-headline text-xl font-extrabold text-on-surface">
             <h1 aria-live="polite">{t(label)}</h1>
             {progress?.step === "reading" && (
-              <span className="text-primary dark:text-indigo-300">
+              <span className="text-primary">
                 {progress.done}/{progress.total}
               </span>
             )}
@@ -37,7 +37,7 @@ export default function StudyProgress({ artifact }: { artifact: Artifact }) {
                     isDone
                       ? "text-emerald-700 dark:text-emerald-400"
                       : isRunning
-                        ? "animate-spin text-primary dark:text-indigo-300"
+                        ? "animate-spin text-primary"
                         : "text-outline"
                   }`}
                   aria-hidden="true"
@@ -52,7 +52,7 @@ export default function StudyProgress({ artifact }: { artifact: Artifact }) {
           })}
         </ol>
 
-        <p className="rounded-xl bg-surface-container-low px-4 py-3.5 text-[13px] leading-relaxed text-on-surface-variant dark:bg-slate-800">
+        <p className="rounded-xl bg-surface-container-low px-4 py-3.5 text-[13px] leading-relaxed text-on-surface-variant">
           {t("studyKeepsRunning")}
         </p>
       </div>

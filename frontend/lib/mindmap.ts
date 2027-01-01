@@ -165,7 +165,7 @@ const IMAGE_COLORS: Record<BoxKind, { box: string; text: string }> = {
   root: { box: "#d2d0ff", text: "#2a13c5" },
   branch: { box: "#d3e4fe", text: "#314055" },
   group: { box: "#cdeee2", text: "#0b4a3a" },
-  idea: { box: "#eef4f1", text: "#0b4a3a" },
+  idea: { box: "#e0efe8", text: "#0b4a3a" },
 };
 const IMAGE_MARGIN = 32;
 const MAX_IMAGE_SIDE = 16000; // Browsers return an empty image if it is larger

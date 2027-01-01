@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { Skeleton, SkeletonGroup } from "@/components/Skeleton";
 import UsageChart from "@/components/UsageChart";
 import { getUsage, getUsageRuns } from "@/lib/api";
 import type { UsageReport, UsageRun } from "@/lib/api";
@@ -26,7 +27,7 @@ const FEATURES: Record<string, { label: string; color: string }> = {
   study: { label: "usageStudy", color: "bg-tertiary" },
 };
 
-const CARD = "rounded-xl bg-surface-container-lowest p-6 dark:bg-slate-900";
+const CARD = "rounded-xl border border-outline-variant bg-surface-container-lowest p-6";
 
 export default function UsagePage() {
   const { t, language } = useUi();
@@ -74,7 +75,7 @@ export default function UsagePage() {
             value={days}
             onChange={(e) => setDays(Number(e.target.value))}
             aria-label={t("usagePeriod")}
-            className="cursor-pointer rounded-xl border-none bg-surface-container-lowest px-4 py-2.5 text-sm font-medium text-on-surface outline-none focus:ring-2 focus:ring-primary/20 dark:bg-slate-900"
+            className="cursor-pointer rounded-xl border border-outline bg-surface-container-lowest px-4 py-2.5 text-sm font-medium text-on-surface outline-none focus:ring-2 focus:ring-primary/20"
           >
             {PERIODS.map((period) => (
               <option key={period} value={period}>
@@ -85,7 +86,7 @@ export default function UsagePage() {
           <button
             type="button"
             onClick={() => void exportReport()}
-            className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-primary to-primary-dim px-4 py-2.5 text-sm font-semibold text-on-primary transition-opacity hover:opacity-95"
+            className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-dim"
           >
             <span className="material-symbols-outlined text-[18px]">download</span>
             {t("usageExport")}
@@ -94,6 +95,18 @@ export default function UsagePage() {
       </div>
 
       {failed && <p role="alert" className="rounded-xl bg-error/10 px-4 py-3 text-sm text-error">{t("serverUnavailable")}</p>}
+
+      {!report && !failed && (
+        <SkeletonGroup className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
+          {[0, 1, 2, 3].map((index) => (
+            <div key={index} className={`${CARD} space-y-4`}>
+              <Skeleton className="h-3 w-2/5" />
+              <Skeleton className="h-7 w-3/5" />
+              <Skeleton className="h-3 w-4/5" />
+            </div>
+          ))}
+        </SkeletonGroup>
+      )}
 
       {report && (
         <>
@@ -155,7 +168,7 @@ function Budget({ budget }: { budget: NonNullable<UsageReport["budget"]> }) {
           {formatCost(budget.spent_usd)} / {formatCost(budget.limit_usd)}
         </span>
       </div>
-      <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-surface-container-low dark:bg-slate-700">
+      <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-surface-container-low">
         <div className={`h-full rounded-full ${isUsedUp ? "bg-error" : "bg-primary"}`} style={{ width: `${share}%` }} />
       </div>
       {isUsedUp && <p className="mt-2 text-xs text-error">{t("usageBudgetUsedUp")}</p>}
@@ -224,7 +237,7 @@ function ByModel({ report: { by_model, chat_model } }: { report: UsageReport }) 
                   <span className="font-bold text-on-surface">{share < 1 ? "<1" : Math.min(Math.round(share), item.tokens === total ? 100 : 99)}%</span>
                 </div>
                 <p className="mb-2 truncate text-xs text-on-surface-variant" title={item.model}>{item.model}</p>
-                <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-container-low dark:bg-slate-700">
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-container-low">
                   <div className={`h-full rounded-full ${FEATURES[item.feature].color}`} style={{ width: `${share}%` }} />
                 </div>
                 <p className="mt-1.5 text-xs text-on-surface-variant">
@@ -235,7 +248,7 @@ function ByModel({ report: { by_model, chat_model } }: { report: UsageReport }) 
           })}
         </div>
       </div>
-      <div className="mt-6 rounded-xl bg-surface-container-low p-4 dark:bg-slate-800">
+      <div className="mt-6 rounded-xl bg-surface-container-low p-4">
         <p className="text-xs font-semibold text-on-surface">{t("usageCurrentModel")}</p>
         <p className="mt-0.5 break-all text-[11px] text-on-surface-variant">{chat_model}</p>
       </div>
@@ -249,7 +262,7 @@ function RunTable({ runs: items }: { runs: UsageRun[] }) {
     <div className="overflow-x-auto">
       <table className="w-full border-collapse text-left">
         <thead>
-          <tr className="bg-surface-container-low text-xs font-semibold text-on-surface-variant dark:bg-slate-800">
+          <tr className="bg-surface-container-low text-xs font-semibold text-on-surface-variant">
             <th className="rounded-l-lg px-4 py-3">{t("usageTask")}</th>
             <th className="px-4 py-3">Model</th>
             <th className="px-4 py-3">{t("usageInputOutput")}</th>
@@ -261,7 +274,7 @@ function RunTable({ runs: items }: { runs: UsageRun[] }) {
         </thead>
         <tbody className="text-sm text-on-surface-variant">
           {items.map((run) => (
-            <tr key={run.id} className="transition-colors hover:bg-surface-container-low/60 dark:hover:bg-slate-800/60">
+            <tr key={run.id} className="transition-colors hover:bg-surface-container-low/60">
               <td className="max-w-xs px-4 py-4">
                 <p className="truncate font-medium text-on-surface" title={run.title ?? undefined}>
                   {run.title ?? t("usageDeleted")}

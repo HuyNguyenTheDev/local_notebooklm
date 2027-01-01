@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonList } from "@/components/Skeleton";
 import { Artifact } from "@/lib/api";
 import { useUi } from "@/lib/ui";
 
@@ -45,6 +46,7 @@ export default function StudyList({ artifacts, activeId, onNew, onSelect, onDele
       </button>
 
       <div className="flex-1 space-y-2 overflow-y-auto pr-0.5">
+        {artifacts === null && <SkeletonList />}
         {artifacts?.length === 0 && (
           <p className="py-10 text-center text-xs font-medium text-on-surface-variant">{t("studyEmpty")}</p>
         )}
@@ -54,10 +56,10 @@ export default function StudyList({ artifacts, activeId, onNew, onSelect, onDele
           return (
             <article
               key={artifact.id}
-              className={`group flex items-start gap-1 rounded-xl p-3 transition-all ${
+              className={`group flex items-start gap-1 rounded-xl border p-3 transition-all ${
                 isActive
-                  ? "bg-primary-container text-on-primary-container"
-                  : "bg-surface-container-low hover:bg-surface-container dark:bg-slate-800/60 dark:hover:bg-slate-800"
+                  ? "border-primary/40 bg-primary-container text-on-primary-container"
+                  : "border-outline-variant bg-surface-container-low hover:bg-surface-container"
               }`}
             >
               <button

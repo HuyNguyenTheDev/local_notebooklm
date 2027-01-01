@@ -32,7 +32,7 @@ export default function MessageBubble({ message, workspaceId, onOpenStudy, isLiv
       <div
         className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-sm ${
           isUser
-            ? "bg-surface-container-high dark:bg-slate-700"
+            ? "bg-surface-container-high"
             : "bg-primary"
         }`}
       >
@@ -54,7 +54,7 @@ export default function MessageBubble({ message, workspaceId, onOpenStudy, isLiv
           "min-w-0 max-w-[78%] rounded-2xl px-4 py-3 text-sm leading-relaxed shadow-sm",
           isUser
             ? "bg-primary text-on-primary rounded-br-sm"
-            : "bg-white dark:bg-slate-800 text-on-surface dark:text-slate-100 border border-outline-variant/20 rounded-bl-sm",
+            : "bg-surface-container-lowest text-on-surface border border-outline-variant rounded-bl-sm",
         ].join(" ")}
       >
         {isUser ? (
@@ -73,18 +73,18 @@ export default function MessageBubble({ message, workspaceId, onOpenStudy, isLiv
           </>
         )}
         {sources.length > 0 && (
-          <details className="mt-3 rounded-lg border border-outline-variant/20 bg-surface-container-low dark:bg-slate-900/60">
+          <details className="mt-3 rounded-lg border border-outline-variant bg-surface-container-low">
             <summary className="cursor-pointer px-3 py-2 text-[11px] font-semibold text-on-surface-variant hover:text-primary">
               {/* The server sends only the cited ones, or all of them if the answer has no citations. */}
               {t(hasCitations(message.content) ? "citedSources" : "retrievedSources")}
               {/* Only known for answers of this visit. It is not saved with the message. */}
               {message.search_mode && ` · ${t(SEARCH_MODES[message.search_mode])}`} ({sources.length})
             </summary>
-            <div className="space-y-2 border-t border-outline-variant/20 px-3 py-2">
+            <div className="space-y-2 border-t border-outline-variant px-3 py-2">
               {sources.map((source) => (
                 <details
                   key={source.number}
-                  className="rounded-md bg-white/70 p-2 text-[11px] leading-relaxed text-on-surface-variant dark:bg-slate-800/80"
+                  className="rounded-md bg-surface-container-low p-2 text-[11px] leading-relaxed text-on-surface-variant"
                 >
                   <summary className="cursor-pointer break-words font-semibold text-on-surface hover:text-primary">
                     [{source.number}] {source.filename} · {formatLocation(source, t)}

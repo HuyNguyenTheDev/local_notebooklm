@@ -43,7 +43,7 @@ const STYLES: Record<BoxKind, string> = {
   root: "bg-[#d2d0ff] text-[#2a13c5] font-bold dark:bg-indigo-800 dark:text-indigo-50",
   branch: "bg-[#d3e4fe] text-[#314055] font-semibold dark:bg-sky-900 dark:text-sky-50",
   group: "bg-[#cdeee2] text-[#0b4a3a] font-semibold dark:bg-emerald-900 dark:text-emerald-50",
-  idea: "bg-[#eef4f1] text-[#0b4a3a] font-medium dark:bg-slate-700 dark:text-emerald-50",
+  idea: "bg-[#e0efe8] text-[#0b4a3a] font-medium dark:bg-slate-700 dark:text-emerald-50",
 };
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
@@ -221,7 +221,7 @@ export default function MindmapView({ mindmap, sources, onAsk }: MindmapViewProp
         onPointerCancel={release}
         // The browser scrolls to a box that gets the focus. `reveal` moves the map instead.
         onScroll={(event) => event.currentTarget.scrollTo(0, 0)}
-        className="relative min-w-0 flex-1 cursor-grab touch-none select-none overflow-hidden bg-surface-container-low/40 active:cursor-grabbing dark:bg-slate-950/40"
+        className="relative min-w-0 flex-1 cursor-grab touch-none select-none overflow-hidden active:cursor-grabbing"
       >
         <div
           className="absolute left-0 top-0 origin-top-left"
@@ -231,7 +231,7 @@ export default function MindmapView({ mindmap, sources, onAsk }: MindmapViewProp
             {map.boxes.map(
               (box) =>
                 box.parent && (
-                  <path key={box.id} d={connect(box, box.parent)} fill="none" strokeWidth={1.5} className="stroke-[#a9b9d6] dark:stroke-slate-600" />
+                  <path key={box.id} d={connect(box, box.parent)} fill="none" strokeWidth={1.5} className="stroke-[#a9b9d6] dark:stroke-outline" />
                 ),
             )}
           </svg>
@@ -244,7 +244,7 @@ export default function MindmapView({ mindmap, sources, onAsk }: MindmapViewProp
                 aria-pressed={box.id === selectedId}
                 aria-label={box.title}
                 className={`absolute whitespace-nowrap rounded-[10px] text-left text-[13px] outline-none transition-shadow hover:ring-2 hover:ring-primary/40 focus-visible:ring-2 focus-visible:ring-primary ${STYLES[box.kind]} ${
-                  box.id === selectedId ? "ring-2 ring-primary dark:ring-indigo-300" : ""
+                  box.id === selectedId ? "ring-2 ring-primary dark:ring-inverse-primary" : ""
                 }`}
                 style={{
                   left: box.x,
@@ -267,7 +267,7 @@ export default function MindmapView({ mindmap, sources, onAsk }: MindmapViewProp
                   onClick={() => toggle(box)}
                   aria-expanded={box.isOpen}
                   aria-label={`${t(box.isOpen ? "mindmapClose" : "mindmapOpen")}: ${box.title}`}
-                  className="absolute flex h-[26px] min-w-[26px] items-center justify-center rounded-full border border-outline-variant/60 bg-white px-1.5 text-xs font-bold text-on-surface-variant outline-none transition-colors hover:border-primary hover:text-primary focus-visible:ring-2 focus-visible:ring-primary dark:border-slate-500 dark:bg-slate-800 dark:text-slate-200"
+                  className="absolute flex h-[26px] min-w-[26px] items-center justify-center rounded-full border border-outline-variant bg-surface-container-lowest px-1.5 text-xs font-bold text-on-surface-variant outline-none transition-colors hover:border-primary hover:text-primary focus-visible:ring-2 focus-visible:ring-primary"
                   style={{ left: box.x + box.width + TOGGLE_GAP, top: middle(box) - 13 }}
                 >
                   {box.isOpen ? "−" : `+${box.childCount}`}
@@ -296,7 +296,7 @@ export default function MindmapView({ mindmap, sources, onAsk }: MindmapViewProp
         </div>
         <p
           role={imageFailed ? "alert" : undefined}
-          className={`pointer-events-none absolute bottom-4 left-[76px] rounded-[10px] border border-outline-variant/30 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900 ${
+          className={`pointer-events-none absolute bottom-4 left-[76px] rounded-[10px] border border-outline-variant bg-surface-container-lowest px-3 py-1.5 text-xs ${
             imageFailed ? "text-error" : "text-on-surface-variant"
           }`}
         >
@@ -319,7 +319,7 @@ export default function MindmapView({ mindmap, sources, onAsk }: MindmapViewProp
 
 function Tools({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex flex-col overflow-hidden rounded-full border border-outline-variant/40 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800">
+    <div className="flex flex-col overflow-hidden rounded-full border border-outline-variant bg-surface-container-lowest shadow-sm">
       {children}
     </div>
   );
@@ -332,7 +332,7 @@ function Tool({ icon, label, onClick }: { icon: string; label: string; onClick: 
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="flex h-11 w-11 items-center justify-center text-on-surface outline-none transition-colors hover:bg-surface-container-low hover:text-primary focus-visible:bg-surface-container-high dark:hover:bg-slate-700"
+      className="flex h-11 w-11 items-center justify-center text-on-surface outline-none transition-colors hover:bg-surface-container-low hover:text-primary focus-visible:bg-surface-container-high"
     >
       <span className="material-symbols-outlined text-[20px]">{icon}</span>
     </button>
