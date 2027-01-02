@@ -514,7 +514,7 @@ Với database ngoài mạng nội bộ, **bật TLS có kiểm tra chứng ch�
 | `workspace_members` | `workspace_id`, `user_id`, `role` (owner/editor/viewer) |
 | `documents` | `id`, `workspace_id`, `filename`, `file_type`, `size_bytes`, `parse_status`, `error_code`, `attempts`, `next_check_at`, `raw_text` |
 | `deletions` | `id`, `workspace_id`, `document_id`, `created_at` |
-| `chunks` | `id`, `document_id`, `workspace_id`, `chunk_index`, `page_start`, `page_end`, `content`, `token_count` |
+| `chunks` | `id`, `document_id`, `workspace_id`, `chunk_index`, `heading`, `page_start`, `page_end`, `content`, `token_count` |
 | `chat_sessions` | `id`, `workspace_id`, `user_id`, `title` |
 | `messages` | `id`, `session_id`, `role`, `content`, `source_chunks`, `steps` (JSONB), `status`, `trace_id` |
 | `study_artifacts` | `id`, `workspace_id`, `kind`, `status`, `input` (JSONB), `output` (JSONB) |

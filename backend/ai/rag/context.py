@@ -8,6 +8,7 @@ from backend.ai.rag.retrieval import RetrievedChunk
 
 _MAX_CONTEXT_CHARS = 12000
 _MAX_CHUNK_CHARS = 2500
+_MAX_HEADING_CHARS = 200
 
 
 def build_context(chunks: Sequence[RetrievedChunk], first_number: int = 1) -> str:
@@ -26,11 +27,16 @@ def build_context(chunks: Sequence[RetrievedChunk], first_number: int = 1) -> st
 
 
 def build_reading(chunks: Sequence[RetrievedChunk], first_number: int) -> str:
-    """Join passages of one document. Its name is left out, because it would repeat every time."""
+    """Join passages of one document. What would repeat every time is left out."""
     parts = []
+    heading = None
     for number, chunk in enumerate(chunks, start=first_number):
-        pages = f" ({_describe_pages(chunk)})" if chunk.page_start else ""
-        parts.append(f"[c{number}]{pages}: {quote(chunk.content, _MAX_CHUNK_CHARS)}")
+        places = [_describe_pages(chunk)] if chunk.page_start else []
+        if chunk.heading and chunk.heading != heading:
+            places.append(_describe_heading(chunk.heading))
+        heading = chunk.heading
+        place = f" ({', '.join(places)})" if places else ""
+        parts.append(f"[c{number}]{place}: {quote(chunk.content, _MAX_CHUNK_CHARS)}")
     return "\n".join(parts)
 
 
@@ -59,8 +65,16 @@ def _describe_places(places: Sequence[int]) -> str:
 
 
 def _describe_source(chunk: RetrievedChunk) -> str:
-    name = quote(chunk.filename, 200)
-    return f"{name}, {_describe_pages(chunk)}" if chunk.page_start else name
+    places = [quote(chunk.filename, 200)]
+    if chunk.page_start:
+        places.append(_describe_pages(chunk))
+    if chunk.heading:
+        places.append(_describe_heading(chunk.heading))
+    return ", ".join(places)
+
+
+def _describe_heading(heading: str) -> str:
+    return f"section: {quote(heading, _MAX_HEADING_CHARS)}"
 
 
 def _describe_pages(chunk: RetrievedChunk) -> str:

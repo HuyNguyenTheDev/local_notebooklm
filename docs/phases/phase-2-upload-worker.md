@@ -45,9 +45,9 @@ Idempotent nghĩa là chạy một lần hay nhiều lần đều ra cùng kết
 
 1. `claim` document. Không thắng thì thoát.
 2. Tải file từ R2 vào thư mục tạm.
-3. Đọc chữ **từng trang**, rồi chia chunk và giữ `page_start`, `page_end`.
+3. Đọc chữ **từng trang**, rồi chia chunk theo các mục của tài liệu ([cách chia](phase-3-qdrant-search.md#chia-chunk)) và giữ `page_start`, `page_end`, `heading`.
 4. Tạo embedding theo lô.
-5. Trong một transaction: xóa chunk cũ, ghi chunk mới, đổi sang `done`, rồi ghi vector vào Qdrant trước khi commit ([Giai đoạn 3](phase-3-qdrant-search.md#khi-xử-lý-một-file)). ID chunk cố định là `uuid5(document_id, chunk_index)`, nên tin nhắn cũ vẫn trỏ đúng nguồn.
+5. Trong một transaction: xóa chunk cũ, ghi chunk mới, đổi sang `done`, rồi ghi vector vào Qdrant trước khi commit ([Giai đoạn 3](phase-3-qdrant-search.md#khi-xử-lý-một-file)). ID chunk tính từ document, thứ tự và nội dung, nên chạy lại cho cùng ID và tin nhắn cũ vẫn trỏ đúng nguồn. Nếu lần sau file được chia khác đi, nguồn cũ biến mất chứ không trỏ sang đoạn khác.
 
 | Loại lỗi | Ví dụ | Xử lý |
 |---|---|---|

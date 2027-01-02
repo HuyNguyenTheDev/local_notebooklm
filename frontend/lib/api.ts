@@ -30,6 +30,8 @@ export type DocumentChunk = {
   id: string;
   chunk_index: number;
   content: string;
+  /** The headings above it in the document. */
+  heading: string | null;
   page_start: number | null;
   page_end: number | null;
   token_count?: number | null;

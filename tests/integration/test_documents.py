@@ -6,6 +6,7 @@ from pypdf import PdfWriter
 from sqlalchemy import func, select, update
 
 from backend.ai.rag.parsing import MAX_TEXT_LENGTH
+from backend.core.config import get_settings
 from backend.core.db import open_session
 from backend.infra.storage import StorageError
 from backend.modules.documents import ingest, tasks
@@ -74,6 +75,30 @@ def test_uploaded_file_is_ingested_into_chunks(client, workspace):
     [chunk] = client.get(f"{document}/chunks").json()
     assert chunk["content"] == "Alembic runs migrations."
     assert chunk["page_start"] is None  # Only PDF files have pages
+    assert chunk["heading"] is None
+
+
+def test_a_chunk_knows_its_headings_and_can_be_found_by_them(client, workspace, embeddings_called):
+    text = "# Handbook\n\n## Parking\n\nAsk the front desk."
+    document = upload_one(client, workspace, text)
+
+    [chunk] = client.get(f"{document}/chunks").json()
+    assert chunk["heading"] == "Handbook > Parking"
+    assert embeddings_called == [[f"Handbook > Parking\n{text}"]]
+
+
+def test_a_source_is_missing_rather_than_wrong_after_a_different_split(
+    client, workspace, monkeypatch
+):
+    document = upload_one(client, workspace, "One.\n\n" + "Two words. " * 60)
+    before = {chunk["id"] for chunk in client.get(f"{document}/chunks").json()}
+    monkeypatch.setattr(get_settings(), "chunk_size", 300)
+
+    assert client.post(f"{document}/retry").status_code == 202
+
+    after = client.get(f"{document}/chunks").json()
+    assert len(after) > 1
+    assert before.isdisjoint(chunk["id"] for chunk in after)
 
 
 @pytest.mark.parametrize(

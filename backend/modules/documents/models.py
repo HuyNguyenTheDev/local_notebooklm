@@ -55,6 +55,8 @@ class Chunk(Base):
     )
     chunk_index: Mapped[int]
     content: Mapped[str] = mapped_column(Text)
+    # The headings above it, such as "Chapter 2 > Article 5". Empty if none were found.
+    heading: Mapped[str | None] = mapped_column(Text)
     # Only for PDF files. The first page is 1.
     page_start: Mapped[int | None]
     page_end: Mapped[int | None]

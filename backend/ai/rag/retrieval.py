@@ -30,6 +30,7 @@ class RetrievedChunk:
     chunk_index: int
     page_start: int | None  # Only PDF files have pages
     page_end: int | None
+    heading: str | None = None  # The headings above it in the document
 
 
 async def search_chunks(
@@ -83,6 +84,7 @@ async def load_chunks(
             Chunk.chunk_index,
             Chunk.page_start,
             Chunk.page_end,
+            Chunk.heading,
         )
         .join(Document, Document.id == Chunk.document_id)
         .where(Chunk.id.in_(chunk_ids), Chunk.workspace_id == workspace_id)

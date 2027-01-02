@@ -12,10 +12,24 @@ Trước đây Postgres vừa lưu dữ liệu vừa tìm kiếm, và không có
 |---|---|---|
 | ID của chunk | có | có, cùng ID |
 | `workspace_id`, `document_id` | có | có, để lọc và xóa |
-| Nội dung, số trang, thứ tự, số token, tên model | có | không |
+| Nội dung, tên mục, số trang, thứ tự, số token, tên model | có | không |
 | Vector ý nghĩa và vector BM25 | không | có |
 
 Postgres là bản gốc. Mất Qdrant thì dựng lại được từ chữ trong Postgres.
+
+### Chia chunk
+
+**Chunk** là một đoạn của tài liệu, cũng là đơn vị để tìm và trích dẫn. File được chia theo **mục**, rồi mới xét tới độ dài (`CHUNK_SIZE`, mặc định 1.024 ký tự):
+
+1. **Làm sạch.** Bỏ dòng lặp lại ở ít nhất 40% số trang và số trang (chỉ khi file có từ 4 trang). Nối lại câu bị ngắt dòng. Giữ nguyên bảng và khối code.
+2. **Tìm tiêu đề theo hình dạng dòng:** ngắn và viết hoa toàn bộ, có `#`, có đánh số, hoặc mẫu "từ + số" lặp từ 3 lần như "Điều 5". Không có danh sách từ khóa, nên dùng được cho mọi ngôn ngữ. File `.md` đã có `#` thì chỉ tin `#` và dòng in đậm.
+3. **Mỗi mục là một chunk.** Mục dài thì cắt ở mục con, rồi tới đoạn hoặc gạch đầu dòng, rồi tới câu. Bảng bị cắt thì lặp lại hàng tiêu đề. Được vượt 10% nếu nhờ vậy giữ trọn một mục.
+4. **Gộp mục ngắn** (dưới nửa giới hạn) với mục bên cạnh cùng cấp.
+5. **Gắn tên mục** vào cột `heading`, ví dụ `CHƯƠNG IV > Điều 64`. Tên mục được đưa vào embedding, BM25 và phần chữ gửi cho AI, vì một đoạn như "2. Trong vòng 7 ngày" không tự nói nó thuộc mục nào.
+
+Mục nào nằm trong mục nào được suy ra từ chính tài liệu: kiểu tiêu đề đứng ngay dưới kiểu khác thì là con của nó. Không có bằng chứng thì chỉ ghi tên mục gần nhất, vì nhãn sai tệ hơn nhãn thiếu.
+
+File đã xử lý trước đây giữ nguyên chunk cũ cho tới khi được xử lý lại.
 
 ### Khi hỏi
 
@@ -102,6 +116,19 @@ Thời gian không gồm bước tạo embedding cho câu hỏi. Số của bả
 - Cải thiện rõ nhất cho người dùng là đổi mặc định từ Vector (0,94) sang Hybrid (0,99).
 - Một câu hỏi tương ứng 0,02 điểm, nên chênh lệch dưới mức đó không có ý nghĩa.
 
+### Chia theo mục so với chia theo độ dài
+
+65 câu hỏi, gồm cả 15 câu về một văn bản kiểu luật (`quy-che-dao-tao.txt`), tìm bằng hybrid, lấy 5 chunk:
+
+| Cách chia | Recall@5 | MRR | Số ký tự gửi cho AI |
+|---|---|---|---|
+| Theo độ dài, 1.024 ký tự | 0,992 | 0,905 | khoảng 4.500 |
+| **Theo mục, 1.024 ký tự (đang dùng)** | **0,977** | **0,898** | **khoảng 3.100** |
+| Theo mục, 1.500 ký tự | 0,969 | 0,869 | khoảng 5.400 |
+| Theo mục, 2.000 ký tự (chỉ gộp mục dưới 1/3) | 0,969 | 0,874 | khoảng 6.900 |
+
+Hai cách **tìm tốt ngang nhau**: chênh lệch chỉ là một câu hỏi, và chạy lại cùng một cấu hình MRR cũng lệch tới 0,02. Lý do chọn chia theo mục không nằm ở điểm tìm kiếm, mà ở chỗ đoạn trích dẫn trọn ý: không còn tiêu đề đứng lẻ ở cuối chunk, bảng và code không bị hỏng, và AI đọc ít hơn khoảng 30% chữ.
+
 Chạy lại sau khi sửa cách chia chunk, model embedding hoặc cách tìm:
 
 ```bash
@@ -110,18 +137,21 @@ uv run python -m evals.retrieval
 
 ## Đọc code ở đâu
 
-1. `backend/ai/rag/retrieval.py`: một lượt tìm từ đầu tới cuối.
-2. `backend/infra/qdrant.py`: mọi thứ nói chuyện với Qdrant.
-3. `backend/modules/documents/ingest.py` (hàm `ingest_document`): ghi vào hai nơi.
-4. `backend/modules/documents/tasks.py` (hàm `finish_deletions`): dọn sau khi xóa.
-5. `backend/modules/documents/reindex.py` và `backend/cli.py`: dựng lại index.
-6. `frontend/app/workspace/[workspaceId]/page.tsx` (biến `deselectedIds`) và `frontend/components/KnowledgeList.tsx`: các ô tick.
-7. `evals/retrieval.py`, `evals/golden.jsonl`, `evals/corpus/`: phần chấm điểm.
+1. `backend/ai/rag/structure.py` rồi `chunking.py`: tìm các mục, rồi chia thành chunk.
+2. `backend/ai/rag/retrieval.py`: một lượt tìm từ đầu tới cuối.
+3. `backend/infra/qdrant.py`: mọi thứ nói chuyện với Qdrant.
+4. `backend/modules/documents/ingest.py` (hàm `ingest_document`): ghi vào hai nơi.
+5. `backend/modules/documents/tasks.py` (hàm `finish_deletions`): dọn sau khi xóa.
+6. `backend/modules/documents/reindex.py` và `backend/cli.py`: dựng lại index.
+7. `frontend/app/workspace/[workspaceId]/page.tsx` (biến `deselectedIds`) và `frontend/components/KnowledgeList.tsx`: các ô tick.
+8. `evals/retrieval.py`, `evals/golden.jsonl`, `evals/corpus/`: phần chấm điểm.
 
 ## Vì sao làm như vậy
 
 - **Không lưu chữ trong Qdrant.** Có hai bản chữ thì sớm muộn cũng lệch nhau. Đổi lại, mỗi lần tìm thêm một câu truy vấn theo khóa chính.
 - **Để Qdrant tính BM25** thay vì thêm thư viện `fastembed`. Image nhẹ hơn và không phải tải model lúc chạy.
+- **Tự viết cách chia chunk** thay vì dùng Docling. Docling cũng chia theo mục nhưng cần tải model đọc bố cục, làm worker nặng hơn nhiều. Cách chia theo nghĩa (semantic) bị bỏ vì các so sánh đã công bố cho kết quả không ổn định.
+- **Không gối đầu chunk.** Tên mục đã giữ ngữ cảnh, còn gối đầu làm chunk bắt đầu giữa câu.
 - **Không dùng rerank.** Rerank là dùng thêm một model để xếp lại kết quả. AI đọc cả 5 chunk nên thứ tự ít quan trọng, không đáng để chờ gần 2 giây mỗi lần tìm.
 - **Lấy 10 ứng viên mỗi bên.** Lấy 20 hoặc 30 làm hybrid kém đi hoặc không tốt hơn: các chunk đứng thấp ở cả hai danh sách lại vượt lên trên chunk đứng đầu một danh sách.
 - **Sửa migration 0001.** Bình thường không nên sửa migration đã chạy. Ở đây cần bỏ `CREATE EXTENSION vector` để máy mới dùng được Postgres thường. Migration 0005 đưa database cũ và mới về cùng một cấu trúc.
@@ -141,6 +171,8 @@ uv run python -m evals.retrieval
 ## Giới hạn hiện tại
 
 - Bộ câu hỏi nhỏ và khá dễ: hybrid cũ đã đạt 0,99, nên khó thấy thêm cải thiện. Khi có tài liệu thật khó hơn, nên thêm câu hỏi vào `golden.jsonl`.
+- Tên mục suy ra từ hình dạng chữ nên vẫn có thể sai hoặc thiếu, nhất là với slide. Dòng đứng sai thứ tự hoặc chữ dính nhau trong PDF là lỗi của bước đọc chữ (`pypdf`), cách chia không sửa được.
+- Văn bản luật dùng để đo là hư cấu và khá ngắn (22 điều). Từ khóa của 15 câu hỏi về nó được viết tay, không phải do agent viết.
 - 10 câu không có đáp án trong `golden.jsonl` chưa được dùng. Chúng dành cho việc chấm câu trả lời ở Giai đoạn 6.
 - Chưa đo với hàng chục nghìn chunk, là lúc HNSW thật sự được dùng. Nếu khi đó lọc theo tài liệu bị tìm sót, thử bật ACORN, tùy chọn của Qdrant cho việc tìm có bộ lọc.
 - Lịch sử chat không bị lọc: AI vẫn nhớ điều đã nói ở câu trước, dù tài liệu đó vừa bị bỏ tick. Mở chat mới để tách hẳn.

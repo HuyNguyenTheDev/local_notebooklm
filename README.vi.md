@@ -61,7 +61,7 @@ Trợ lý nhớ các đoạn vừa tìm được, kể cả sau khi khởi độ
 
 ### Chất lượng tìm kiếm có số đo
 
-Qdrant tìm cùng lúc theo nghĩa và theo từ chính xác. Năm kết quả đầu chứa [99% số trang đúng](docs/phases/phase-3-qdrant-search.md#kết-quả-đo) của 50 câu hỏi thử.
+Qdrant tìm cùng lúc theo nghĩa và theo từ chính xác. Năm kết quả đầu chứa [98% số trang đúng](docs/phases/phase-3-qdrant-search.md#kết-quả-đo) của 65 câu hỏi thử.
 
 </td>
 </tr>
@@ -89,7 +89,7 @@ Xem số token và chi phí thật của mỗi lần chạy, đặt hạn mức 
 **Tài liệu**
 
 - Nhận `.pdf`, `.txt` và `.md`, nhiều file cùng lúc, mỗi file tối đa 50 MB và 1.000 trang PDF. Bấm **Thêm nguồn**, hoặc kéo thả file vào khung Kho tri thức.
-- Xem nội dung, xem các đoạn kèm số trang PDF, đổi tên, xóa và thử lại file bị lỗi.
+- Xem nội dung, xem các đoạn kèm tên mục và số trang PDF, đổi tên, xóa và thử lại file bị lỗi.
 - File không đọc được sẽ hiện lý do, ví dụ có mật khẩu hoặc không có chữ.
 
 **Chat**
@@ -213,7 +213,7 @@ PostgreSQL giữ trạng thái của mọi tài liệu, còn Redis chỉ báo ch
 | Lưu file | Cloudflare R2, qua `boto3` |
 | Job chạy nền | Redis, `taskiq` (worker và scheduler) |
 | Đọc tài liệu | `pypdf`, bộ đọc TXT/Markdown, tùy chọn API đọc PDF bên ngoài |
-| Chia đoạn | `langchain-text-splitters` |
+| Chia đoạn | Code riêng, chia theo các mục của tài liệu |
 | Agent chat | LangGraph, dùng checkpointer Postgres làm trí nhớ |
 | Tìm kiếm | Qdrant: tìm theo vector, BM25, và gộp cả hai bằng reciprocal rank fusion |
 | Model AI | [OpenRouter](https://openrouter.ai) cho chat và embedding |

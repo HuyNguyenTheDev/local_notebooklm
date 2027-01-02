@@ -8,6 +8,7 @@ from uuid import UUID
 
 from sqlalchemy import select, update
 
+from backend.ai.rag.chunking import searchable_text
 from backend.core.config import get_settings
 from backend.core.db import open_session
 from backend.infra import qdrant
@@ -47,12 +48,15 @@ async def _index_new_documents(collection: str, indexed: set[UUID]) -> int:
 
 async def _index_document(collection: str, workspace_id: UUID, document_id: UUID) -> int:
     async with open_session() as session:
-        statement = select(Chunk.id, Chunk.content).where(Chunk.document_id == document_id)
+        statement = select(Chunk.id, Chunk.heading, Chunk.content).where(
+            Chunk.document_id == document_id
+        )
         chunks = (await session.execute(statement)).all()
-    embeddings, _ = await embed_texts([chunk.content for chunk in chunks])
+    texts = [searchable_text(chunk.heading, chunk.content) for chunk in chunks]
+    embeddings, _ = await embed_texts(texts)
     entries = [
-        qdrant.IndexEntry(chunk.id, chunk.content, embedding)
-        for chunk, embedding in zip(chunks, embeddings, strict=True)
+        qdrant.IndexEntry(chunk.id, text, embedding)
+        for chunk, text, embedding in zip(chunks, texts, embeddings, strict=True)
     ]
     await qdrant.replace_document(workspace_id, document_id, entries, collection)
     async with open_session() as session, session.begin():

@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import UUID, uuid5
 
-from backend.ai.rag.chunking import split_pages
+from backend.ai.rag.chunking import searchable_text, split_pages
 from backend.ai.rag.parsing import UnreadableFile, parse_file
 from backend.core.config import get_settings
 from backend.core.db import open_session
@@ -102,20 +102,24 @@ async def _build_chunks(
 ) -> tuple[list[Chunk], list[qdrant.IndexEntry]]:
     """Return the rows for Postgres and the entries for the search index."""
     # Splitting a long document keeps the CPU busy, so it must not block the heartbeat.
-    parts = await asyncio.to_thread(split_pages, pages)
+    parts = await asyncio.to_thread(split_pages, pages, markdown=document.file_type == "md")
     if not parts:
         raise UnreadableFile("no_text")
-    embeddings, token_counts = await embed_texts([part.content for part in parts])
+    texts = [searchable_text(part.heading, part.content) for part in parts]
+    embeddings, token_counts = await embed_texts(texts)
     has_pages = document.file_type == "pdf" and document.size_bytes is not None
     embed_model = get_settings().embed_model
     chunks = [
         Chunk(
-            # The same ID every time, so saved chat messages keep pointing to their sources.
-            id=uuid5(document.id, str(index)),
+            # The same ID every time, so saved chat messages keep pointing to their sources. The
+            # text is part of it: if the document is split differently one day, an old source
+            # is missing, which is better than showing another passage in its place.
+            id=uuid5(document.id, f"{index}:{part.content}"),
             document_id=document.id,
             workspace_id=document.workspace_id,
             chunk_index=index,
             content=part.content,
+            heading=part.heading or None,
             page_start=part.page_start if has_pages else None,
             page_end=part.page_end if has_pages else None,
             token_count=token_count,
@@ -124,7 +128,7 @@ async def _build_chunks(
         for index, (part, token_count) in enumerate(zip(parts, token_counts, strict=True))
     ]
     entries = [
-        qdrant.IndexEntry(chunk.id, chunk.content, embedding)
-        for chunk, embedding in zip(chunks, embeddings, strict=True)
+        qdrant.IndexEntry(chunk.id, text, embedding)
+        for chunk, text, embedding in zip(chunks, texts, embeddings, strict=True)
     ]
     return chunks, entries
