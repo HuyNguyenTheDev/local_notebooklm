@@ -671,7 +671,7 @@ Mỗi nhóm là một pull request riêng, xong nhóm nào merge nhóm đó.
 | **A** (code xong, đã chạy thật một lần) | Khung chạy skill và workflow mindmap (AI, backend) | Tạo được mindmap qua trang `/docs` của API |
 | **B** (code xong, đã xem một mindmap thật) | Tab Học tập và giao diện mindmap (frontend) | Xem cây, bấm vào ý để đọc nguồn |
 | **C** (code xong, mới thử với AI giả) | Gọi skill từ chat | Nhờ Tommy tạo mindmap, mở kết quả từ thẻ trong chat |
-| **D** (AI và backend xong, mới thử với AI giả) | Quiz: tạo câu hỏi, làm bài, chấm ngay từng câu | Làm quiz trọn vẹn |
+| **D** (AI, backend và gọi từ chat xong, mới thử với AI giả; còn giao diện) | Quiz: tạo câu hỏi, làm bài, chấm ngay từng câu | Làm quiz trọn vẹn |
 | **E** | Đo chất lượng và sửa prompt | Biết bao nhiêu câu hỏi và ý dùng được |
 
 Làm mindmap trước vì không phải giấu đáp án hay lưu bài làm. Quiz đến sau là phép thử: nếu phải sửa endpoint hay job để thêm quiz thì khung ở nhóm A có vấn đề.
@@ -859,6 +859,7 @@ Agent hiểu người dùng muốn gì, workflow làm việc đó. Agent có th�
 2. Câu trả lời có một thẻ hiện tiến độ. Xong thì bấm **Mở** để sang tab Học tập.
 3. Bản đầu bao quát cả tài liệu, chưa tạo theo chủ đề hẹp. Người dùng chỉ muốn một chương thì agent nói rõ điều đó và hỏi lại.
 4. Agent chỉ dùng được các tài liệu đang chọn trong chat.
+5. Nhờ tạo trắc nghiệm mà chưa nói số câu hoặc độ khó thì agent hỏi **một lần**: số câu, độ khó, ngôn ngữ, kèm mặc định (10 câu, mức vừa, ngôn ngữ của câu hỏi). Không chọn gì thêm thì dùng mặc định. Ba câu gợi ý lúc đó là ba câu trả lời để bấm. Đã nói đủ, hoặc bảo cứ tạo luôn, thì agent tạo ngay. Việc hỏi lại nằm trong prompt, còn code tự điền mặc định cho lựa chọn bị thiếu.
 
 Các tool cũ chỉ đọc dữ liệu. Đây là tool đầu tiên tạo ra thứ mới và tốn tiền, nên code phải giới hạn, không chỉ dựa vào prompt:
 

@@ -146,11 +146,11 @@ export type UsageRun = {
 /** Something to study with that was created from the documents. */
 export type Artifact = {
   id: string;
-  kind: "mindmap";
+  kind: "mindmap" | "quiz";
   title: string;
   status: "pending" | "processing" | "done" | "failed";
   /** Null until the worker has divided the documents, and when it has finished. */
-  progress: { step: "reading" | "arranging"; done: number; total: number } | null;
+  progress: { step: "reading" | "arranging" | "writing" | "checking"; done: number; total: number } | null;
   error_code: string | null;
   created_at: string;
 };

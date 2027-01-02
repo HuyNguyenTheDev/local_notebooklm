@@ -455,6 +455,23 @@ def test_the_chat_does_not_create_the_same_mind_map_twice(
     assert count_mindmaps(client, workspace) == 3
 
 
+def test_the_chat_can_create_a_quiz(client, workspace, quiz_calls, ask_for_dogs, asks_for_mindmap):
+    first, _ = ask_for_dogs(kind="quiz", question_count=5)
+
+    [artifact] = client.get(f"{workspace}/artifacts").json()
+    assert (artifact["kind"], artifact["status"]) == ("quiz", "done")
+    assert (artifact["input"]["question_count"], artifact["input"]["difficulty"]) == (5, "medium")
+    assert first["artifact_id"] == artifact["id"]
+
+    second, result = ask_for_dogs()
+    assert not second["is_new"] and "quiz of dogs.md, 5 questions, medium" in result
+    # Neither the tool nor the history tells the answers.
+    assert "Right" not in str(asks_for_mindmap.questions) + str(asks_for_mindmap.results)
+
+    assert ask_for_dogs(difficulty="hard")[0]["is_new"]
+    assert ask_for_dogs(question_count=10)[0]["is_new"]
+
+
 def test_a_mind_map_from_the_study_tab_counts_too(
     client, workspace, documents, mindmap_calls, asks_for_mindmap
 ):

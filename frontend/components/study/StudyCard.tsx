@@ -72,11 +72,11 @@ export default function StudyCard({ workspaceId, artifactId, onOpen }: StudyCard
           : artifact.status === "failed"
             ? getErrorText(artifact)
             : "studyReady";
-  const counts = artifact?.progress?.step === "reading" ? ` ${artifact.progress.done}/${artifact.progress.total}` : "";
+  const counts = progress?.current === 1 && artifact?.progress ? ` ${artifact.progress.done}/${artifact.progress.total}` : "";
 
   return (
     <section
-      aria-label={t("mindmap")}
+      aria-label={t(artifact?.kind ?? "studyCreated")}
       className="mt-3 rounded-xl bg-surface-container-low p-3"
     >
       <div className="flex items-center gap-3">
@@ -87,7 +87,7 @@ export default function StudyCard({ workspaceId, artifactId, onOpen }: StudyCard
           <Image src="/citemate.png" alt="" width={32} height={32} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-bold text-on-surface">{artifact?.title ?? t("mindmap")}</p>
+          <p className="truncate text-sm font-bold text-on-surface">{artifact?.title ?? "…"}</p>
           <p
             aria-live="polite"
             className={`text-xs ${artifact?.status === "failed" ? "text-error" : "text-on-surface-variant"}`}
@@ -107,7 +107,7 @@ export default function StudyCard({ workspaceId, artifactId, onOpen }: StudyCard
           </button>
         )}
       </div>
-      {(isRunning || (isDone && hasScene)) && (
+      {artifact?.kind === "mindmap" && (isRunning || (isDone && hasScene)) && (
         <div className={`${styles.fold} ${isDone ? styles.folded : ""}`}>
           <div>
             <div className="mx-auto max-w-sm pb-2.5 pt-4">

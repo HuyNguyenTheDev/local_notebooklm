@@ -5,11 +5,19 @@ Run from the repository root: uv run python -m evals.routing
 """
 
 import asyncio
+import re
 import sys
 from datetime import date
 from uuid import UUID, uuid4
 
-from backend.ai.agents.chat import CheckingStudies, Creating, Reading, Searching, run_chat_agent
+from backend.ai.agents.chat import (
+    Answer,
+    CheckingStudies,
+    Creating,
+    Reading,
+    Searching,
+    run_chat_agent,
+)
 from backend.ai.agents.study import Study, describe_earlier_study
 from backend.ai.rag.library import LibraryDocument
 from backend.ai.rag.retrieval import RetrievedChunk
@@ -27,6 +35,15 @@ MINDMAP_CHAT = [
         "role": "assistant",
         "content": "Mình đã bắt đầu tạo mindmap. Bạn sẽ thấy thẻ tiến trình bên dưới.",
         "study": describe_earlier_study(MINDMAP, "van-hanh.md", is_new=True),
+    },
+]
+
+QUIZ_CHAT = [
+    {"role": "user", "content": "Tạo trắc nghiệm cho mình ôn tập"},
+    {
+        "role": "assistant",
+        "content": "Bạn muốn mấy câu (5, 10, 20), mức dễ, vừa hay khó, tiếng Việt hay tiếng Anh? "
+        "Nếu không chọn gì thêm, mình sẽ tạo 10 câu, mức vừa, bằng tiếng Việt.",
     },
 ]
 
@@ -60,12 +77,20 @@ CASES = [
     ("Summarize van-hanh.md", [], "read"),
     ("Liệt kê tất cả các ý chính trong file van-hanh.md", [], "read"),
     ("Tóm tắt lại giúp mình cả tài liệu đó", BACKUP_CHAT, "read"),
-    # A mind map. Talking about one is not a reason to create it.
+    # A mind map or a quiz. Talking about one is not a reason to create it.
     ("Tạo mindmap cho tài liệu này để mình ôn tập", [], "create"),
     ("Vẽ sơ đồ tư duy file van-hanh.md", [], "create"),
     ("Make a mind map of van-hanh.md in English", [], "create"),
     ("Giờ tạo mindmap cho mình nhé", BACKUP_CHAT, "create"),
+    ("Ra 20 câu trắc nghiệm khó từ file van-hanh.md", [], "create"),
+    ("Tạo trắc nghiệm luôn đi, khỏi hỏi lại", [], "create"),
+    # Some choices are missing, so it asks once
+    ("Tạo trắc nghiệm cho mình ôn tập", [], "ask"),
+    ("Tạo 10 câu trắc nghiệm cho mình ôn tập", [], "ask"),
+    ("ok", QUIZ_CHAT, "create"),
+    ("20 câu", QUIZ_CHAT, "create"),
     ("Mindmap là gì?", [], "search"),
+    ("Câu hỏi trắc nghiệm là gì?", [], "search"),
     ("Kiểm tra stt của mindmap", MINDMAP_CHAT, "nothing"),
     ("Kiểm tra tiến độ ra sao r", MINDMAP_CHAT, "nothing"),
     ("Mình đang có những mindmap nào?", [], "check"),
@@ -73,6 +98,8 @@ CASES = [
     # Questions about the documents themselves
     ("Tôi đang có những tài liệu nào?", [], "list"),
 ]
+
+ASKS = re.compile(r"mặc định|default", re.IGNORECASE)
 
 PASSAGE = RetrievedChunk(
     uuid4(), "Máy chủ được kiểm tra vào thứ Hai hằng tuần.", "van-hanh.md", 0, None, None
@@ -96,7 +123,7 @@ class StubLibrary:
 
 class StubStudies:
     async def create(
-        self, _kind: str, _document_ids: list[UUID], _language: str, _make_another: bool
+        self, _kind: str, _document_ids: list[UUID], _options: dict, _make_another: bool
     ) -> tuple[Study, bool]:
         return MINDMAP, True
 
@@ -122,6 +149,8 @@ async def main() -> None:
             return "read"
         if any(isinstance(step, Searching) for step in steps):
             return "search"
+        if any(isinstance(step, Answer) and ASKS.search(step.text) for step in steps):
+            return "ask"
         return "list" if library.listed else "nothing"
 
     choices = await asyncio.gather(

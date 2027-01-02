@@ -167,6 +167,8 @@ export default function StudyView({ workspaceId, documents, onAddSource, onAsk, 
               text={t(getErrorText(active))}
               onRetry={() => handleRetry(active.id)}
             />
+          ) : active.kind === "quiz" ? (
+            <p className="m-auto p-6 text-center text-sm text-on-surface-variant">{t("quizNotYet")}</p>
           ) : (
             <FinishedArtifact
               key={active.id}

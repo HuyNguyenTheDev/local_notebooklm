@@ -2,6 +2,7 @@ import asyncio
 import json
 from dataclasses import replace
 from datetime import date
+from typing import get_args
 from uuid import uuid4
 
 import pytest
@@ -21,9 +22,12 @@ from backend.ai.agents.chat import (
     Token,
 )
 from backend.ai.agents.study import Study, StudyRefused, describe_earlier_study
+from backend.ai.agents.tools import DIFFICULTIES, QUESTION_COUNTS, STUDY_KINDS
 from backend.ai.rag.library import LibraryDocument
 from backend.ai.rag.retrieval import RetrievedChunk
+from backend.ai.workflows.quiz import QuizInput
 from backend.infra.llm import LLMUnavailable, Thought
+from backend.modules.study.skills import SKILLS
 
 CATS = RetrievedChunk(uuid4(), "Cats sleep.", "cats.pdf", 0, 3, 4)
 DOGS = RetrievedChunk(uuid4(), "Dogs bark.", "dogs.md", 2, None, None)
@@ -539,9 +543,39 @@ async def test_a_mind_map_is_started_for_the_chosen_documents(run, numbers, chos
         [[create(*numbers, language="en")], "Started."], documents=documents, studies=studies
     )
 
-    assert studies.created == [("mindmap", [library.ids[n] for n in chosen], "en", False)]
+    assert studies.created == [
+        ("mindmap", [library.ids[n] for n in chosen], {"language": "en"}, False)
+    ]
     assert steps[:2] == [Creating(shown), StepResult(len(chosen), artifact_id=str(MINDMAP.id))]
     assert requests[1][0][-1]["content"].startswith("Started.")
+
+
+@pytest.mark.parametrize(
+    "more, count, difficulty",
+    [
+        ({}, 10, "medium"),
+        ({"question_count": 20, "difficulty": "hard"}, 20, "hard"),
+        ({"question_count": None, "difficulty": None}, 10, "medium"),
+    ],
+)
+async def test_a_quiz_is_started_with_its_choices(run, more, count, difficulty):
+    studies = FakeStudies()
+
+    await run(
+        [[create(1, kind="quiz", **more)], "Started."],
+        documents=[("a.md", [CATS])],
+        studies=studies,
+    )
+
+    options = {"language": "vi", "question_count": count, "difficulty": difficulty}
+    assert [(kind, chosen) for kind, _, chosen, _ in studies.created] == [("quiz", options)]
+
+
+def test_the_tool_offers_the_choices_of_the_skill():
+    fields = QuizInput.model_fields
+    assert get_args(fields["question_count"].annotation) == QUESTION_COUNTS
+    assert get_args(fields["difficulty"].annotation) == DIFFICULTIES
+    assert set(STUDY_KINDS) == set(SKILLS)
 
 
 @pytest.mark.parametrize("is_new", [True, False])
@@ -583,7 +617,17 @@ async def test_only_a_clear_yes_makes_another_one(run, value, expected):
     assert studies.created[0][-1] is expected
 
 
-@pytest.mark.parametrize("bad", [create(0), create(2), create(1, kind="poem"), create("1")])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        create(0),
+        create(2),
+        create(1, kind="poem"),
+        create("1"),
+        create(1, kind="quiz", question_count=7),
+        create(1, kind="quiz", difficulty="extreme"),
+    ],
+)
 async def test_a_wrong_request_creates_nothing(run, bad):
     studies = FakeStudies()
 
@@ -652,6 +696,14 @@ def test_the_history_says_what_was_created():
     assert result["content"].startswith("You created this for the question above.")
     assert result["content"].endswith('"Cats" (mindmap of a.md, 2027-01-02): done')
     assert answer == {"role": "assistant", "content": "I have started."}
+
+
+def test_a_quiz_is_described_with_its_choices():
+    quiz = replace(MINDMAP, kind="quiz", status="done", details="10 questions, hard")
+
+    text = describe_earlier_study(quiz, "a.md", is_new=True)
+
+    assert text.endswith('"Cats" (quiz of a.md, 10 questions, hard, 2027-01-02): done')
 
 
 def test_a_deleted_mind_map_is_known_to_be_gone():

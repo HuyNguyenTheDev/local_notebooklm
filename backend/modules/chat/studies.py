@@ -1,4 +1,4 @@
-"""What the chat agent may do with the mind maps of one workspace."""
+"""What the chat agent may do with the mind maps and quizzes of one workspace."""
 
 from collections.abc import Sequence
 from uuid import UUID
@@ -27,16 +27,16 @@ class WorkspaceStudies:
         self.workspace_id = workspace_id
 
     async def create(
-        self, kind: str, document_ids: list[UUID], language: str, make_another: bool
+        self, kind: str, document_ids: list[UUID], options: dict, make_another: bool
     ) -> tuple[Study, bool]:
         """The only thing that the agent can change.
 
-        The model may ask for a mind map that the user already has, and each one costs money. So
+        The model may ask for something that the user already has, and each one costs money. So
         the same one is never made twice at a time, and later only if the user wants another one.
         """
         async with open_session() as session:
             artifacts = ArtifactRepository(session)
-            same = await artifacts.find_same(self.workspace_id, kind, document_ids, language)
+            same = await artifacts.find_same(self.workspace_id, kind, document_ids, options)
             if same and same.status in ("pending", "processing"):
                 return await _to_study(session, same), False
             if same and same.status == "done" and not make_another:
@@ -52,7 +52,7 @@ class WorkspaceStudies:
                     await tasks.enqueue_run(same.id)
                 return await _to_study(session, same), True
             workspace = await session.get(Workspace, self.workspace_id)
-            input = {"language": language, "document_ids": [str(id) for id in document_ids]}
+            input = options | {"document_ids": [str(id) for id in document_ids]}
             try:
                 if workspace is None:
                     raise NoDocuments
@@ -70,7 +70,7 @@ class WorkspaceStudies:
 async def describe_created(
     session: AsyncSession, workspace_id: UUID, messages: Sequence[Message]
 ) -> dict[UUID, str]:
-    """Say for each answer with a mind map what has become of it, by the ID of the message."""
+    """Say for each answer that created something what has become of it, by the message ID."""
     steps = {
         message.id: step
         for message in messages
@@ -92,4 +92,9 @@ async def describe_created(
 async def _to_study(session: AsyncSession, artifact: Artifact) -> Study:
     names = await ArtifactRepository(session).list_filenames(artifact)
     created_on = artifact.created_at.date()
-    return Study(artifact.id, artifact.kind, artifact.title, artifact.status, names, created_on)
+    details = ""
+    if artifact.kind == "quiz":
+        details = f"{artifact.input['question_count']} questions, {artifact.input['difficulty']}"
+    return Study(
+        artifact.id, artifact.kind, artifact.title, artifact.status, names, created_on, details
+    )

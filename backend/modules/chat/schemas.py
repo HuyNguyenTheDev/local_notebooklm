@@ -50,7 +50,7 @@ class Step(BaseModel):
     ]
     text: str = ""  # The thought, the search query or the file names
     # The result. Missing while the step is running, and for thoughts.
-    count: int | None = None  # Passages, or documents or mind maps in a list
+    count: int | None = None  # Passages, or documents, or mind maps and quizzes, in a list
     filenames: list[str] = []  # Of these passages, if they come from a search or the memory
     start: int | None = None  # The first passage of a reading
     total: int | None = None  # All passages of the document

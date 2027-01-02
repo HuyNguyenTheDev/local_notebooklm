@@ -1,4 +1,4 @@
-"""What the chat agent knows about studies: things made from the documents, such as mind maps."""
+"""What the chat agent knows about studies: the mind maps and quizzes made from the documents."""
 
 from dataclasses import dataclass
 from datetime import date
@@ -19,6 +19,7 @@ class Study:
     status: str  # A key of _STATUS
     filenames: list[str]
     created_on: date
+    details: str = ""  # Such as the number of questions
 
 
 class StudyRefused(Exception):
@@ -27,7 +28,7 @@ class StudyRefused(Exception):
 
 class Studies(Protocol):
     async def create(
-        self, kind: str, document_ids: list[UUID], language: str, make_another: bool
+        self, kind: str, document_ids: list[UUID], options: dict, make_another: bool
     ) -> tuple[Study, bool]:
         """Return the study, and whether it is started now. If not, the same one already exists."""
         ...
@@ -45,7 +46,10 @@ def list_some(filenames: list[str]) -> str:
 def describe_study(study: Study) -> str:
     files = list_some([quote(name, 200) for name in study.filenames]) or "deleted documents"
     title = quote(study.title, 200)
-    return f'"{title}" ({study.kind} of {files}, {study.created_on}): {_STATUS[study.status]}'
+    about = ", ".join(
+        filter(None, [f"{study.kind} of {files}", study.details, str(study.created_on)])
+    )
+    return f'"{title}" ({about}): {_STATUS[study.status]}'
 
 
 def describe_studies(studies: list[Study], total: int) -> str:

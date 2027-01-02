@@ -23,7 +23,7 @@ export default function StudyList({ artifacts, activeId, onNew, onSelect, onDele
       day: "2-digit",
       month: "2-digit",
     });
-    return `${t("mindmap")} · ${date}`;
+    return `${t(artifact.kind)} · ${date}`;
   };
 
   return (
