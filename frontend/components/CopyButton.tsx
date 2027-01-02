@@ -28,14 +28,22 @@ export default function CopyButton({ text }: { text: string }) {
   return (
     <button
       type="button"
+      aria-label={t("copyAnswer")}
       onClick={() => void copy()}
-      title={t("copyAnswer")}
-      className="flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-on-surface-variant outline-none transition-colors hover:bg-surface-container hover:text-on-surface focus-visible:ring-2 focus-visible:ring-primary"
+      className="group relative flex h-8 w-8 items-center justify-center rounded-lg text-on-surface-variant outline-none transition-colors hover:bg-surface-container hover:text-on-surface focus-visible:ring-2 focus-visible:ring-primary"
     >
-      <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
+      <span aria-hidden="true" className="material-symbols-outlined text-[18px]">
         {result === "copied" ? "check" : result === "copyFailed" ? "error" : "content_copy"}
       </span>
-      <span aria-live="polite">{t(result ?? "copy")}</span>
+      {/* Only the icon is always there. The words appear beside it when they are needed. */}
+      <span
+        aria-live="polite"
+        className={`pointer-events-none absolute left-full ml-1 whitespace-nowrap text-xs font-medium transition-opacity ${
+          result ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+        }`}
+      >
+        {t(result ?? "copy")}
+      </span>
     </button>
   );
 }
