@@ -59,18 +59,47 @@ class ArtifactRepository:
     async def delete(self, artifact: Artifact) -> None:
         await self.session.execute(delete(Artifact).where(Artifact.id == artifact.id))
 
-    async def list_ready_filenames(
+    async def list_ready_documents(
         self, workspace_id: UUID, document_ids: Sequence[UUID] | None
-    ) -> Sequence[str]:
-        """Return the names of the documents that a skill can read."""
-        statement = select(Document.filename).where(
-            Document.workspace_id == workspace_id,
-            Document.parse_status == "done",
-            select(Chunk.id).where(Chunk.document_id == Document.id).exists(),
+    ) -> dict[UUID, str]:
+        """Return the names of the documents that a skill can read, by their IDs."""
+        statement = (
+            select(Document.id, Document.filename)
+            .where(
+                Document.workspace_id == workspace_id,
+                Document.parse_status == "done",
+                select(Chunk.id).where(Chunk.document_id == Document.id).exists(),
+            )
+            .order_by(Document.created_at, Document.id)
         )
         if document_ids is not None:
             statement = statement.where(Document.id.in_(document_ids))
-        return (await self.session.scalars(statement)).all()
+        return {id: filename for id, filename in await self.session.execute(statement)}
+
+    async def list_filenames(self, artifact: Artifact) -> list[str]:
+        """Return the names of its documents. Deleted ones are missing."""
+        ids = artifact.input.get("document_ids") or []
+        statement = (
+            select(Document.filename)
+            .where(Document.workspace_id == artifact.workspace_id, Document.id.in_(ids))
+            .order_by(Document.created_at, Document.id)
+        )
+        return list(await self.session.scalars(statement))
+
+    async def find_same(
+        self, workspace_id: UUID, kind: str, document_ids: Sequence[UUID], language: str
+    ) -> Artifact | None:
+        """Find one of exactly these documents. A failed one comes last."""
+        wanted = {str(id) for id in document_ids}
+        same = [
+            artifact
+            for artifact in await self.list_by_workspace(workspace_id)
+            if artifact.kind == kind
+            and artifact.input.get("language") == language
+            and set(artifact.input.get("document_ids") or []) == wanted
+        ]
+        order = {"processing": 0, "pending": 0, "done": 1, "failed": 2}
+        return min(same, key=lambda artifact: order[artifact.status], default=None)
 
     async def get_owner_id(self, workspace_id: UUID) -> UUID | None:
         return await self.session.scalar(

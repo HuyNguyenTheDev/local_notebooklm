@@ -12,14 +12,13 @@ from fastapi import Depends
 
 from backend.ai.agents.chat import (
     Answer,
-    CreateStudy,
+    CheckingStudies,
     Creating,
     Listing,
     Reading,
     Recalling,
     Searching,
     StepResult,
-    StudyRefused,
     Thinking,
     Token,
     run_chat_agent,
@@ -40,10 +39,8 @@ from backend.infra.usage import look_up_unfinished, start_recording
 from backend.modules.chat.models import ChatSession
 from backend.modules.chat.repository import ChatRepository
 from backend.modules.chat.schemas import ChatMessageRecord, Source, Step
-from backend.modules.study.service import NoDocuments, create_artifact
-from backend.modules.usage.repository import UsageRepository
-from backend.modules.usage.service import load_budget, save_chat_usage
-from backend.modules.workspaces.models import Workspace
+from backend.modules.chat.studies import WorkspaceStudies, describe_created
+from backend.modules.usage.service import save_chat_usage
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +71,10 @@ class ChatService:
             if chat_session is None:
                 raise ChatSessionNotFound
             messages = await self.chats.list_messages(session_id)
-            history = [{"role": m.role, "content": m.content} for m in messages]
+            studies = await describe_created(self.session, workspace_id, messages)
+            history = [
+                {"role": m.role, "content": m.content, "study": studies.get(m.id)} for m in messages
+            ]
         await self.chats.add_message(chat_session.id, "user", question)
         await self.session.commit()
         return chat_session.id, history
@@ -130,28 +130,6 @@ def _to_source(number: int, chunk: RetrievedChunk) -> Source:
     )
 
 
-def _study_creator(user_id: UUID, workspace_id: UUID) -> CreateStudy:
-    """The only thing that the agent can change, and only in this workspace."""
-
-    async def create(kind: str, document_ids: list[UUID], language: str) -> UUID:
-        async with open_session() as session:
-            # The question was within the limit, but other runs may have used up the rest since.
-            budget = await load_budget(UsageRepository(session), user_id)
-            if budget and budget.is_used_up:
-                raise StudyRefused("the user's AI budget for 24 hours is used up.")
-            workspace = await session.get(Workspace, workspace_id)
-            input = {"language": language, "document_ids": [str(id) for id in document_ids]}
-            try:
-                if workspace is None:
-                    raise NoDocuments
-                artifact = await create_artifact(session, workspace, kind, input)
-            except NoDocuments as exc:
-                raise StudyRefused("these documents were just deleted.") from exc
-            return artifact.id
-
-    return create
-
-
 async def stream_answer(
     user_id: UUID,
     workspace_id: UUID,
@@ -205,7 +183,7 @@ async def stream_answer(
         library,
         checkpointer=get_checkpointer(),
         session_id=session_id,
-        create_study=_study_creator(user_id, workspace_id),
+        studies=WorkspaceStudies(user_id, workspace_id),
     )
 
     async def stop_and_save() -> None:
@@ -230,6 +208,8 @@ async def stream_answer(
                     yield add_step("reading", filename)
                 case Creating(filenames):
                     yield add_step("creating", filenames)
+                case CheckingStudies():
+                    yield add_step("checking")
                 case StepResult():
                     steps[-1] |= asdict(event)
                     yield show_steps()

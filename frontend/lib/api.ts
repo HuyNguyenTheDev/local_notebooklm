@@ -48,16 +48,18 @@ export type Source = {
 
 /** One thing that the AI did before it answered. */
 export type Step = {
-  kind: "recalling" | "thinking" | "searching" | "listing" | "reading" | "creating";
+  kind: "recalling" | "thinking" | "searching" | "listing" | "reading" | "creating" | "checking";
   /** The thought, the search query or the file names */
   text: string;
-  /** Passages, or documents in a list. Null while the step is running, and for thoughts. */
+  /** Passages, or documents or mind maps in a list. Null while the step is running, and for thoughts. */
   count: number | null;
   filenames: string[];
   start: number | null;
   total: number | null;
-  /** What the AI is creating. Null if it was not possible. */
+  /** What the user asked the AI to create. Null if it was not possible. */
   artifact_id: string | null;
+  /** False if that already existed. */
+  is_new: boolean;
 };
 
 export type ChatMessage = {

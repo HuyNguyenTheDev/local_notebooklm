@@ -11,7 +11,14 @@ CATS = "Cats sleep most of the day."
 
 
 def step(kind, text="", **result):
-    empty = {"count": None, "filenames": [], "start": None, "total": None, "artifact_id": None}
+    empty = {
+        "count": None,
+        "filenames": [],
+        "start": None,
+        "total": None,
+        "artifact_id": None,
+        "is_new": True,
+    }
     return {"kind": kind, "text": text, **empty, **result}
 
 

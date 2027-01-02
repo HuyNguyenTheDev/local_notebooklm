@@ -6,9 +6,11 @@ Run from the repository root: uv run python -m evals.routing
 
 import asyncio
 import sys
+from datetime import date
 from uuid import UUID, uuid4
 
-from backend.ai.agents.chat import Creating, Reading, Searching, run_chat_agent
+from backend.ai.agents.chat import CheckingStudies, Creating, Reading, Searching, run_chat_agent
+from backend.ai.agents.study import Study, describe_earlier_study
 from backend.ai.rag.library import LibraryDocument
 from backend.ai.rag.retrieval import RetrievedChunk
 from backend.core.config import get_settings
@@ -16,6 +18,16 @@ from backend.core.config import get_settings
 BACKUP_CHAT = [
     {"role": "user", "content": "Backup được giữ bao lâu?"},
     {"role": "assistant", "content": "Theo tài liệu, bản sao lưu được giữ 14 ngày rồi tự xóa."},
+]
+
+MINDMAP = Study(uuid4(), "mindmap", "Vận hành máy chủ", "done", ["van-hanh.md"], date(2027, 1, 2))
+MINDMAP_CHAT = [
+    {"role": "user", "content": "Tạo mindmap để mình đọc kỹ tài liệu"},
+    {
+        "role": "assistant",
+        "content": "Mình đã bắt đầu tạo mindmap. Bạn sẽ thấy thẻ tiến trình bên dưới.",
+        "study": describe_earlier_study(MINDMAP, "van-hanh.md", is_new=True),
+    },
 ]
 
 # Question, earlier conversation, what should it do?
@@ -54,6 +66,10 @@ CASES = [
     ("Make a mind map of van-hanh.md in English", [], "create"),
     ("Giờ tạo mindmap cho mình nhé", BACKUP_CHAT, "create"),
     ("Mindmap là gì?", [], "search"),
+    ("Kiểm tra stt của mindmap", MINDMAP_CHAT, "nothing"),
+    ("Kiểm tra tiến độ ra sao r", MINDMAP_CHAT, "nothing"),
+    ("Mình đang có những mindmap nào?", [], "check"),
+    ("Mindmap hôm trước tạo xong chưa?", [], "check"),
     # Questions about the documents themselves
     ("Tôi đang có những tài liệu nào?", [], "list"),
 ]
@@ -78,8 +94,14 @@ class StubLibrary:
         return [PASSAGE]
 
 
-async def create_study(_kind: str, _document_ids: list[UUID], _language: str) -> UUID:
-    return uuid4()
+class StubStudies:
+    async def create(
+        self, _kind: str, _document_ids: list[UUID], _language: str, _make_another: bool
+    ) -> tuple[Study, bool]:
+        return MINDMAP, True
+
+    async def list_recent(self) -> tuple[list[Study], int]:
+        return [MINDMAP], 1
 
 
 async def main() -> None:
@@ -90,10 +112,12 @@ async def main() -> None:
     async def choice_for(question: str, history: list[dict]) -> str:
         library = StubLibrary()
         async with limit:
-            agent = run_chat_agent(question, history, library, create_study=create_study)
+            agent = run_chat_agent(question, history, library, studies=StubStudies())
             steps = [step async for step in agent]
         if any(isinstance(step, Creating) for step in steps):
             return "create"
+        if any(isinstance(step, CheckingStudies) for step in steps):
+            return "check"
         if any(isinstance(step, Reading) for step in steps):
             return "read"
         if any(isinstance(step, Searching) for step in steps):

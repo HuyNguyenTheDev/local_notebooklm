@@ -1,5 +1,7 @@
 import asyncio
 import json
+from dataclasses import replace
+from datetime import date
 from uuid import uuid4
 
 import pytest
@@ -8,16 +10,17 @@ from langgraph.checkpoint.memory import InMemorySaver
 from backend.ai.agents import chat
 from backend.ai.agents.chat import (
     Answer,
+    CheckingStudies,
     Creating,
     Listing,
     Reading,
     Recalling,
     Searching,
     StepResult,
-    StudyRefused,
     Thinking,
     Token,
 )
+from backend.ai.agents.study import Study, StudyRefused, describe_earlier_study
 from backend.ai.rag.library import LibraryDocument
 from backend.ai.rag.retrieval import RetrievedChunk
 from backend.infra.llm import LLMUnavailable, Thought
@@ -35,8 +38,8 @@ def read(document=1, start=1):
     return call(name="read_document", arguments=json.dumps({"document": document, "start": start}))
 
 
-def create(*documents, kind="mindmap", language="vi"):
-    arguments = {"kind": kind, "documents": documents, "language": language}
+def create(*documents, kind="mindmap", language="vi", **more):
+    arguments = {"kind": kind, "documents": documents, "language": language} | more
     return call(name="create_study", arguments=json.dumps(arguments))
 
 
@@ -70,7 +73,7 @@ class FakeLibrary:
 def run(monkeypatch):
     """Run the agent with scripted model turns: a string is text, a list is tool calls."""
 
-    async def run(turns, results=(), history=(), documents=(), create_study=None):
+    async def run(turns, results=(), history=(), documents=(), studies=None):
         turns, requests = iter(turns), []
         library = FakeLibrary(results, documents)
 
@@ -84,7 +87,7 @@ def run(monkeypatch):
                 yield {"role": "assistant", "content": None, "tool_calls": turn}
 
         monkeypatch.setattr(chat, "stream_message", stream_message)
-        agent = chat.run_chat_agent("Q?", list(history), library, create_study=create_study)
+        agent = chat.run_chat_agent("Q?", list(history), library, studies=studies)
         return [step async for step in agent], requests, library
 
     return run
@@ -508,73 +511,177 @@ def test_history_is_trimmed_and_starts_with_the_user():
 
 
 NAMES = ["a.md", "b.md", "c.md", "d.md", "e.md"]
-ARTIFACT_ID = uuid4()
+MINDMAP = Study(uuid4(), "mindmap", "Cats", "processing", ["a.md"], date(2027, 1, 2))
 
 
-@pytest.fixture
-def created():
-    return []
+class FakeStudies:
+    def __init__(self, study=MINDMAP, is_new=True, error=None):
+        self.answer, self.error, self.created = (study, is_new), error, []
 
+    async def create(self, *arguments):
+        self.created.append(arguments)
+        if self.error:
+            raise self.error
+        return self.answer
 
-@pytest.fixture
-def create_study(created):
-    async def create_study(kind, document_ids, language):
-        created.append((kind, document_ids, language))
-        return ARTIFACT_ID
-
-    return create_study
+    async def list_recent(self):
+        return [self.answer[0]], 12
 
 
 @pytest.mark.parametrize(
     "numbers, chosen, shown",
     [([2], [1], "b.md"), ([3, 3, 1], [2, 0], "c.md, a.md"), ([], range(5), "a.md, b.md, c.md, +2")],
 )
-async def test_a_mind_map_is_started_for_the_chosen_documents(
-    run, create_study, created, numbers, chosen, shown
-):
-    documents = [(name, [CATS]) for name in NAMES]
+async def test_a_mind_map_is_started_for_the_chosen_documents(run, numbers, chosen, shown):
+    studies, documents = FakeStudies(), [(name, [CATS]) for name in NAMES]
 
     steps, requests, library = await run(
-        [[create(*numbers, language="en")], "Started."],
-        documents=documents,
-        create_study=create_study,
+        [[create(*numbers, language="en")], "Started."], documents=documents, studies=studies
     )
 
-    assert created == [("mindmap", [library.ids[n] for n in chosen], "en")]
-    assert steps[:2] == [Creating(shown), StepResult(len(chosen), artifact_id=str(ARTIFACT_ID))]
+    assert studies.created == [("mindmap", [library.ids[n] for n in chosen], "en", False)]
+    assert steps[:2] == [Creating(shown), StepResult(len(chosen), artifact_id=str(MINDMAP.id))]
     assert requests[1][0][-1]["content"].startswith("Started.")
 
 
-async def test_each_question_can_create_only_one(run, create_study, created):
-    turns = [[create(1), create(1)], [create(1)], "Started."]
+@pytest.mark.parametrize("is_new", [True, False])
+async def test_each_question_can_create_only_one(run, is_new):
+    """Also after it was refused as a duplicate, or the model could insist at once."""
+    studies = FakeStudies(is_new=is_new)
+    turns = [[create(1), create(1)], [create(1, make_another=True)], "Started."]
 
-    _, requests, _ = await run(turns, documents=[("a.md", [CATS])], create_study=create_study)
+    _, requests, _ = await run(turns, documents=[("a.md", [CATS])], studies=studies)
 
-    assert len(created) == 1
+    assert len(studies.created) == 1
     for messages, _ in requests[1:]:
         assert messages[-1]["content"] == "Error: only one can be created for each question."
 
 
-@pytest.mark.parametrize("bad", [create(0), create(2), create(1, kind="poem"), create("1")])
-async def test_a_wrong_request_creates_nothing(run, create_study, created, bad):
-    documents = [("a.md", [CATS])]
+@pytest.mark.parametrize(
+    "status, expected", [("processing", "already on its way"), ("done", "Ask if they want another")]
+)
+async def test_the_model_learns_that_it_already_exists(run, status, expected):
+    studies = FakeStudies(replace(MINDMAP, status=status), is_new=False)
 
     steps, requests, _ = await run(
-        [[bad], "Sorry."], documents=documents, create_study=create_study
+        [[create(1)], "It is there."], documents=[("a.md", [CATS])], studies=studies
     )
 
-    assert created == []
+    assert steps[1] == StepResult(1, artifact_id=str(MINDMAP.id), is_new=False)
+    result = requests[1][0][-1]["content"]
+    assert result.startswith("Nothing new was started") and expected in result
+
+
+@pytest.mark.parametrize("value, expected", [(True, True), (False, False), ("yes", False)])
+async def test_only_a_clear_yes_makes_another_one(run, value, expected):
+    studies = FakeStudies()
+
+    await run(
+        [[create(1, make_another=value)], "ok"], documents=[("a.md", [CATS])], studies=studies
+    )
+
+    assert studies.created[0][-1] is expected
+
+
+@pytest.mark.parametrize("bad", [create(0), create(2), create(1, kind="poem"), create("1")])
+async def test_a_wrong_request_creates_nothing(run, bad):
+    studies = FakeStudies()
+
+    steps, requests, _ = await run([[bad], "Sorry."], documents=[("a.md", [CATS])], studies=studies)
+
+    assert studies.created == []
     assert not any(isinstance(step, Creating) for step in steps)
     assert requests[1][0][-1]["content"].startswith("Error: ")
 
 
 async def test_the_model_learns_why_nothing_was_created(run):
-    async def refuse(*_args):
-        raise StudyRefused("no money left.")
+    studies = FakeStudies(error=StudyRefused("no money left."))
 
     steps, requests, _ = await run(
-        [[create(1)], "Sorry."], documents=[("a.md", [CATS])], create_study=refuse
+        [[create(1)], "Sorry."], documents=[("a.md", [CATS])], studies=studies
     )
 
     assert steps[:2] == [Creating("a.md"), StepResult(1)]
     assert requests[1][0][-1]["content"] == "Error: no money left."
+
+
+async def test_the_model_can_look_at_the_mind_maps(run):
+    steps, requests, _ = await run([[call(name="list_studies")], "One."], studies=FakeStudies())
+
+    assert steps[:2] == [CheckingStudies(), StepResult(12)]
+    assert requests[1][0][-1]["content"] == (
+        '1. "Cats" (mindmap of a.md, 2027-01-02): being created\n11 older ones are not listed.'
+    )
+
+
+async def test_without_documents_the_model_can_only_look_at_the_mind_maps(monkeypatch):
+    offered, studies = [], FakeStudies()
+    turns = iter([[create()], [call("cats?")], [call(name="list_studies")], None])
+
+    async def stream_message(messages, tools, *, allow_tools):
+        offered.append(([tool["function"]["name"] for tool in tools], allow_tools))
+        calls = next(turns)
+        yield {"role": "assistant", "content": "One."} | ({"tool_calls": calls} if calls else {})
+
+    monkeypatch.setattr(chat, "stream_message", stream_message)
+    steps = [step async for step in chat.run_chat_agent("Is it done?", [], None, studies=studies)]
+
+    assert offered == [(["list_studies"], True)] * 4
+    assert studies.created == []
+    assert [step for step in steps if not isinstance(step, Thinking)][:2] == [
+        CheckingStudies(),
+        StepResult(12),
+    ]
+
+
+def test_the_history_says_what_was_created():
+    done = replace(MINDMAP, status="done")
+    history = [
+        {"role": "user", "content": "Make a mind map", "study": None},
+        {
+            "role": "assistant",
+            "content": "I have started.",
+            "study": describe_earlier_study(done, "a.md", is_new=True),
+        },
+    ]
+
+    _, question, request, result, answer, _ = chat.build_messages("Is it done?", history)
+
+    assert question == {"role": "user", "content": "Make a mind map"}
+    assert request["tool_calls"][0]["id"] == result["tool_call_id"]
+    assert result["content"].startswith("You created this for the question above.")
+    assert result["content"].endswith('"Cats" (mindmap of a.md, 2027-01-02): done')
+    assert answer == {"role": "assistant", "content": "I have started."}
+
+
+def test_a_deleted_mind_map_is_known_to_be_gone():
+    text = describe_earlier_study(None, "a.md, b.md", is_new=True)
+
+    assert text.startswith("You created this for the question above.")
+    assert text.endswith("of a.md, b.md: deleted by the user")
+
+
+async def test_passages_and_mind_maps_of_earlier_questions_fit_together(talk):
+    """Both are given as tool calls after the question that they belong to."""
+    await talk([[call("cats?")], "They sleep."], [[CATS]])
+    note = describe_earlier_study(MINDMAP, "a.md", is_new=True)
+    talk.history = [
+        {"role": "user", "content": "Map?"},
+        {"role": "assistant", "content": "I have started.", "study": note},
+    ]
+
+    _, requests = await talk(["Yes."])
+
+    messages = requests[0]
+    assert [m["role"] for m in messages[1:]] == [
+        "user",
+        "assistant",
+        "tool",
+        "assistant",
+        "tool",
+        "assistant",
+        "user",
+    ]
+    assert messages[1]["content"] == "Map?"
+    assert json.loads(messages[2]["tool_calls"][0]["function"]["arguments"])["query"] == "Map?"
+    assert messages[5]["content"] == note

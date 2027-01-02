@@ -835,7 +835,7 @@ Tab **Học tập** nằm cạnh Hỏi đáp và Nguồn tài liệu. Cột trá
 
 ### 5.6 Gọi skill từ chat
 
-Agent hiểu người dùng muốn gì, workflow làm việc đó. Agent có thêm tool `create_study` với loại skill và các lựa chọn như số câu, độ khó.
+Agent hiểu người dùng muốn gì, workflow làm việc đó. Agent có thêm tool `create_study` với loại skill và các lựa chọn như số câu, độ khó, và `list_studies` để xem tên, tài liệu nguồn, ngày tạo và trạng thái của 10 cái mới nhất trong workspace.
 
 1. Người dùng nhờ tạo, agent gọi tool. Tool tạo artifact, thêm job rồi trả về ngay, không đợi kết quả.
 2. Câu trả lời có một thẻ hiện tiến độ. Xong thì bấm **Mở** để sang tab Học tập.
@@ -844,6 +844,7 @@ Agent hiểu người dùng muốn gì, workflow làm việc đó. Agent có th�
 
 Các tool cũ chỉ đọc dữ liệu. Đây là tool đầu tiên tạo ra thứ mới và tốn tiền, nên code phải giới hạn, không chỉ dựa vào prompt:
 
+- **Không tạo trùng.** Trước khi tạo, `WorkspaceStudies.create` tìm mindmap có đúng cùng bộ tài liệu và cùng ngôn ngữ, kể cả cái tạo từ tab Học tập. Đang tạo thì không bao giờ tạo thêm. Đã xong thì đưa lại cái cũ, trừ khi người dùng nói rõ muốn thêm cái mới. Thất bại thì chạy lại chính nó. Nút tạo ở tab Học tập không bị chặn.
 - Mỗi câu hỏi chỉ tạo được một kết quả, và không có tool xóa. Lệnh giấu trong tài liệu vì vậy không gây hại lớn.
 - Kiểm tra hạn mức ngay trước khi tạo, dù đã kiểm tra lúc nhận câu hỏi.
 - Agent không đọc được đáp án của quiz, để không lỡ nói ra trong chat.
@@ -854,7 +855,7 @@ Các tool cũ chỉ đọc dữ liệu. Đây là tool đầu tiên tạo ra th�
 backend/
 ├── infra/llm.py                     # thêm complete()
 ├── ai/workflows/                    # mới: skill.py (khung chung), sections.py, mindmap.py, quiz.py
-├── ai/agents/                       # tool create_study (nhóm C)
+├── ai/agents/                       # tool create_study, list_studies (nhóm C)
 ├── ai/prompts/                      # thêm mindmap_ideas.md, mindmap_tree.md, quiz.md
 ├── modules/study/                   # mới: models, schemas, repository, service, router, tasks, run, skills
 ├── modules/usage/                   # thêm "study"

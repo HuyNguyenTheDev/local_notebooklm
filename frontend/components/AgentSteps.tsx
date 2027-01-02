@@ -8,6 +8,7 @@ const STEPS = {
   listing: { icon: "list_alt", label: "stepListing" },
   reading: { icon: "menu_book", label: "stepReading" },
   creating: { icon: "account_tree", label: "mindmapCreate" },
+  checking: { icon: "account_tree", label: "stepChecking" },
 } as const satisfies Record<Step["kind"], { icon: string; label: string }>;
 
 type AgentStepsProps = {
@@ -62,6 +63,8 @@ function describeResult(step: Step, t: (key: string) => string): string {
   const count = step.count ?? 0;
   if (count === 0) return t("stepNothing");
   if (step.kind === "creating" && !step.artifact_id) return t("stepNotCreated");
+  if (step.kind === "creating" && !step.is_new) return t("stepAlreadyThere");
+  if (step.kind === "checking") return `${t("stepMindmaps")}: ${count}`;
   if (step.kind === "listing" || step.kind === "creating") return `${t("stepDocuments")}: ${count}`;
   if (step.kind === "reading" && step.start !== null) {
     return `${t("stepPassages")} ${step.start}–${step.start + count - 1} / ${step.total}`;
