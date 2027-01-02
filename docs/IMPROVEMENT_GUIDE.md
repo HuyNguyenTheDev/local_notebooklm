@@ -844,6 +844,7 @@ Tab **Học tập** nằm cạnh Hỏi đáp và Nguồn tài liệu. Cột trá
 | Kết quả | Điểm, số đoạn đã đọc, xem riêng câu sai, làm lại câu sai hoặc cả bộ |
 
 - **Tên gọi:** giao diện tiếng Việt ghi "sơ đồ tư duy" và "trắc nghiệm", tiếng Anh ghi "mind map" và "quiz".
+- **Vòng điểm** đầy dần từ 0, con số lăn theo. Dưới 25% màu đỏ, từ 25% màu cam, từ 85% màu xanh.
 - **Phím tắt khi làm quiz:** A–D hoặc 1–4 để chọn đáp án.
 - Nút **"Hỏi AI về ý này"** sang tab Hỏi đáp với câu viết sẵn. Người dùng tự bấm gửi, nên không tốn tiền ngoài ý muốn.
 - Sang tab khác rồi quay lại thì các nhánh đang mở vẫn giữ nguyên.

@@ -4,11 +4,11 @@ import { useState } from "react";
 
 import Choice from "@/components/study/Choice";
 import QuizSources from "@/components/study/QuizSources";
+import ScoreRing from "@/components/study/ScoreRing";
 import { QuizAttempt, QuizContent } from "@/lib/api";
 import { useUi } from "@/lib/ui";
 
 const GOOD_SHARE = 0.6;
-const RING = 2 * Math.PI * 42;
 
 type QuizResultProps = {
   quiz: QuizContent;
@@ -38,17 +38,7 @@ export default function QuizResult({ quiz, questions, answers, onRestart }: Quiz
   return (
     <>
       <section className="flex flex-col items-center gap-5 rounded-2xl bg-surface-container-lowest p-5 text-center sm:flex-row sm:gap-7 sm:p-6 sm:text-left">
-        <div className="relative shrink-0">
-          <svg aria-hidden="true" viewBox="0 0 100 100" className="w-32 -rotate-90 fill-none" strokeWidth={10}>
-            <circle className="stroke-surface-container" cx={50} cy={50} r={42} />
-            {rightCount > 0 && (
-              <circle className="stroke-emerald-500" cx={50} cy={50} r={42} strokeLinecap="round" strokeDasharray={`${RING * share} ${RING}`} />
-            )}
-          </svg>
-          <p className="absolute inset-0 flex items-center justify-center font-headline text-3xl font-extrabold text-on-surface">
-            {rightCount}/{questions.length}
-          </p>
-        </div>
+        <ScoreRing right={rightCount} total={questions.length} />
         <div className="min-w-0">
           <h2 className="font-headline text-xl font-extrabold text-on-surface">{t(heading)}</h2>
           <p className="mt-1.5 text-sm leading-relaxed text-on-surface-variant">

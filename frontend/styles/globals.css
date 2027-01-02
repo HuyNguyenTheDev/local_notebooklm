@@ -232,7 +232,7 @@ body {
     line-height: 1.65;
   }
 
-  /* The title of something that folds out. Its arrow comes after the words: "Steps (4) >". */
+  /* The title of something that folds out. Its arrow comes after the words: "Steps: 4 >". */
   .fold-title {
     list-style: none;
   }

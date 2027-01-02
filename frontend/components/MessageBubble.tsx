@@ -69,9 +69,9 @@ export default function MessageBubble({ message, workspaceId, onOpenStudy, isLiv
           <details className="mt-3 rounded-lg bg-surface-container-low">
             <summary className="fold-title cursor-pointer px-3 py-2 text-xs font-semibold text-on-surface-variant hover:text-primary">
               {/* The server sends only the cited ones, or all of them if the answer has no citations. */}
-              {t(hasCitations(message.content) ? "citedSources" : "retrievedSources")}
+              {t(hasCitations(message.content) ? "citedSources" : "retrievedSources")}: {sources.length}
               {/* Only known for answers of this visit. It is not saved with the message. */}
-              {message.search_mode && ` · ${t(SEARCH_MODES[message.search_mode])}`} ({sources.length})
+              {message.search_mode && ` · ${t(SEARCH_MODES[message.search_mode])}`}
             </summary>
             <div className="space-y-2 border-t border-outline-variant px-3 py-2">
               {sources.map((source) => (
