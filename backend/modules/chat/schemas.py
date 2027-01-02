@@ -44,14 +44,17 @@ class Source(BaseModel):
 class Step(BaseModel):
     """One thing that the AI did before it answered."""
 
-    kind: Literal["recalling", "thinking", "searching", "listing", "reading", "creating"]
+    kind: Literal[
+        "recalling", "thinking", "searching", "listing", "reading", "creating", "checking"
+    ]
     text: str = ""  # The thought, the search query or the file names
     # The result. Missing while the step is running, and for thoughts.
-    count: int | None = None  # Passages, or documents in a list
+    count: int | None = None  # Passages, or documents or mind maps in a list
     filenames: list[str] = []  # Of these passages, if they come from a search or the memory
     start: int | None = None  # The first passage of a reading
     total: int | None = None  # All passages of the document
-    artifact_id: str | None = None  # What is being created. Missing if it was refused.
+    artifact_id: str | None = None  # What was asked for. Missing if it was refused.
+    is_new: bool = True  # False if that already existed
 
 
 class ChatMessageRecord(BaseModel):

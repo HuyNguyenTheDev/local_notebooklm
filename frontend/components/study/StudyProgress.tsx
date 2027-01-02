@@ -4,16 +4,18 @@ import { Artifact } from "@/lib/api";
 import { getProgress, STUDY_STEPS } from "@/lib/study";
 import { useUi } from "@/lib/ui";
 import ProgressBar from "@/components/study/ProgressBar";
+import StudyScene from "@/components/study/StudyScene";
 
 /** What the worker is doing. The list is loaded again every two seconds, and this with it. */
 export default function StudyProgress({ artifact }: { artifact: Artifact }) {
   const { t } = useUi();
   const { progress } = artifact;
-  const { current, percent, label } = getProgress(artifact);
+  const { current, percent, readShare, label } = getProgress(artifact);
 
   return (
     <div className="flex flex-1 items-center justify-center overflow-y-auto p-8">
       <div className="flex w-full max-w-md flex-col gap-6">
+        <StudyScene step={current} readShare={readShare} />
         <div>
           <div className="mb-2.5 flex justify-between gap-3 font-headline text-xl font-extrabold text-on-surface">
             <h1 aria-live="polite">{t(label)}</h1>

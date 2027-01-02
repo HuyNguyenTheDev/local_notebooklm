@@ -16,11 +16,11 @@ export function isInProgress(artifact: Artifact): boolean {
   return artifact.status === "pending" || artifact.status === "processing";
 }
 
-/** The place in STUDY_STEPS, how full the bar is, and a label. The label is a key of `ui.tsx`. */
+/** The place in STUDY_STEPS, how much is read, how full the bar is, and a label. The label is a key of `ui.tsx`. */
 export function getProgress({ status, progress }: Artifact) {
   const current = progress === null ? 0 : progress.step === "reading" ? 1 : 2;
-  const percent = [0, (READING_SHARE * (progress?.done ?? 0)) / (progress?.total ?? 1), READING_SHARE][current];
-  return { current, percent, label: status === "pending" ? "studyWaiting" : STUDY_STEPS[current] };
+  const readShare = [0, (progress?.done ?? 0) / (progress?.total ?? 1), 1][current];
+  return { current, readShare, percent: READING_SHARE * readShare, label: status === "pending" ? "studyWaiting" : STUDY_STEPS[current] };
 }
 
 export function getErrorText(artifact: Artifact): string {

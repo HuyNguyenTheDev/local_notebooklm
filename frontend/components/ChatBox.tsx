@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiError, ChatErrorCode, ChatMessage, getChatMessages, Source, Step, streamChat } from "@/lib/api";
@@ -237,14 +238,7 @@ export default function ChatBox({
     <div className="flex h-full flex-col bg-surface-container-lowest overflow-hidden">
       {/* Header */}
       <div className="flex items-center gap-3 px-5 py-4 border-b border-outline-variant bg-surface-container-lowest backdrop-blur-sm shrink-0">
-        <div className="w-9 h-9 shrink-0 rounded-xl bg-primary flex items-center justify-center">
-          <span
-            className="material-symbols-outlined text-on-primary text-[18px]"
-            style={{ fontVariationSettings: "'FILL' 1" }}
-          >
-            smart_toy
-          </span>
-        </div>
+        <Image src="/citemate.png" alt="" width={40} height={40} className="shrink-0" />
         <div className="flex-1 min-w-0">
           <h2 className="font-bold text-on-surface text-sm font-headline">{t("chatTitle")}</h2>
           <p className="hidden lg:block text-xs text-on-surface-variant">{t("chatHint")}</p>
@@ -294,14 +288,7 @@ export default function ChatBox({
           </SkeletonGroup>
         ) : !hasMessages ? (
           <div className="flex h-full flex-col items-center justify-center py-12 text-center">
-            <div className="w-16 h-16 rounded-2xl bg-primary-container flex items-center justify-center mb-4">
-              <span
-                className="material-symbols-outlined text-primary text-[28px]"
-                style={{ fontVariationSettings: "'FILL' 1" }}
-              >
-                smart_toy
-              </span>
-            </div>
+            <Image src="/citemate.png" alt="" width={96} height={96} className="mb-4" />
             <h3 className="mb-2 font-headline text-xl font-extrabold text-on-surface">{t("welcomeTitle")}</h3>
             <p className="mb-6 max-w-md text-sm leading-relaxed text-on-surface-variant">
               {t(selectedIds.length > 0 ? "welcomeText" : "welcomeNoDocuments")}

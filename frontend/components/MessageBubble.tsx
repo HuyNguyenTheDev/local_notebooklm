@@ -1,3 +1,5 @@
+import Image from "next/image";
+
 import AgentSteps from "@/components/AgentSteps";
 import Markdown from "@/components/Markdown";
 import StudyCard from "@/components/study/StudyCard";
@@ -29,24 +31,13 @@ export default function MessageBubble({ message, workspaceId, onOpenStudy, isLiv
   return (
     <div className={`flex items-end gap-2.5 animate-fadeIn ${isUser ? "flex-row-reverse" : "flex-row"}`}>
       {/* Avatar */}
-      <div
-        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-          isUser
-            ? "bg-surface-container-high"
-            : "bg-primary"
-        }`}
-      >
-        {isUser ? (
+      {isUser ? (
+        <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 bg-surface-container-high">
           <span className="material-symbols-outlined text-on-surface-variant text-[16px]">person</span>
-        ) : (
-          <span
-            className="material-symbols-outlined text-on-primary text-[16px]"
-            style={{ fontVariationSettings: "'FILL' 1" }}
-          >
-            smart_toy
-          </span>
-        )}
-      </div>
+        </div>
+      ) : (
+        <Image src="/citemate.png" alt="" width={32} height={32} className="shrink-0" />
+      )}
 
       {/* Bubble */}
       <div

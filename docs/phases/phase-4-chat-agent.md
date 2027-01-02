@@ -41,6 +41,7 @@ flowchart LR
 | `list_documents` | Hỏi đang có tài liệu nào, hoặc cần số thứ tự để đọc |
 | `read_document` | Việc cần cả tài liệu, như tóm tắt |
 | `create_study` | Người dùng nhờ tạo mindmap. Tool chỉ bắt đầu việc tạo, worker làm phần còn lại (Giai đoạn 5) |
+| `list_studies` | Hỏi về mindmap đã có mà cuộc trò chuyện chưa nhắc tới. Dùng được cả khi không chọn tài liệu |
 
 Mỗi câu hỏi được tối đa 6 lần gọi tool, trong đó có 2 lần đọc. Mỗi lần đọc tối đa 25.000 token, để prompt dưới 100.000 token, là ngưỡng giá model tăng. Tài liệu dài hơn thì AI nói rõ đã đọc đến đâu.
 
@@ -68,6 +69,8 @@ flowchart LR
 - Các đoạn được đặt lại trước câu trả lời gần nhất, dưới dạng kết quả tool. Ngay trước câu hỏi có một dòng nhắc rằng còn tài liệu khác.
 - Các đoạn trong một prompt không quá `_MAX_PASSAGE_CHARS`. Khi đọc thêm một file không đủ chỗ, phần nhớ bị bỏ đi.
 - Bảng `messages` để hiển thị cho người dùng, checkpointer để AI nhớ. Xóa phiên chat hoặc workspace thì xóa cả hai.
+
+**Mindmap đã tạo** không nằm trong checkpointer. Mỗi khi có câu hỏi mới, `describe_created` lấy mã mindmap trong các bước đã lưu của câu trả lời cũ, hỏi database trạng thái hiện tại, rồi `build_messages` đặt vào lịch sử như kết quả của `list_studies`. Trạng thái là đang chờ, đang tạo, đã xong, thất bại hoặc đã bị xóa. Nếu chỉ thấy lời mình nói "đã bắt đầu tạo", AI không tin là mình đã tạo thật và tạo thêm cái nữa.
 
 LangGraph tự quản lý các bảng `checkpoint*`, nên Alembic bỏ qua chúng. Container `migrate` tạo chúng bằng `python -m backend.cli setup-memory`.
 
@@ -121,7 +124,7 @@ Mã viết sẵn trong tài liệu bị xóa trước khi gửi cho AI, để t�
 
 ### Câu hỏi gợi ý
 
-Phiên chat mới mở đầu bằng lời chào của Tommy AI và 3 câu hỏi có sẵn. Sau mỗi câu trả lời có tối đa 3 câu hỏi tiếp theo. Bấm vào là gửi luôn.
+Phiên chat mới mở đầu bằng lời chào của Tommy và 3 câu hỏi có sẵn. Sau mỗi câu trả lời có tối đa 3 câu hỏi tiếp theo. Bấm vào là gửi luôn.
 
 1. Prompt yêu cầu AI viết các câu gợi ý ở cuối câu trả lời, trong khối `<next_questions>`. Không gọi AI thêm lần nào, chỉ tốn thêm vài chục token.
 2. `SuggestionFilter` cắt khối đó ra khỏi chữ đang hiện dần. Thẻ có thể đến thành nhiều mẩu, nên phần cuối nào giống đầu thẻ thì được giữ lại cho đến khi biết chắc.
@@ -181,7 +184,7 @@ Mặc định không giới hạn. Đặt `DAILY_BUDGET_USD` để giới hạn 
 
 Dòng nhắc "còn tài liệu khác" được thêm sau lần đo 30 phiên của `evals.memory`. Bản cuối mới thử lại 15 câu: 9 câu về tài liệu khác đều tìm, 6 câu còn lại đều không tìm thừa.
 
-Các số trên đo trước khi có tool `create_study`. `evals.routing` và `evals.injection` đã có thêm câu về mindmap, nhưng chưa chạy lại.
+Các số trên đo trước khi có tool `create_study`. Từ đó prompt cũng đã được sửa. `evals.routing` và `evals.injection` đã có thêm câu về mindmap, nhưng chưa chạy lại.
 
 Khi đang nhớ 66 đoạn, mỗi câu hỏi tốn khoảng 0,004 đến 0,005 USD.
 

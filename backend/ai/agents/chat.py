@@ -20,7 +20,7 @@ The next question starts with them, so the model does not have to look them up a
 
 import json
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator
 from contextlib import aclosing
 from dataclasses import dataclass, field
 from itertools import accumulate
@@ -32,12 +32,22 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 
+from backend.ai.agents.study import (
+    Studies,
+    Study,
+    StudyRefused,
+    describe_studies,
+    describe_study,
+    list_some,
+)
 from backend.ai.agents.suggestions import SuggestionFilter, split_suggestions
 from backend.ai.agents.tools import (
     LIBRARY_TOOLS,
+    LIST_STUDIES_TOOL,
     STUDY_TOOL,
     CreateCall,
     ListCall,
+    ListStudiesCall,
     ReadCall,
     SearchCall,
     parse_call,
@@ -57,7 +67,6 @@ _MAX_HISTORY_MESSAGES = 10
 _MAX_TOOL_CALLS = 6
 _MAX_READS = 2  # Two readings stay below 100,000 tokens, where the price of the model goes up
 _MAX_LISTED = 100
-_MAX_NAMES = 3  # In the step that the user sees
 # All passages in one prompt, about as much as two readings. Remembered ones have to make room.
 _MAX_PASSAGE_CHARS = 150_000
 _MEMORY_CALL_ID = "memory"
@@ -68,10 +77,18 @@ _MEMORY_NOTE = (
     "about something else, call search_documents before you answer.)"
 )
 
+# The user sees a card of the study below the answer in all of these cases.
 _STUDY_STARTED = (
-    "Started. The user sees a card with the progress below your answer, and can open the result "
-    "there when it is ready. Tell them so in one or two sentences. Do not write the content of the "
-    "mind map yourself."
+    "Started. The card below your answer shows the progress and opens the result. Say so in one or "
+    "two sentences, and do not write the mind map yourself."
+)
+_STUDY_RUNNING = (
+    "Nothing new was started, because the same one is already on its way. The card below your "
+    "answer shows its progress."
+)
+_STUDY_EXISTS = (
+    "Nothing new was started, because the same one already exists. The user can open it from the "
+    "card below your answer. Ask if they want another one."
 )
 
 SYSTEM_PROMPT = load_prompt("chat")
@@ -115,14 +132,20 @@ class Creating:
 
 
 @dataclass(frozen=True)
+class CheckingStudies:
+    pass
+
+
+@dataclass(frozen=True)
 class StepResult:
     """What came out of the step that started last."""
 
-    count: int  # Passages, or documents in a list
+    count: int  # Passages, or documents or studies in a list
     filenames: list[str] = field(default_factory=list)  # Where a search found them
     start: int | None = None  # The first passage of a reading
     total: int | None = None  # All passages of the document
-    artifact_id: str | None = None  # What is being created. Missing if it was refused.
+    artifact_id: str | None = None  # What was asked for. Missing if it was refused.
+    is_new: bool = True  # False if that already existed
 
 
 @dataclass(frozen=True)
@@ -135,14 +158,6 @@ class Answer:
     text: str  # [c1] refers to the first chunk
     chunks: list[RetrievedChunk]
     suggestions: list[str] = field(default_factory=list)  # Questions to ask next
-
-
-class StudyRefused(Exception):
-    """The text tells the model why."""
-
-
-# Gets the kind, the documents and the language. Returns the ID of what will be created.
-CreateStudy = Callable[[str, list[UUID], str], Awaitable[UUID]]
 
 
 class AgentState(TypedDict):
@@ -168,7 +183,7 @@ class AgentContext:
     """What the steps may use. The model never sees it, and it is not part of the state."""
 
     library: Library | None
-    create_study: CreateStudy | None = None
+    studies: Studies | None = None
 
 
 async def recall(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
@@ -188,22 +203,19 @@ async def recall(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
     # Where they were the last time: between the previous question and its answer.
     answers = [n for n, message in enumerate(messages) if message["role"] == "assistant"]
     place = answers[-1] if answers else len(messages) - 1
-    arguments = json.dumps({"query": messages[place - 1]["content"], "keywords": ""})
-    function = {"name": "search_documents", "arguments": arguments}
-    call = {"id": _MEMORY_CALL_ID, "type": "function", "function": function}
+    while messages[place - 1]["role"] in ("assistant", "tool"):  # A study, see build_messages
+        place -= 1
+    arguments = {"query": messages[place - 1]["content"], "keywords": ""}
     question = messages.pop()
     messages.append(question | {"content": f"{_MEMORY_NOTE}\n\n{question['content']}"})
-    messages[place:place] = [
-        {"role": "assistant", "content": None, "tool_calls": [call]},
-        {"role": "tool", "tool_call_id": _MEMORY_CALL_ID, "content": build_memory(chunks)},
-    ]
+    messages[place:place] = _replay_call(
+        _MEMORY_CALL_ID, "search_documents", arguments, build_memory(chunks)
+    )
     return {"messages": messages, "found": chunks, "recalled": len(chunks)}
 
 
 async def call_model(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
-    tools = LIBRARY_TOOLS if runtime.context.library else []
-    if tools and runtime.context.create_study:
-        tools = [*tools, STUDY_TOOL]
+    tools = _list_tools(runtime.context)
     write = runtime.stream_writer
     message: dict = {}
     thought = ""
@@ -241,10 +253,12 @@ async def run_tools(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
     messages, found = list(state["messages"]), list(state["found"])
     looked_up, forgotten = list(state["looked_up"]), state["forgotten"]
     used, reads, created = state["used"], state["reads"], state["created"]
-    create_study = runtime.context.create_study
+    studies = runtime.context.studies
     for call in state["messages"][-1]["tool_calls"]:
         used += 1
         action = parse_call(call) if used <= _MAX_TOOL_CALLS else None
+        if library is None and not isinstance(action, ListStudiesCall):
+            action = None
         match action:
             case SearchCall(query, keywords):
                 write(Searching(query))
@@ -289,23 +303,34 @@ async def run_tools(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
                     result = _describe_reading(document, start, len(chunks), can_continue)
                     if chunks:
                         result += "\n" + _add_new_chunks(found, chunks, forgotten, is_reading=True)
-            case CreateCall(kind, numbers, language) if create_study:
+            case CreateCall(kind, numbers, language, make_another) if studies:
                 chosen = _choose_documents(await library.list_documents(), numbers)
                 if created:
                     result = "Error: only one can be created for each question."
                 elif not chosen:
                     result = "Error: there are no documents with these numbers."
                 else:
-                    write(Creating(_list_some([document.filename for document in chosen])))
+                    write(Creating(list_some([document.filename for document in chosen])))
                     details = {"kind": kind, "documents": len(chosen)}
                     with trace_step("create_study", "tool", metadata=details):
                         try:
                             ids = [document.id for document in chosen]
-                            artifact_id = str(await create_study(kind, ids, language))
-                            created, result = True, _STUDY_STARTED
+                            study, is_new = await studies.create(kind, ids, language, make_another)
                         except StudyRefused as exc:
-                            artifact_id, result = None, f"Error: {exc}"
-                    write(StepResult(len(chosen), artifact_id=artifact_id))
+                            result = f"Error: {exc}"
+                            write(StepResult(len(chosen)))
+                        else:
+                            # Also if it is not new: then only the user can ask for another one.
+                            created = True
+                            result = _describe_creation(study, is_new)
+                            write(StepResult(len(chosen), artifact_id=str(study.id), is_new=is_new))
+            case ListStudiesCall() if studies:
+                write(CheckingStudies())
+                with trace_step("list_studies", "tool") as step:
+                    recent, total = await studies.list_recent()
+                    step.update(metadata={"studies": total})
+                write(StepResult(total))
+                result = describe_studies(recent, total)
             case None if used > _MAX_TOOL_CALLS:
                 result = "Error: tool limit reached. Answer with what you have."
             case _:
@@ -334,17 +359,27 @@ def _choose_documents(
     return [documents[number - 1] for number in dict.fromkeys(numbers)] or documents
 
 
-def _list_some(filenames: list[str]) -> str:
-    rest = len(filenames) - _MAX_NAMES
-    return ", ".join([*filenames[:_MAX_NAMES], *([f"+{rest}"] if rest > 0 else [])])
+def _describe_creation(study: Study, is_new: bool) -> str:
+    if is_new:
+        return _STUDY_STARTED
+    text = _STUDY_EXISTS if study.status == "done" else _STUDY_RUNNING
+    return f"{text} {describe_study(study)}"
 
 
 def _list_passages(chunks: list[RetrievedChunk]) -> list[dict]:
     return [{"filename": chunk.filename, "content": chunk.content} for chunk in chunks]
 
 
+def _list_tools(context: AgentContext) -> list[dict]:
+    tools = [*LIBRARY_TOOLS] if context.library else []
+    if context.studies:
+        # Creating needs documents, but everyone may ask what there is.
+        tools += [STUDY_TOOL, LIST_STUDIES_TOOL] if context.library else [LIST_STUDIES_TOOL]
+    return tools
+
+
 def _may_use_tools(state: AgentState, runtime: Runtime[AgentContext]) -> bool:
-    return runtime.context.library is not None and state["used"] < _MAX_TOOL_CALLS
+    return bool(_list_tools(runtime.context)) and state["used"] < _MAX_TOOL_CALLS
 
 
 def build_graph(checkpointer: BaseCheckpointSaver | None = None):
@@ -366,11 +401,20 @@ async def run_chat_agent(
     *,
     checkpointer: BaseCheckpointSaver | None = None,
     session_id: UUID | None = None,
-    create_study: CreateStudy | None = None,
+    studies: Studies | None = None,
 ) -> AsyncIterator[
-    Recalling | Thinking | Searching | Listing | Reading | Creating | StepResult | Token | Answer
+    Recalling
+    | Thinking
+    | Searching
+    | Listing
+    | Reading
+    | Creating
+    | CheckingStudies
+    | StepResult
+    | Token
+    | Answer
 ]:
-    """Yield progress while working, then one Answer. Without a library, there are no tools.
+    """Yield progress while working, then one Answer. Without a library, it cannot look things up.
 
     With a checkpointer, the agent remembers what it found earlier in the same session.
     """
@@ -390,7 +434,7 @@ async def run_chat_agent(
     steps = build_graph(checkpointer).astream(
         state,
         {"configurable": {"thread_id": str(session_id)}},
-        context=AgentContext(library, create_study),
+        context=AgentContext(library, studies),
         stream_mode=["custom", "values"],
         durability="exit" if checkpointer else None,  # Save once, at the end
     )
@@ -415,21 +459,33 @@ async def run_chat_agent(
 def build_messages(
     question: str, history: list[dict], system_prompt: str = SYSTEM_PROMPT
 ) -> list[dict]:
+    """`study` in a message of the history says what was created for that answer.
+
+    The model sees it as the result of a tool call. From its own text alone, it does not believe
+    that it has created something, and does it again.
+    """
     recent = history[-_MAX_HISTORY_MESSAGES:]
     # Models expect the conversation to open with the user.
     while recent and recent[0]["role"] != "user":
         recent = recent[1:]
     # The numbers start again with every question, so old ones would point to the wrong passage.
-    recent = [
-        message | {"content": remove_citations(message["content"])}
-        if message["role"] == "assistant"
-        else message
-        for message in recent
-    ]
+    messages = [{"role": "system", "content": system_prompt}]
+    for number, message in enumerate(recent):
+        role, content = message["role"], message["content"]
+        if study := message.get("study"):
+            messages += _replay_call(f"study_{number}", "list_studies", {}, study)
+        content = remove_citations(content) if role == "assistant" else content
+        messages.append({"role": role, "content": content})
+    return [*messages, {"role": "user", "content": question}]
+
+
+def _replay_call(call_id: str, name: str, arguments: dict, result: str) -> list[dict]:
+    """A tool call with its result, as if the model had just made it."""
+    function = {"name": name, "arguments": json.dumps(arguments)}
+    call = {"id": call_id, "type": "function", "function": function}
     return [
-        {"role": "system", "content": system_prompt},
-        *recent,
-        {"role": "user", "content": question},
+        {"role": "assistant", "content": None, "tool_calls": [call]},
+        {"role": "tool", "tool_call_id": call_id, "content": result},
     ]
 
 

@@ -84,7 +84,7 @@ export default function TopBar() {
           href="/"
           className="flex items-center gap-2 text-base font-bold text-on-surface tracking-tight hover:text-primary transition-colors shrink-0"
         >
-          <Image src="/notebooklm.png" alt="" width={28} height={28} className="rounded" priority />
+          <Image src="/citemate.png" alt="" width={32} height={32} priority />
           <span className="hidden sm:inline">{t("appTitle")}</span>
         </Link>
 

@@ -34,9 +34,12 @@ async def create_artifact(
         raise InvalidInput(f"Invalid input: {', '.join(sorted(fields))}") from exc
 
     artifacts = ArtifactRepository(session)
-    filenames = await artifacts.list_ready_filenames(workspace.id, options.document_ids)
-    if not filenames:
+    documents = await artifacts.list_ready_documents(workspace.id, options.document_ids)
+    if not documents:
         raise NoDocuments
+    # Always a list, so that later it is clear which documents "all" were.
+    options = options.model_copy(update={"document_ids": list(documents)})
+    filenames = list(documents.values())
     # Until the skill has found a better one.
     title = filenames[0] if len(filenames) == 1 else workspace.name
     artifact = await artifacts.add(workspace.id, kind, title, options.model_dump(mode="json"))

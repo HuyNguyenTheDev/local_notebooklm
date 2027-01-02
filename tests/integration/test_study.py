@@ -1,4 +1,6 @@
+import json
 from datetime import timedelta
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -359,21 +361,26 @@ def test_a_trace_has_no_text_of_the_documents(client, workspace, documents, mind
 
 @pytest.fixture
 def asks_for_mindmap(monkeypatch):
-    """A model that starts a mind map of the first document. Returns what the tool told it."""
-    results = []
+    """A model that starts a mind map of the first document, whatever the question is.
+
+    Keeps the messages that it gets for each question, and what the tool tells it.
+    """
+    model = SimpleNamespace(
+        arguments={"kind": "mindmap", "documents": [1], "language": "en"}, questions=[], results=[]
+    )
 
     async def stream_message(messages, tools, *, allow_tools):
         record("chat", {"prompt_tokens": 100, "completion_tokens": 20, "cost": 0.001})
         if messages[-1]["role"] == "tool":
-            results.append(messages[-1]["content"])
+            model.results.append(messages[-1]["content"])
             yield {"role": "assistant", "content": "Started."}
             return
-        arguments = '{"kind": "mindmap", "documents": [1], "language": "en"}'
-        function = {"name": "create_study", "arguments": arguments}
+        model.questions.append(messages)
+        function = {"name": "create_study", "arguments": json.dumps(model.arguments)}
         yield {"role": "assistant", "tool_calls": [{"id": "call", "function": function}]}
 
     monkeypatch.setattr("backend.ai.agents.chat.stream_message", stream_message)
-    return results
+    return model
 
 
 def last_step(client, workspace, session_id):
@@ -405,9 +412,105 @@ def test_the_chat_cannot_create_when_the_budget_is_used_up_in_between(
     async def no_money(*_args):
         return Budget(limit_usd=1, spent_usd=1)
 
-    monkeypatch.setattr("backend.modules.chat.service.load_budget", no_money)
+    monkeypatch.setattr("backend.modules.chat.studies.load_budget", no_money)
     events = ask(client, workspace, "Make a mind map")
 
     assert client.get(f"{workspace}/artifacts").json() == []
     assert last_step(client, workspace, events[0]["session_id"])["artifact_id"] is None
-    assert "budget" in asks_for_mindmap[0]
+    assert "budget" in asks_for_mindmap.results[0]
+
+
+@pytest.fixture
+def ask_for_dogs(client, workspace, documents, asks_for_mindmap):
+    """Ask in one session. Returns the step of the mind map, and what the tool told the model."""
+    session = {}
+
+    def send(**arguments):
+        asks_for_mindmap.arguments |= arguments
+        body = {"document_ids": [documents[1]["id"]]} | session
+        events = ask(client, workspace, "How is it going?", **body)
+        session["session_id"] = events[0]["session_id"]
+        return last_step(client, workspace, session["session_id"]), asks_for_mindmap.results[-1]
+
+    return send
+
+
+def count_mindmaps(client, workspace):
+    return len(client.get(f"{workspace}/artifacts").json())
+
+
+def test_the_chat_does_not_create_the_same_mind_map_twice(
+    client, workspace, mindmap_calls, ask_for_dogs
+):
+    first, _ = ask_for_dogs()
+    second, result = ask_for_dogs()
+
+    assert count_mindmaps(client, workspace) == 1
+    assert "already exists" in result
+    assert (first["is_new"], second["is_new"]) == (True, False)
+    assert first["artifact_id"] == second["artifact_id"]  # So the user can open it from there too
+
+    assert ask_for_dogs(make_another=True)[0]["is_new"]
+    assert ask_for_dogs(language="vi", make_another=False)[0]["is_new"]
+    assert count_mindmaps(client, workspace) == 3
+
+
+def test_a_mind_map_from_the_study_tab_counts_too(
+    client, workspace, documents, mindmap_calls, asks_for_mindmap
+):
+    body = {"kind": "mindmap", "input": {"language": "en"}}  # Of all documents
+    artifact = client.post(f"{workspace}/artifacts", json=body).json()
+    asks_for_mindmap.arguments["documents"] = []
+
+    events = ask(client, workspace, "Make a mind map")
+
+    step = last_step(client, workspace, events[0]["session_id"])
+    assert (step["artifact_id"], step["is_new"]) == (artifact["id"], False)
+    assert count_mindmaps(client, workspace) == 1
+
+
+def test_the_chat_never_starts_a_second_one_while_the_first_is_waiting(
+    client, workspace, queue_is_down, ask_for_dogs
+):
+    ask_for_dogs()
+    step, result = ask_for_dogs(make_another=True)
+
+    assert not step["is_new"] and "already on its way" in result
+    assert count_mindmaps(client, workspace) == 1
+
+
+def test_the_chat_starts_a_failed_mind_map_again(
+    client, workspace, documents, mindmap_calls, ask_for_dogs, run
+):
+    first, _ = ask_for_dogs()
+
+    async def fail():
+        async with open_session() as session, session.begin():
+            await session.execute(update(Artifact).values(status="failed"))
+
+    run(fail)
+    second, result = ask_for_dogs()
+
+    assert result.startswith("Started.") and second["is_new"]
+    assert first["artifact_id"] == second["artifact_id"]
+    assert status(client, f"{workspace}/artifacts/{first['artifact_id']}")[0] == "done"
+
+
+def test_the_model_knows_what_has_become_of_its_mind_map(
+    client, workspace, mindmap_calls, ask_for_dogs, asks_for_mindmap
+):
+    step, _ = ask_for_dogs()
+    ask_for_dogs()
+    client.delete(f"{workspace}/artifacts/{step['artifact_id']}")
+    ask_for_dogs()
+
+    _, after_done, after_delete = asks_for_mindmap.questions
+    notes = [
+        [m["content"] for m in messages if m["role"] == "tool" and "above" in m["content"]]
+        for messages in (after_done, after_delete)
+    ]
+    assert len(notes[0]) == 1 and len(notes[1]) == 2
+    assert notes[0][0].startswith("You created this") and notes[0][0].endswith(": done")
+    assert notes[1][0].endswith("of dogs.md: deleted by the user")
+    assert notes[1][1].startswith("This already existed")
+    assert count_mindmaps(client, workspace) == 1  # Nothing stands in the way of a new one

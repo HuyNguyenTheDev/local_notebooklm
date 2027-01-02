@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="frontend/public/notebooklm.png" alt="CiteMate logo" width="110">
+<img src="frontend/public/citemate.png" alt="CiteMate logo" width="110">
 
 # CiteMate
 

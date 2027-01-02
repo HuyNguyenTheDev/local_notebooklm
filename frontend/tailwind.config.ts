@@ -115,6 +115,10 @@ const config: Config = {
           "0%": { opacity: "0", transform: "translateX(-10px)" },
           "100%": { opacity: "1", transform: "translateX(0)" },
         },
+        sheen: {
+          "0%": { transform: "translateX(-100%)" },
+          "100%": { transform: "translateX(100%)" },
+        },
         pulse: {
           "0%, 100%": { opacity: "1" },
           "50%": { opacity: "0.5" },
@@ -124,6 +128,7 @@ const config: Config = {
         rise: "rise 420ms ease-out both",
         fadeIn: "fadeIn 300ms ease-in-out",
         slideIn: "slideIn 350ms ease-out",
+        sheen: "sheen 1.8s linear infinite",
         pulse: "pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite",
       },
     },

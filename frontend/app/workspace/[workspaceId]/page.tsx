@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { use, useCallback, useEffect, useState } from "react";
 
@@ -371,15 +372,10 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
         <button
           type="button"
           onClick={() => setActiveView("chat")}
-          className="fixed bottom-8 right-8 w-14 h-14 rounded-2xl bg-primary text-on-primary shadow-2xl flex items-center justify-center hover:scale-105 active:scale-95 transition-transform z-40"
+          className="fixed bottom-8 right-8 w-14 h-14 rounded-2xl bg-primary-container shadow-2xl flex items-center justify-center hover:scale-105 active:scale-95 transition-transform z-40"
           aria-label={t("openChat")}
         >
-          <span
-            className="material-symbols-outlined text-[28px]"
-            style={{ fontVariationSettings: "'FILL' 1" }}
-          >
-            smart_toy
-          </span>
+          <Image src="/citemate.png" alt="" width={44} height={44} />
         </button>
       )}
     </div>
