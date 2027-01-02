@@ -115,7 +115,7 @@ Mục "Các bước" mở trong lúc AI làm việc và tự đóng khi câu tr�
 
 ### Trích dẫn
 
-1. Mỗi đoạn đưa cho AI có một mã, kèm tên file và trang: `[c1] (file.pdf, pages 4-8): ...`. AI chỉ chép lại mã, nên không thể bịa tên file hay số trang.
+1. Mỗi đoạn đưa cho AI có một mã, kèm tên file, trang và tên mục: `[c1] (file.pdf, pages 4-8, section: Chương 2 > Điều 5): ...`. AI chỉ chép lại mã, nên không thể bịa tên file hay số trang.
 2. `citations.py` bỏ những mã không có đoạn tương ứng.
 3. `cN` là đoạn thứ N trong cột `messages.source_chunks`, nên không cần bảng riêng.
 4. Giao diện đổi `[c1]` thành số 1. Rê chuột hoặc bấm vào thì hiện đoạn nguồn. File TXT và MD không có trang nên hiện số thứ tự đoạn.

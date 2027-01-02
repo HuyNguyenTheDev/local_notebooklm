@@ -46,6 +46,7 @@ class ChunkRecord(BaseModel):
     id: UUID
     chunk_index: int
     content: str
+    heading: str | None
     page_start: int | None
     page_end: int | None
     token_count: int | None

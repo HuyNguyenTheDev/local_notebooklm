@@ -58,8 +58,7 @@ class Settings(BaseSettings):
 
     pdf_parse_api_url: str = ""
 
-    chunk_size: int = 1024
-    chunk_overlap: int = 128
+    chunk_size: int = 1024  # In characters
 
     @model_validator(mode="after")
     def _reject_development_secret(self) -> Self:

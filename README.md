@@ -61,7 +61,7 @@ The assistant remembers the passages it found last, even after a restart, so a f
 
 ### Search with a measured quality
 
-Qdrant searches by meaning and by exact words at once. Its first five results contain [99% of the right pages](docs/phases/phase-3-qdrant-search.md#kết-quả-đo) for 50 test questions.
+Qdrant searches by meaning and by exact words at once. Its first five results contain [98% of the right pages](docs/phases/phase-3-qdrant-search.md#kết-quả-đo) for 65 test questions.
 
 </td>
 </tr>
@@ -89,7 +89,7 @@ See the tokens and the real cost of every run, set a spending limit per user, an
 **Documents**
 
 - `.pdf`, `.txt` and `.md`, several at a time, up to 50 MB and 1,000 PDF pages per file. Use **Add Source**, or drop the files on the Knowledge Base panel.
-- View the content, view the chunks with PDF page numbers, rename, delete, and retry failed files.
+- View the content, view the chunks with their headings and PDF page numbers, rename, delete, and retry failed files.
 - Files that cannot be read show the reason, such as a password or no text.
 
 **Chat**
@@ -213,7 +213,7 @@ PostgreSQL records the state of every document; Redis only tells the worker that
 | File storage | Cloudflare R2, through `boto3` |
 | Background jobs | Redis, `taskiq` (worker and scheduler) |
 | Document parsing | `pypdf`, TXT/Markdown parser, optional external PDF parser API |
-| Chunking | `langchain-text-splitters` |
+| Chunking | Own code that follows the sections of a document |
 | Chat agent | LangGraph, with its Postgres checkpointer as memory |
 | Search | Qdrant: vector search, BM25, and both merged with reciprocal rank fusion |
 | AI models | [OpenRouter](https://openrouter.ai) for chat and embeddings |

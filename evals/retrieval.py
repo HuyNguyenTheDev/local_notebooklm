@@ -23,7 +23,7 @@ from uuid import UUID, uuid4
 from testcontainers.core.container import DockerContainer
 from testcontainers.core.wait_strategies import HttpWaitStrategy
 
-from backend.ai.rag.chunking import split_pages
+from backend.ai.rag.chunking import searchable_text, split_pages
 from backend.ai.rag.retrieval import RetrievedChunk
 from backend.core.config import get_settings
 from backend.infra import qdrant
@@ -53,7 +53,7 @@ def load_documents() -> dict[str, list[str]]:
     """Return the pages of every document."""
     documents = {
         path.name: path.read_text(encoding="utf-8").split("\n=== page ===\n")
-        for path in sorted((ROOT / "corpus").glob("*.md"))
+        for path in sorted((ROOT / "corpus").iterdir())
     }
     documents[NOISE.name] = [NOISE.read_text(encoding="utf-8")]
     return documents
@@ -74,11 +74,12 @@ async def index_documents() -> dict[UUID, RetrievedChunk]:
     indexed: dict[UUID, RetrievedChunk] = {}
     collection = await qdrant.create_collection()
     for name, text in load_documents().items():
-        chunks = split_pages(text)
-        embeddings, _ = await embed_texts([chunk.content for chunk in chunks])
+        chunks = split_pages(text, markdown=name.endswith(".md"))
+        texts = [searchable_text(chunk.heading, chunk.content) for chunk in chunks]
+        embeddings, _ = await embed_texts(texts)
         entries = []
         for index, (chunk, embedding) in enumerate(zip(chunks, embeddings, strict=True)):
-            entry = qdrant.IndexEntry(uuid4(), chunk.content, embedding)
+            entry = qdrant.IndexEntry(uuid4(), texts[index], embedding)
             entries.append(entry)
             indexed[entry.chunk_id] = RetrievedChunk(
                 entry.chunk_id, chunk.content, name, index, chunk.page_start, chunk.page_end

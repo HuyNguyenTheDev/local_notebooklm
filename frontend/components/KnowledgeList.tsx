@@ -370,6 +370,11 @@ export default function KnowledgeList({
                           {chunk.token_count ?? 0} tokens
                         </span>
                       </div>
+                      {chunk.heading && (
+                        <p className="text-xs font-semibold text-on-surface-variant mb-2 break-words">
+                          {chunk.heading}
+                        </p>
+                      )}
                       <pre className="text-xs text-on-surface whitespace-pre-wrap leading-relaxed">
 {chunk.content}
                       </pre>
