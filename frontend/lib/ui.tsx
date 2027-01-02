@@ -165,7 +165,7 @@ const translations: Record<Language, Dict> = {
     // Chat
     chatTitle: "Tommy",
     chatHint: "Ask questions based on your workspace documents.",
-    chatPlaceholder: "Ask about your documents...",
+    chatPlaceholder: "Ask a question or create something",
     send: "Send",
     stepsTitle: "Steps",
     stepPending: "Thinking...",
@@ -414,7 +414,7 @@ const translations: Record<Language, Dict> = {
     // Chat
     chatTitle: "Tommy",
     chatHint: "Đặt câu hỏi dựa trên tài liệu của không gian này.",
-    chatPlaceholder: "Nhập câu hỏi từ tài liệu...",
+    chatPlaceholder: "Đặt câu hỏi hoặc tạo nội dung",
     send: "Gửi",
     stepsTitle: "Các bước",
     stepPending: "Đang suy nghĩ...",

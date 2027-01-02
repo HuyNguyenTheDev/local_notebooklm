@@ -693,7 +693,8 @@ Flashcard và tóm tắt tài liệu dài để sau nhóm E.
 - Mỗi phần gồm các đoạn liền nhau, tối đa 4.000 token.
 - **Mindmap đọc hết mọi đoạn.** Trên 200.000 token thì các phần dài hơn, để số phần vẫn khoảng 50. Một phần không bao giờ quá 40.000 token, vì Haiku 5.5 tính giá gấp 5 cho request từ 100.000 token, và với tiếng Việt thì nó đếm gấp khoảng 2,3 lần số token đã lưu.
 - Nhiều tài liệu ngắn thì dùng chung một phần, để gọi AI ít lần hơn.
-- Quiz có một phần cho mỗi 2 câu hỏi.
+- Quiz cần một phần cho mỗi 2 câu hỏi. Code chia tài liệu thành từng ấy khoảng đều nhau rồi chọn ngẫu nhiên một phần trong mỗi khoảng. Nhờ vậy câu hỏi trải từ đầu đến cuối, và tạo thêm một bộ từ cùng tài liệu thì ra câu khác. Phần của quiz luôn tối đa 4.000 token, để tài liệu dài không làm quiz đắt lên.
+- Tài liệu ngắn có ít phần hơn số cần thì mỗi phần viết nhiều câu hơn.
 - Quiz không đọc hết, nên kết quả ghi "đã đọc X trên Y đoạn".
 
 **Mindmap** dùng map-reduce: xử lý từng phần rồi gộp lại.
@@ -719,14 +720,26 @@ Cây gọn nhờ đóng mở nhánh, không phải nhờ bỏ bớt ý: lúc đ�
 **Quiz**
 
 ```txt
-chia phần ─┬► viết 2 câu cho phần 1 ─► kiểm tra ─┐
-           ├► viết 2 câu cho phần 2 ─► kiểm tra ─┼► bỏ trùng ─► lưu
-           └► viết 2 câu cho phần N ─► kiểm tra ─┘
+chọn phần ─┬► viết câu hỏi cho phần 1 ─┐
+           ├► viết câu hỏi cho phần 2 ─┼► kiểm tra ─► đủ câu ─► lưu
+           └► viết câu hỏi cho phần N ─┘      │
+                        ▲                     │
+                        └── viết bù một lần ◄─┘ thiếu câu
 ```
 
-- **Kiểm tra bằng code:** đủ 4 lựa chọn khác nhau, đáp án hợp lệ, có nguồn thật. Câu hỏng thì viết lại một lần.
-- **Code xáo trộn các lựa chọn,** vì AI hay đặt đáp án đúng ở cùng một vị trí.
+- **Kiểm tra bằng code:** đủ 4 lựa chọn khác nhau, có nguồn thật, không trùng câu khác. Kiểm tra sau khi mọi phần đã viết xong, nên phát hiện được câu trùng giữa hai phần.
+- **Viết bù:** câu hỏng hoặc trùng thì bỏ. Phần đó viết lại đúng số câu thiếu, kèm danh sách câu đã có để không lặp. Chỉ viết bù một lần.
+- **AI viết đáp án đúng và 3 đáp án sai thành hai trường riêng,** không ghi số thứ tự của đáp án đúng. Code ghép lại rồi xáo trộn. Nhờ vậy AI không chỉ nhầm số, và đáp án đúng không nằm mãi ở một vị trí.
 - Chỉ được 8 trên 10 câu thì vẫn lưu và báo "8/10". Không được câu nào thì báo lỗi.
+- Tên của bộ câu hỏi lấy từ tên tài liệu, không gọi AI.
+
+| Độ khó | Câu hỏi yêu cầu gì |
+|---|---|
+| Dễ | Nhớ một điều được nói thẳng trong tài liệu |
+| Vừa | Hiểu và phân biệt những điều dễ nhầm với nhau |
+| Khó | Áp dụng vào một tình huống, hoặc nối nhiều đoạn với nhau |
+
+**Prompt của quiz** yêu cầu: hỏi điều đáng nhớ, không hỏi chi tiết vụn vặt. Đọc riêng câu hỏi vẫn hiểu, không viết "theo đoạn trên". Đáp án sai phải hợp lý, dài gần bằng đáp án đúng và chắc chắn sai theo tài liệu. Không dùng "tất cả các đáp án trên", và giải thích không nhắc tới A, B, C, D, vì code sẽ xáo trộn.
 
 **Schema AI phải trả về**
 
@@ -753,11 +766,11 @@ class Branch(BaseModel):
 
 
 class Question(BaseModel):
-    prompt: str
-    options: list[str]  # 4 lựa chọn
-    correct_index: int  # 0 đến 3
+    evidence: list[int]  # viết trước, như Idea
+    question: str
+    correct: str
+    wrong: list[str]  # 3 đáp án sai
     explanation: str
-    evidence: list[int]
 ```
 
 Thêm hàm `complete(messages, schema)` vào `infra/llm.py`, dùng `response_format` của OpenRouter. Model hiện tại có hỗ trợ. Schema chỉ bảo đảm đúng **dạng**, nên code vẫn phải kiểm tra nội dung.
@@ -773,7 +786,7 @@ LangGraph chạy các phần song song, tối đa 4 phần cùng lúc. Không d�
 | Bảng | Cột chính |
 |---|---|
 | `artifacts` | `workspace_id`, `kind`, `title`, `status`, `progress`, `input`, `output`, `error_code`, `attempts`, `next_check_at` |
-| `quiz_attempts` | `artifact_id`, `answers` (câu số mấy, chọn gì), `created_at` |
+| `quiz_attempts` | `artifact_id`, `questions` (những câu có trong lần làm này), `answers` (câu số mấy, chọn gì), `created_at` |
 
 - `status` là `pending`, `processing`, `done` hoặc `failed`. `progress` giữ bước đang chạy và số phần đã xong.
 - `output` chỉ lưu **ID của đoạn nguồn**, như tin nhắn chat. Nội dung được đọc từ bảng `chunks` khi hiển thị. Xóa tài liệu thì đoạn nguồn cũng mất, và giao diện ghi rõ "tài liệu đã bị xóa".
@@ -786,10 +799,11 @@ LangGraph chạy các phần song song, tối đa 4 phần cùng lúc. Không d�
 | `/artifacts` | GET | Danh sách và trạng thái |
 | `/artifacts/{id}` | GET, DELETE | Nội dung, xóa |
 | `/artifacts/{id}/retry` | POST | Chạy lại skill bị lỗi |
-| `/artifacts/{id}/attempts` | POST | Bắt đầu một lần làm quiz |
+| `/artifacts/{id}/attempts` | POST | Bắt đầu một lần làm quiz: cả bộ, hoặc chỉ những câu được gửi lên ("Làm lại câu sai") |
+| `/artifacts/{id}/attempts/latest` | GET | Lần làm gần nhất, để tải lại trang vẫn làm tiếp được |
 | `/artifacts/{id}/attempts/{attempt_id}/answers` | POST | Gửi một lựa chọn, nhận đúng hay sai, giải thích và nguồn |
 
-Bốn dòng đầu dùng chung cho mọi skill. Hai dòng cuối chỉ của quiz.
+Bốn dòng đầu dùng chung cho mọi skill. Ba dòng cuối chỉ của quiz.
 
 **Khai báo skill** là một `dict` trong `modules/study/skills.py`, nên thêm skill không phải sửa endpoint hay job:
 
@@ -805,7 +819,9 @@ class Skill:
 SKILLS = {"mindmap": Skill(...), "quiz": Skill(...)}
 ```
 
-**Giữ kín đáp án:** `show` của quiz chỉ trả câu hỏi và lựa chọn. Server lưu lựa chọn của người học **trước**, rồi mới trả đáp án của riêng câu đó. Gửi lại câu đã làm thì nhận kết quả cũ, không đổi được.
+**Giữ kín đáp án:** `show` của quiz chỉ trả câu hỏi và lựa chọn. Đoạn nguồn cũng giấu, vì đọc nguồn là biết đáp án. Server lưu lựa chọn của người học **trước**, rồi mới trả đáp án, giải thích và nguồn của riêng câu đó. Việc lưu là một lệnh SQL chỉ ghi khi câu đó chưa có lựa chọn, nên bấm hai lần hay gửi lại đều nhận kết quả cũ. Điểm không lưu riêng mà tính từ các lựa chọn.
+
+**Danh sách "Đã tạo"** trả thêm `input`, để quiz hiện được số câu và độ khó.
 
 **Job** đi theo cách của việc xử lý tài liệu: worker nhận việc, báo còn sống mỗi 30 giây, lỗi tạm thời thì thử lại tối đa 2 lần, và job dọn dẹp mỗi phút tìm những việc bị bỏ dở. Xóa mindmap khi đang tạo thì worker dừng sớm, không gọi AI tiếp.
 
@@ -821,12 +837,14 @@ Tab **Học tập** nằm cạnh Hỏi đáp và Nguồn tài liệu. Cột trá
 
 | Màn hình | Cách hoạt động |
 |---|---|
-| Tạo mới | Chọn Mindmap hoặc Trắc nghiệm. Chưa có quiz thì chỉ có nút tạo mindmap. Quiz có thêm số câu (5, 10, 15) và độ khó |
-| Đang tạo | Hỏi trạng thái mỗi 2 giây, hiện từng bước và số phần đã xong |
+| Tạo mới | Hai thẻ cùng kiểu đứng cạnh nhau: **Tổng hợp sơ đồ tư duy** và **Tạo bộ trắc nghiệm ôn tập**. Màn hình hẹp thì xếp dọc. Mỗi thẻ tự chọn tài liệu và ngôn ngữ. Thẻ trắc nghiệm có thêm số câu (5, 10, 20, mặc định 10) và độ khó (Dễ, Vừa, Khó, mặc định Vừa) |
+| Đang tạo | Hỏi trạng thái mỗi 2 giây, hiện từng bước và số phần đã xong. Quiz dùng animation "Tommy ra đề": Tommy đọc tài liệu, thẻ câu hỏi bay từ sách ra 6 ô cố định, lúc kiểm tra thì từng thẻ được đánh dấu. Dùng cho cả tab Học tập và thẻ trong chat |
 | Mindmap | Lúc đầu chỉ mở tầng nhánh. Mở, đóng nhánh, phóng to, kéo, tải ảnh PNG. Bấm vào ý thì nguồn hiện ở cột phải, kéo được rộng hẹp |
 | Làm quiz | Bấm đáp án là chấm ngay, hiện giải thích và đoạn nguồn. Ô số cho biết câu đúng, sai, chưa làm |
-| Kết quả | Điểm, xem riêng câu sai, làm lại |
+| Kết quả | Điểm, số đoạn đã đọc, xem riêng câu sai, làm lại câu sai hoặc cả bộ |
 
+- **Tên gọi:** giao diện tiếng Việt ghi "sơ đồ tư duy" và "trắc nghiệm", tiếng Anh ghi "mind map" và "quiz".
+- **Phím tắt khi làm quiz:** A–D hoặc 1–4 để chọn đáp án.
 - Nút **"Hỏi AI về ý này"** sang tab Hỏi đáp với câu viết sẵn. Người dùng tự bấm gửi, nên không tốn tiền ngoài ý muốn.
 - Sang tab khác rồi quay lại thì các nhánh đang mở vẫn giữ nguyên.
 - **Tự vẽ cây** bằng SVG và nút HTML, cách tính vị trí nằm trong `lib/mindmap.ts`. Ảnh PNG dùng chung cách tính này nên giống hệt màn hình. Cây chỉ có 4 cột nên cách tính vị trí ngắn. Thư viện như React Flow mạnh hơn mức cần và làm trang nặng thêm.
@@ -844,7 +862,7 @@ Agent hiểu người dùng muốn gì, workflow làm việc đó. Agent có th�
 
 Các tool cũ chỉ đọc dữ liệu. Đây là tool đầu tiên tạo ra thứ mới và tốn tiền, nên code phải giới hạn, không chỉ dựa vào prompt:
 
-- **Không tạo trùng.** Trước khi tạo, `WorkspaceStudies.create` tìm mindmap có đúng cùng bộ tài liệu và cùng ngôn ngữ, kể cả cái tạo từ tab Học tập. Đang tạo thì không bao giờ tạo thêm. Đã xong thì đưa lại cái cũ, trừ khi người dùng nói rõ muốn thêm cái mới. Thất bại thì chạy lại chính nó. Nút tạo ở tab Học tập không bị chặn.
+- **Không tạo trùng.** Trước khi tạo, `WorkspaceStudies.create` tìm mindmap có đúng cùng bộ tài liệu và cùng ngôn ngữ, kể cả cái tạo từ tab Học tập. Đang tạo thì không bao giờ tạo thêm. Đã xong thì đưa lại cái cũ, trừ khi người dùng nói rõ muốn thêm cái mới. Thất bại thì chạy lại chính nó. Nút tạo ở tab Học tập không bị chặn. Với quiz, "giống nhau" tính cả số câu và độ khó.
 - Mỗi câu hỏi chỉ tạo được một kết quả, và không có tool xóa. Lệnh giấu trong tài liệu vì vậy không gây hại lớn.
 - Kiểm tra hạn mức ngay trước khi tạo, dù đã kiểm tra lúc nhận câu hỏi.
 - Agent không đọc được đáp án của quiz, để không lỡ nói ra trong chat.
@@ -884,7 +902,8 @@ evals/quiz.py, evals/mindmap.py      # mới, nhóm E
 | Mindmap từ 40.000 token (khoảng 170 đoạn) | Khoảng 0,015 USD |
 | Mindmap từ 200.000 token (khoảng 850 đoạn) | Khoảng 0,06 USD |
 | Mindmap từ 1 triệu token (khoảng 4.300 đoạn) | Khoảng 0,25 USD |
-| Quiz 10 câu | Khoảng 0,005 USD |
+| Quiz 10 câu (đọc 5 phần) | Khoảng 0,007 USD |
+| Quiz 20 câu (đọc 10 phần) | Khoảng 0,014 USD |
 | Một lượt eval của nhóm E | Khoảng 0,05 USD |
 
 ### Xong khi

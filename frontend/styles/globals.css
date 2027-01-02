@@ -215,4 +215,29 @@ body {
     font-size: 15.5px;
     line-height: 1.65;
   }
+
+  /* The title of something that folds out. Its arrow comes after the words: "Steps (4) >". */
+  .fold-title {
+    list-style: none;
+  }
+
+  .fold-title::-webkit-details-marker {
+    display: none;
+  }
+
+  .fold-title::after {
+    content: "";
+    display: inline-block;
+    width: 0.45em;
+    height: 0.45em;
+    margin-left: 0.6em;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-0.08em) rotate(-45deg);
+    transition: transform 0.2s;
+  }
+
+  details[open] > .fold-title::after {
+    transform: translateY(-0.2em) rotate(45deg);
+  }
 }

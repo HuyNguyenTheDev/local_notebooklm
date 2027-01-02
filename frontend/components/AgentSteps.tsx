@@ -28,7 +28,7 @@ export default function AgentSteps({ steps, isWorking }: AgentStepsProps) {
   return (
     // Closes by itself when the answer starts. After that it only moves when the user clicks it.
     <details open={isWorking} className="mb-3 text-xs text-on-surface-variant">
-      <summary className="cursor-pointer text-xs font-semibold hover:text-primary">
+      <summary className="fold-title cursor-pointer text-xs font-semibold hover:text-primary">
         {t("stepsTitle")} ({steps.length})
       </summary>
       <ol className="mt-2 space-y-2 border-l-2 border-outline-variant pl-3">
