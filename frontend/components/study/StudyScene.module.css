@@ -1,12 +1,13 @@
 /*
  * Moves StudyScene.tsx. The endless movements change only `transform` and `opacity`, which are cheap
- * to draw. `data-step`: 0 dividing, 1 reading, 2 arranging, 3 ready.
+ * to draw. `data-step`: 0 dividing, 1 reading or writing, 2 arranging or checking, 3 ready.
  */
 .owl,
 .pile,
 .page,
 .branch,
-.idea {
+.piece,
+.tick {
   transform-box: fill-box;
   transform-origin: center;
 }
@@ -41,10 +42,10 @@
   animation: fly 2.1s calc(var(--i) * -700ms) linear infinite;
 }
 
-/* An idea that flies from the book to its place */
-.idea {
+/* An idea or a question that flies from the book to its place */
+.piece {
   opacity: 0;
-  transform: translate(-148px, var(--drop)) scale(0.25) rotate(-14deg);
+  transform: translate(var(--x), var(--y)) scale(0.25) rotate(-14deg);
 }
 
 .found {
@@ -82,6 +83,19 @@
   transition: stroke-dashoffset 500ms var(--wait) ease-out, opacity 50ms var(--wait);
 }
 
+/* A question that is fine */
+.tick {
+  opacity: 0;
+  transform: scale(0.2);
+}
+
+.scene[data-step="2"] .tick,
+.scene[data-step="3"] .tick {
+  opacity: 1;
+  transform: none;
+  transition: transform 400ms var(--wait) cubic-bezier(0.3, 1.9, 0.5, 1), opacity 150ms var(--wait);
+}
+
 /* A point of light that runs from the root to an idea */
 .spark {
   fill: none;
@@ -92,7 +106,7 @@
   animation: run 1.5s var(--wait) ease-in-out infinite;
 }
 
-/* Closes the picture in the chat when the mind map is ready, after Tommy has jumped */
+/* Closes the picture in the chat when everything is ready, after Tommy has jumped */
 .fold {
   display: grid;
   grid-template-rows: 1fr;

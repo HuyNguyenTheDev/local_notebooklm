@@ -15,7 +15,7 @@ export default function StudyProgress({ artifact }: { artifact: Artifact }) {
   return (
     <div className="flex flex-1 items-center justify-center overflow-y-auto p-8">
       <div className="flex w-full max-w-md flex-col gap-6">
-        <StudyScene step={current} readShare={readShare} />
+        <StudyScene kind={artifact.kind} step={current} readShare={readShare} />
         <div>
           <div className="mb-2.5 flex justify-between gap-3 font-headline text-xl font-extrabold text-on-surface">
             <h1 aria-live="polite">{t(label)}</h1>
@@ -25,7 +25,7 @@ export default function StudyProgress({ artifact }: { artifact: Artifact }) {
               </span>
             )}
           </div>
-          <ProgressBar percent={percent} />
+          <ProgressBar id={artifact.id} percent={percent} isRunning={artifact.status === "processing"} />
         </div>
 
         <ol className="flex flex-col gap-4">

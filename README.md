@@ -100,7 +100,8 @@ See the tokens and the real cost of every run, set a spending limit per user, an
 - Ask for a detail, or for a summary of a whole document. Very long documents are read in part, and the answer says how far.
 - Turn off Hybrid to search only by meaning, without exact words.
 - Turn all documents of a workspace, or only the ones you choose, into a mind map in the Study tab, in English or Vietnamese. Open its branches, click an idea to read its sources or ask the AI about it, and save the map as a PNG image.
-- Or ask for a mind map in the chat. A card below the answer shows the progress and opens the map.
+- Create a multiple-choice quiz in the same tab: 5, 10 or 20 questions, easy, medium or hard. Each answer is checked at once, with an explanation and the original passage. At the end, repeat only the questions you got wrong. Your answers are saved, so you can go on later.
+- Or ask for a mind map or a quiz in the chat. A card below the answer shows the progress and opens the result.
 
 **Accounts and costs**
 
@@ -234,11 +235,11 @@ local_notebooklm/
 │   │   ├── workspaces/          # Also the permission check for everything inside
 │   │   ├── documents/           # Upload, and the jobs that process the files
 │   │   ├── chat/
-│   │   ├── study/               # Mind maps: the job that creates them, and their endpoints
+│   │   ├── study/               # Mind maps and quizzes: the job that creates them, and their endpoints
 │   │   └── usage/               # Tokens and cost of every AI run, and the spending limit
 │   ├── ai/
 │   │   ├── agents/              # Chat agent: decides when to search the documents
-│   │   ├── workflows/           # Fixed steps that turn documents into a mind map
+│   │   ├── workflows/           # Fixed steps that turn documents into a mind map or a quiz
 │   │   ├── prompts/             # Instructions for the models
 │   │   └── rag/                 # Parsing, chunking, retrieval, citations
 │   ├── infra/                   # OpenRouter, Qdrant, agent memory, traces, file storage, job queue
@@ -281,7 +282,7 @@ All settings are in the root `.env`, and [.env.example](.env.example) explains e
 | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Uploading files |
 | `CHAT_MODEL`, `EMBED_MODEL` | Choosing other models |
 | `DAILY_BUDGET_USD` | Limiting what each user may spend on AI in any 24 hours. Without it there is no limit |
-| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` | Sending a trace of every question and mind map to Langfuse: names of steps, numbers and IDs, but no texts |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` | Sending a trace of every question, mind map and quiz to Langfuse: names of steps, numbers and IDs, but no texts |
 | `LANGFUSE_SEND_CONTENT` | Adding questions, answers and passages to the traces |
 
 > [!WARNING]
@@ -350,10 +351,13 @@ These paths start with `/workspaces/{workspace_id}`:
 | `/chat/sessions` | GET | List chat sessions |
 | `/chat/sessions/{session_id}` | PATCH, DELETE | Rename or delete chat session |
 | `/chat/sessions/{session_id}/messages` | GET | Read chat messages, with the steps and the sources of each answer |
-| `/artifacts` | POST | Create a mind map in the background: `{"kind": "mindmap", "input": {"language": "en"}}`. It uses all documents, unless `input` has a list of `document_ids`. HTTP 429 if the spending limit is reached |
-| `/artifacts` | GET | List mind maps with their status and progress |
-| `/artifacts/{artifact_id}` | GET, DELETE | Read a mind map with its sources, or delete it |
+| `/artifacts` | POST | Create a mind map or a quiz in the background: `{"kind": "mindmap", "input": {"language": "en"}}`. It uses all documents, unless `input` has a list of `document_ids`. For a `quiz`, `input` can also have `question_count` (5, 10 or 20) and `difficulty` (`easy`, `medium` or `hard`). HTTP 429 if the spending limit is reached |
+| `/artifacts` | GET | List mind maps and quizzes with their status and progress |
+| `/artifacts/{artifact_id}` | GET, DELETE | Read a mind map with its sources or a quiz without its answers, or delete it |
 | `/artifacts/{artifact_id}/retry` | POST | Try a failed one again |
+| `/artifacts/{artifact_id}/attempts` | POST | Begin a quiz: `{"questions": null}` for all questions, or a list of their numbers, starting at 0 |
+| `/artifacts/{artifact_id}/attempts/latest` | GET | Get the last attempt, to go on with it |
+| `/artifacts/{artifact_id}/attempts/{attempt_id}/answers` | POST | Answer one question: `{"question": 0, "choice": 2}`. Returns the right answer, the explanation and the source. The first choice counts |
 
 </details>
 
@@ -443,7 +447,7 @@ These call the real AI models, so they cost money. All of them except `routing` 
 
 ## Project status
 
-Version `3.0.0`. The project is developed in phases, while learning. The [roadmap](docs/IMPROVEMENT_GUIDE.md) and a [description of each finished phase](docs/phases/) are in Vietnamese. Next come mind maps and quizzes made from the documents.
+Version `3.0.0`. The project is developed in phases, while learning. The [roadmap](docs/IMPROVEMENT_GUIDE.md) and a [description of each finished phase](docs/phases/) are in Vietnamese. Next, the quality of the mind maps and quizzes will be measured.
 
 > [!CAUTION]
 > The app is made for local development and learning. Before production, generate a `JWT_SECRET`, serve over HTTPS with `COOKIE_SECURE=true`, and add request rate limits (especially on login), email verification, password reset, monitoring, backup jobs and secret rotation.

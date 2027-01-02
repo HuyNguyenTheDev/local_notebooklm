@@ -1,12 +1,15 @@
 import { getImageProps } from "next/image";
-import type { CSSProperties } from "react";
 
+import QuizCards from "@/components/study/QuizCards";
 import styles from "@/components/study/StudyScene.module.css";
+import { Artifact } from "@/lib/api";
+import { styleVars as vars } from "@/lib/study";
 
 type StudySceneProps = {
-  /** The place in STUDY_STEPS, or 3 when the mind map is ready. */
+  kind: Artifact["kind"];
+  /** The step that is running, or 3 when everything is ready. */
   step: number;
-  /** How much of the documents has been read, from 0 to 1. */
+  /** How much of the longest step is done, from 0 to 1. */
   readShare: number;
 };
 
@@ -23,8 +26,6 @@ const ideaStart = (i: number) => `360 ${BRANCHES[i >> 1].y}`;
 
 // The same small file that the avatars use. An <image> cannot use the Image component.
 const owl = getImageProps({ src: "/citemate.png", alt: "", width: 128, height: 128 }).props.src;
-
-const vars = (values: Record<string, string | number>) => values as CSSProperties;
 
 function Node({ box: { x, y, width, height, line }, color }: { box: Box; color: string }) {
   return (
@@ -44,10 +45,8 @@ function Sheet({ x, y }: { x: number; y: number }) {
   );
 }
 
-/** Tommy reads the documents, and the ideas fill a tree. Only CSS moves it, see the module next to this file. */
-export default function StudyScene({ step, readShare }: StudySceneProps) {
-  const ideaCount = Math.floor(readShare * IDEAS.length + 1e-9);
-
+/** Tommy reads the documents, and what comes out of them fills a picture. Only CSS moves it, see the module next to this file. */
+export default function StudyScene({ kind, step, readShare }: StudySceneProps) {
   return (
     <svg viewBox="0 0 460 184" aria-hidden="true" data-step={step} className={`block w-full overflow-visible ${styles.scene}`}>
       {[-9, 6, -1].map((angle, i) => (
@@ -63,7 +62,17 @@ export default function StudyScene({ step, readShare }: StudySceneProps) {
             <Sheet x={12} y={60} />
           </g>
         ))}
+      {kind === "quiz" ? <QuizCards readShare={readShare} /> : <Tree step={step} readShare={readShare} />}
+    </svg>
+  );
+}
 
+/** The ideas of a mind map, which fly out of the book */
+function Tree({ step, readShare }: Omit<StudySceneProps, "kind">) {
+  const ideaCount = Math.floor(readShare * IDEAS.length + 1e-9);
+
+  return (
+    <>
       {/* The empty tree */}
       <g className="fill-none stroke-outline" strokeWidth={1.2}>
         <path opacity={0.5} d={toBranch.join("") + toIdea.map((curve, i) => `M${ideaStart(i)}${curve}`).join("")} />
@@ -90,10 +99,10 @@ export default function StudyScene({ step, readShare }: StudySceneProps) {
         </g>
       ))}
       {IDEAS.map((box, i) => (
-        <g key={i} className={`${styles.idea} ${i < ideaCount ? styles.found : ""}`} style={vars({ "--i": i, "--drop": `${120 - box.y}px` })}>
+        <g key={i} className={`${styles.piece} ${i < ideaCount ? styles.found : ""}`} style={vars({ "--i": i, "--x": "-148px", "--y": `${120 - box.y}px` })}>
           <Node box={box} color="fill-emerald-500" />
         </g>
       ))}
-    </svg>
+    </>
   );
 }

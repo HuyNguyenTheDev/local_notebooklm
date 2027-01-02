@@ -671,7 +671,7 @@ Mỗi nhóm là một pull request riêng, xong nhóm nào merge nhóm đó.
 | **A** (code xong, đã chạy thật một lần) | Khung chạy skill và workflow mindmap (AI, backend) | Tạo được mindmap qua trang `/docs` của API |
 | **B** (code xong, đã xem một mindmap thật) | Tab Học tập và giao diện mindmap (frontend) | Xem cây, bấm vào ý để đọc nguồn |
 | **C** (code xong, mới thử với AI giả) | Gọi skill từ chat | Nhờ Tommy tạo mindmap, mở kết quả từ thẻ trong chat |
-| **D** (AI, backend và gọi từ chat xong, mới thử với AI giả; còn giao diện) | Quiz: tạo câu hỏi, làm bài, chấm ngay từng câu | Làm quiz trọn vẹn |
+| **D** (code xong, mới thử với AI giả và model miễn phí) | Quiz: tạo câu hỏi, làm bài, chấm ngay từng câu | Làm quiz trọn vẹn |
 | **E** | Đo chất lượng và sửa prompt | Biết bao nhiêu câu hỏi và ý dùng được |
 
 Làm mindmap trước vì không phải giấu đáp án hay lưu bài làm. Quiz đến sau là phép thử: nếu phải sửa endpoint hay job để thêm quiz thì khung ở nhóm A có vấn đề.
@@ -847,6 +847,10 @@ Tab **Học tập** nằm cạnh Hỏi đáp và Nguồn tài liệu. Cột trá
 - **Phím tắt khi làm quiz:** A–D hoặc 1–4 để chọn đáp án.
 - Nút **"Hỏi AI về ý này"** sang tab Hỏi đáp với câu viết sẵn. Người dùng tự bấm gửi, nên không tốn tiền ngoài ý muốn.
 - Sang tab khác rồi quay lại thì các nhánh đang mở vẫn giữ nguyên.
+- **Chỉ xem quiz thì chưa tạo lần làm bài.** Lần làm được tạo khi chọn câu đầu tiên. Tải lại trang thì mở tiếp câu chưa làm.
+- **Quiz xong thì chờ 2 giây rồi mới mở.** Việc kiểm tra nhanh hơn 2 giây giữa hai lần hỏi trạng thái, nên không chờ thì không ai thấy Tommy đánh dấu các thẻ.
+- **Thanh tiến độ tự nhích thêm theo thời gian**, chậm dần, vì AI có thể mất hơn 10 giây mới xong phần đầu tiên. Nó đi tối đa nửa quãng còn lại, không lùi, và chỉ đầy khi xong thật. Số đếm như "4/10" luôn là số thật.
+- Trên điện thoại, danh sách "Đã tạo" là một hàng cuộn ngang ở trên.
 - **Tự vẽ cây** bằng SVG và nút HTML, cách tính vị trí nằm trong `lib/mindmap.ts`. Ảnh PNG dùng chung cách tính này nên giống hệt màn hình. Cây chỉ có 4 cột nên cách tính vị trí ngắn. Thư viện như React Flow mạnh hơn mức cần và làm trang nặng thêm.
 - Đủ tiếng Anh, tiếng Việt, nền sáng và nền tối như phần còn lại của app.
 - Chưa có tài liệu nào sẵn sàng thì nút tạo bị khóa, kèm nút Thêm nguồn.

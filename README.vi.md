@@ -99,8 +99,9 @@ Xem số token và chi phí thật của mỗi lần chạy, đặt hạn mức 
 - Phiên chat mới có sẵn câu hỏi để chọn, và mỗi câu trả lời gợi ý thêm tối đa ba câu.
 - Hỏi một chi tiết, hoặc yêu cầu tóm tắt cả tài liệu. Tài liệu rất dài chỉ được đọc một phần, và câu trả lời nói rõ đã đọc đến đâu.
 - Tắt Hybrid để chỉ tìm theo nghĩa, không tìm theo từ chính xác.
-- Biến mọi tài liệu của workspace, hoặc chỉ những tài liệu bạn chọn, thành mindmap trong tab Học tập, bằng tiếng Việt hoặc tiếng Anh. Mở từng nhánh, bấm vào một ý để đọc nguồn hoặc hỏi AI về ý đó, và lưu cây thành ảnh PNG.
-- Hoặc nhờ tạo mindmap ngay trong chat. Một thẻ dưới câu trả lời hiện tiến độ và mở mindmap khi xong.
+- Biến mọi tài liệu của workspace, hoặc chỉ những tài liệu bạn chọn, thành sơ đồ tư duy trong tab Học tập, bằng tiếng Việt hoặc tiếng Anh. Mở từng nhánh, bấm vào một ý để đọc nguồn hoặc hỏi AI về ý đó, và lưu cây thành ảnh PNG.
+- Tạo bộ câu hỏi trắc nghiệm ở cùng tab đó: 5, 10 hoặc 20 câu, mức dễ, vừa hoặc khó. Trả lời câu nào chấm ngay câu đó, kèm giải thích và đoạn gốc. Cuối bài, bạn làm lại riêng những câu sai. Câu trả lời được lưu nên có thể làm tiếp sau.
+- Hoặc nhờ tạo sơ đồ tư duy hay trắc nghiệm ngay trong chat. Một thẻ dưới câu trả lời hiện tiến độ và mở kết quả khi xong.
 
 **Tài khoản và chi phí**
 
@@ -234,11 +235,11 @@ local_notebooklm/
 │   │   ├── workspaces/          # Kèm kiểm tra quyền cho mọi thứ bên trong
 │   │   ├── documents/           # Tải file lên, và các job xử lý file
 │   │   ├── chat/
-│   │   ├── study/               # Mindmap: job tạo ra chúng, và các endpoint
+│   │   ├── study/               # Sơ đồ tư duy và trắc nghiệm: job tạo ra chúng, và các endpoint
 │   │   └── usage/               # Token và chi phí của mỗi lần chạy AI, và hạn mức
 │   ├── ai/
 │   │   ├── agents/              # Agent chat: quyết định khi nào tìm trong tài liệu
-│   │   ├── workflows/           # Các bước cố định để tạo mindmap từ tài liệu
+│   │   ├── workflows/           # Các bước cố định để tạo sơ đồ tư duy hoặc trắc nghiệm từ tài liệu
 │   │   ├── prompts/             # Chỉ dẫn cho model
 │   │   └── rag/                 # Đọc file, chia đoạn, tìm kiếm, trích dẫn
 │   ├── infra/                   # OpenRouter, Qdrant, trí nhớ của agent, trace, lưu file, hàng đợi
@@ -281,7 +282,7 @@ Mọi cài đặt nằm trong `.env` ở thư mục gốc, và [.env.example](.e
 | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Tải file lên |
 | `CHAT_MODEL`, `EMBED_MODEL` | Chọn model khác |
 | `DAILY_BUDGET_USD` | Giới hạn số tiền AI mỗi người dùng được tiêu trong 24 giờ bất kỳ. Để trống thì không giới hạn |
-| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` | Gửi trace của mỗi câu hỏi và mindmap lên Langfuse: tên bước, con số và ID, không có nội dung |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` | Gửi trace của mỗi câu hỏi, sơ đồ tư duy và bộ trắc nghiệm lên Langfuse: tên bước, con số và ID, không có nội dung |
 | `LANGFUSE_SEND_CONTENT` | Thêm câu hỏi, câu trả lời và đoạn tài liệu vào trace |
 
 > [!WARNING]
@@ -350,10 +351,13 @@ Các đường dẫn sau bắt đầu bằng `/workspaces/{workspace_id}`:
 | `/chat/sessions` | GET | Liệt kê phiên chat |
 | `/chat/sessions/{session_id}` | PATCH, DELETE | Đổi tên hoặc xóa phiên chat |
 | `/chat/sessions/{session_id}/messages` | GET | Xem tin nhắn, kèm các bước và nguồn của mỗi câu trả lời |
-| `/artifacts` | POST | Tạo mindmap chạy nền: `{"kind": "mindmap", "input": {"language": "vi"}}`. Dùng mọi tài liệu, trừ khi `input` có danh sách `document_ids`. Trả về HTTP 429 nếu đã hết hạn mức |
-| `/artifacts` | GET | Liệt kê mindmap, kèm trạng thái và tiến độ |
-| `/artifacts/{artifact_id}` | GET, DELETE | Xem mindmap kèm nguồn, hoặc xóa |
-| `/artifacts/{artifact_id}/retry` | POST | Thử lại mindmap bị lỗi |
+| `/artifacts` | POST | Tạo sơ đồ tư duy hoặc trắc nghiệm chạy nền: `{"kind": "mindmap", "input": {"language": "vi"}}`. Dùng mọi tài liệu, trừ khi `input` có danh sách `document_ids`. Với `quiz`, `input` có thêm `question_count` (5, 10 hoặc 20) và `difficulty` (`easy`, `medium` hoặc `hard`). Trả về HTTP 429 nếu đã hết hạn mức |
+| `/artifacts` | GET | Liệt kê sơ đồ tư duy và bộ trắc nghiệm, kèm trạng thái và tiến độ |
+| `/artifacts/{artifact_id}` | GET, DELETE | Xem sơ đồ tư duy kèm nguồn hoặc bộ trắc nghiệm không kèm đáp án, hoặc xóa |
+| `/artifacts/{artifact_id}/retry` | POST | Thử lại mục bị lỗi |
+| `/artifacts/{artifact_id}/attempts` | POST | Bắt đầu làm trắc nghiệm: `{"questions": null}` là mọi câu, hoặc gửi danh sách số thứ tự, tính từ 0 |
+| `/artifacts/{artifact_id}/attempts/latest` | GET | Lấy lần làm gần nhất, để làm tiếp |
+| `/artifacts/{artifact_id}/attempts/{attempt_id}/answers` | POST | Trả lời một câu: `{"question": 0, "choice": 2}`. Trả về đáp án đúng, giải thích và nguồn. Lựa chọn đầu tiên được tính |
 
 </details>
 
@@ -443,7 +447,7 @@ Các lệnh này gọi model AI thật nên tốn tiền. Trừ `routing` và `i
 
 ## Trạng thái dự án
 
-Phiên bản `3.0.0`. Dự án được phát triển theo từng giai đoạn, vừa làm vừa học. Xem [lộ trình](docs/IMPROVEMENT_GUIDE.md) và [tài liệu của từng giai đoạn đã xong](docs/phases/). Tiếp theo là tạo mindmap và quiz từ tài liệu.
+Phiên bản `3.0.0`. Dự án được phát triển theo từng giai đoạn, vừa làm vừa học. Xem [lộ trình](docs/IMPROVEMENT_GUIDE.md) và [tài liệu của từng giai đoạn đã xong](docs/phases/). Tiếp theo là đo chất lượng của sơ đồ tư duy và trắc nghiệm.
 
 > [!CAUTION]
 > App dành cho việc phát triển trên máy cá nhân và học tập. Trước khi đưa lên production, hãy tạo `JWT_SECRET` mới, chạy qua HTTPS với `COOKIE_SECURE=true`, và thêm giới hạn số request (nhất là khi đăng nhập), xác minh email, đặt lại mật khẩu, giám sát, sao lưu và đổi khóa định kỳ.
