@@ -1,0 +1,166 @@
+/*
+ * Moves StudyScene.tsx. The endless movements change only `transform` and `opacity`, which are cheap
+ * to draw. `data-step`: 0 dividing, 1 reading, 2 arranging, 3 ready.
+ */
+.owl,
+.pile,
+.page,
+.branch,
+.idea {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.owl {
+  transform-origin: 50% 85%;
+  animation: read 2.4s ease-in-out infinite;
+}
+
+.scene[data-step="3"] .owl {
+  animation: hop 600ms ease-out 2;
+}
+
+.pile {
+  transform: rotate(var(--angle));
+  transition: transform 500ms, opacity 500ms;
+}
+
+.scene[data-step="0"] .pile {
+  animation: shuffle 600ms calc(var(--i) * -200ms) ease-in-out infinite alternate;
+}
+
+.scene[data-step="2"] .pile,
+.scene[data-step="3"] .pile {
+  opacity: 0;
+  transform: translateX(24px) scale(0.7);
+}
+
+/* A page that flies into the book */
+.page {
+  opacity: 0;
+  animation: fly 2.1s calc(var(--i) * -700ms) linear infinite;
+}
+
+/* An idea that flies from the book to its place */
+.idea {
+  opacity: 0;
+  transform: translate(-148px, var(--drop)) scale(0.25) rotate(-14deg);
+}
+
+.found {
+  opacity: 1;
+  transform: none;
+  transition: transform 850ms calc(var(--i) * 60ms) cubic-bezier(0.25, 1.25, 0.4, 1),
+    opacity 200ms calc(var(--i) * 60ms);
+}
+
+.branch {
+  opacity: 0;
+  transform: scale(0.4);
+}
+
+.edge {
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+}
+
+.scene[data-step="2"] .branch,
+.scene[data-step="3"] .branch {
+  opacity: 1;
+  transform: none;
+  transition: transform 500ms var(--wait) cubic-bezier(0.3, 1.7, 0.5, 1), opacity 200ms var(--wait);
+}
+
+.scene[data-step="2"] .edge,
+.scene[data-step="3"] .edge {
+  opacity: 0.9;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 500ms var(--wait) ease-out, opacity 50ms var(--wait);
+}
+
+/* A point of light that runs from the root to an idea */
+.spark {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 0.001 2;
+  opacity: 0;
+  animation: run 1.5s var(--wait) ease-in-out infinite;
+}
+
+/* Closes the picture in the chat when the mind map is ready, after Tommy has jumped */
+.fold {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+
+.fold > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.folded {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 450ms 1400ms ease-in-out, opacity 350ms 1400ms;
+}
+
+@keyframes read {
+  30% {
+    transform: translateY(-2px) rotate(-2.2deg);
+  }
+  70% {
+    transform: translateY(-2px) rotate(2.2deg);
+  }
+}
+
+@keyframes hop {
+  40% {
+    transform: translateY(-15px) scale(1.04);
+  }
+}
+
+@keyframes shuffle {
+  to {
+    transform: translateY(-5px) rotate(calc(var(--angle) * -1));
+  }
+}
+
+@keyframes fly {
+  10% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate(42px, -16px) rotate(12deg) scale(0.82);
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(99px, 40px) rotate(-6deg) scale(0.28);
+  }
+}
+
+@keyframes run {
+  15%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    stroke-dashoffset: -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene *,
+  .folded {
+    animation: none !important;
+    transition: none !important;
+  }
+}
