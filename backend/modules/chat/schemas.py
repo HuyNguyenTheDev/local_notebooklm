@@ -10,7 +10,8 @@ NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)
 
 
 class ChatRequest(BaseModel):
-    question: NonBlank
+    # The frontend has the same limit in ChatBox.tsx.
+    question: Annotated[NonBlank, StringConstraints(max_length=20_000)]
     session_id: UUID | None = None
     search_mode: SearchMode = "hybrid"
     # Search only these documents. None means all of them. An empty list means no search at all: the

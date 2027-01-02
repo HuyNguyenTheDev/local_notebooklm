@@ -34,6 +34,7 @@ const ERROR_TEXT = {
 
 const STARTERS = ["starterSummary", "starterTopics", "starterConcepts"] as const;
 
+const MAX_QUESTION_CHARS = 20_000; // The backend has the same limit in chat/schemas.py
 const END_MARGIN = 24; // Pixels from the end that still count as the end
 
 export default function ChatBox({
@@ -48,8 +49,11 @@ export default function ChatBox({
   onDraftUsed,
   onOpenStudy,
 }: ChatBoxProps) {
-  const { t } = useUi();
+  const { t, language } = useUi();
   const [question, setQuestion] = useState("");
+  const questionLength = question.trim().length;
+  const isLongQuestion = questionLength > MAX_QUESTION_CHARS * 0.8;
+  const isTooLong = questionLength > MAX_QUESTION_CHARS;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
@@ -148,7 +152,7 @@ export default function ChatBox({
 
   const send = async (text: string) => {
     const trimmed = text.trim();
-    if (!trimmed || isTyping) return;
+    if (!trimmed || isTyping || trimmed.length > MAX_QUESTION_CHARS) return;
 
     const controller = new AbortController();
     requestRef.current = controller;
@@ -337,20 +341,33 @@ export default function ChatBox({
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
+                // While typing Vietnamese, Enter can also finish a word.
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
                   void send(question);
                 }
               }}
               placeholder={t("chatPlaceholder")}
               rows={1}
-              className="block w-full [field-sizing:content] rounded-xl border border-outline bg-well px-4 py-[11px] text-sm leading-5 outline-none transition-colors resize-none placeholder:whitespace-nowrap placeholder:text-on-surface-variant focus:border-primary focus:ring-2 focus:ring-primary/15"
-              style={{ minHeight: "44px", maxHeight: "120px" }}
+              aria-describedby={isLongQuestion ? "question-length" : undefined}
+              aria-invalid={isTooLong}
+              className="block w-full [field-sizing:content] rounded-xl border border-outline bg-well px-4 py-[9px] chat-text leading-6 outline-none transition-colors resize-none placeholder:whitespace-nowrap placeholder:text-on-surface-variant focus:border-primary focus:ring-2 focus:ring-primary/15 aria-[invalid=true]:border-error"
+              style={{ minHeight: "44px", maxHeight: "40vh" }}
             />
+            {isLongQuestion && (
+              <p
+                id="question-length"
+                className={`mt-1.5 text-xs ${isTooLong ? "font-medium text-error" : "text-on-surface-variant"}`}
+              >
+                {questionLength.toLocaleString(language)} / {MAX_QUESTION_CHARS.toLocaleString(language)}{" "}
+                {t("characters")}
+                {isTooLong && ` · ${t("questionTooLong")}`}
+              </p>
+            )}
           </div>
           <button
             type="submit"
-            disabled={isTyping || !question.trim()}
+            disabled={isTyping || !question.trim() || isTooLong}
             className="w-11 h-11 flex items-center justify-center rounded-xl bg-primary text-on-primary transition-all hover:bg-primary-dim active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 shrink-0"
             aria-label={t("send")}
           >

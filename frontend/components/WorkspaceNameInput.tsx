@@ -62,10 +62,10 @@ export default function WorkspaceNameInput({ workspaceId, name, onRenamed, onClo
             onClose();
           }
         }}
-        className={`w-full rounded-lg border border-primary bg-surface-container-lowest px-2 font-headline text-on-surface outline-none focus:ring-2 focus:ring-primary/20 ${className}`}
+        className={`-mx-2 -my-1 block min-w-32 max-w-[calc(100%+1rem)] border-b-2 border-primary/50 bg-transparent px-2 py-1 font-headline text-on-surface caret-primary outline-none transition-colors [field-sizing:content] selection:bg-primary/25 selection:text-on-surface focus:border-primary aria-[invalid=true]:border-error ${className}`}
       />
       {error && (
-        <p role="alert" className="mt-1 text-xs font-medium text-error">
+        <p role="alert" className="mt-2 text-xs font-medium text-error">
           {error}
         </p>
       )}

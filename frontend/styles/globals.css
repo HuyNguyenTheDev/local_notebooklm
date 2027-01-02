@@ -1,6 +1,6 @@
-@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Manrope:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap");
 /* Only the icons in this list work, because the whole font is 4 MB. Add a new one here, in alphabetical order. */
-@import url("https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:FILL@0..1&icon_names=account_tree,add,add_comment,analytics,arrow_forward,arrow_outward,article,auto_awesome,bar_chart,book,chat,chat_bubble,check,check_circle,close,cloud_upload,code,dark_mode,delete,description,download,edit,edit_note,error,error_outline,expand_more,fit_screen,folder_open,folder_shared,forum,gavel,help_outline,history,history_edu,home,hub,language,layers,library_books,light_mode,list_alt,lock,logout,mail,menu_book,neurology,note_add,notifications,person,picture_as_pdf,progress_activity,psychology,radio_button_unchecked,refresh,remove,school,science,search,send,settings,subdirectory_arrow_right,text_snippet,translate,trending_up,unfold_less,unfold_more,upload_file,view_list,visibility,visibility_off&display=block");
+@import url("https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:FILL@0..1&icon_names=account_tree,add,add_comment,analytics,arrow_forward,arrow_outward,article,auto_awesome,bar_chart,book,chat,chat_bubble,check,check_circle,close,cloud_upload,code,content_copy,dark_mode,delete,description,download,edit,edit_note,error,error_outline,expand_more,fit_screen,folder_open,folder_shared,forum,gavel,help_outline,history,history_edu,home,hub,language,layers,library_books,light_mode,list_alt,lock,logout,mail,menu_book,neurology,note_add,notifications,person,picture_as_pdf,progress_activity,psychology,radio_button_unchecked,refresh,remove,school,science,search,send,settings,subdirectory_arrow_right,text_snippet,translate,trending_up,unfold_less,unfold_more,upload_file,view_list,visibility,visibility_off&display=block");
 
 @tailwind base;
 @tailwind components;
@@ -205,5 +205,14 @@ body {
 
   .font-headline {
     font-family: "Manrope", sans-serif;
+  }
+}
+
+@layer components {
+  /* Messages of the chat. Made for Vietnamese, and larger than the rest because it is read. */
+  .chat-text {
+    font-family: "Be Vietnam Pro", "Inter", sans-serif;
+    font-size: 15.5px;
+    line-height: 1.65;
   }
 }

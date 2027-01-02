@@ -1,10 +1,12 @@
 import Image from "next/image";
 
 import AgentSteps from "@/components/AgentSteps";
+import CopyButton from "@/components/CopyButton";
+import LongText from "@/components/LongText";
 import Markdown from "@/components/Markdown";
 import StudyCard from "@/components/study/StudyCard";
 import { ChatMessage, ChatSearchMode } from "@/lib/api";
-import { hasCitations } from "@/lib/citations";
+import { hasCitations, removeCitations } from "@/lib/citations";
 import { formatLocation } from "@/lib/documents";
 import { useUi } from "@/lib/ui";
 
@@ -42,14 +44,14 @@ export default function MessageBubble({ message, workspaceId, onOpenStudy, isLiv
       {/* Bubble */}
       <div
         className={[
-          "min-w-0 max-w-[78%] rounded-2xl px-4 py-3 text-sm leading-relaxed",
+          "min-w-0 max-w-[78%] chat-text rounded-2xl px-4 py-3",
           isUser
             ? "bg-primary text-on-primary rounded-br-sm"
             : "bg-surface-container-lowest text-on-surface rounded-bl-sm",
         ].join(" ")}
       >
         {isUser ? (
-          <p className="whitespace-pre-wrap">{message.content}</p>
+          <LongText text={message.content} />
         ) : (
           <>
             <AgentSteps steps={message.steps ?? []} isWorking={isLive && !message.content} />
@@ -85,6 +87,11 @@ export default function MessageBubble({ message, workspaceId, onOpenStudy, isLiv
               ))}
             </div>
           </details>
+        )}
+        {!isUser && !isLive && message.content && (
+          <div className="-mb-1.5 -ml-2 mt-1.5">
+            <CopyButton text={removeCitations(message.content)} />
+          </div>
         )}
       </div>
     </div>

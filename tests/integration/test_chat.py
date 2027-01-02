@@ -288,8 +288,9 @@ def test_new_chat_is_named_after_its_first_question(client, workspace, llm_calls
     assert [item["title"] for item in listed] == ["x" * 80]
 
 
-def test_blank_question_is_rejected(client, workspace, llm_calls):
-    assert client.post(f"{workspace}/chat", json={"question": "  "}).status_code == 422
+@pytest.mark.parametrize("question", ["  ", "x" * 20_001])
+def test_blank_or_too_long_question_is_rejected(client, workspace, llm_calls, question):
+    assert client.post(f"{workspace}/chat", json={"question": question}).status_code == 422
     assert llm_calls == []
 
 

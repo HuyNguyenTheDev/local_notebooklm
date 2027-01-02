@@ -206,7 +206,7 @@ export default function HomePage() {
                         setWorkspaces((current) => current.map((item) => (item.id === id ? { ...item, name } : item)))
                       }
                       onClose={() => setRenamingId(null)}
-                      className="-ml-[9px] text-lg font-bold"
+                      className="text-lg font-bold"
                     />
                   ) : (
                     <h3 className="truncate font-headline text-lg font-bold transition-colors group-hover:text-primary">
