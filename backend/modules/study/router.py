@@ -5,15 +5,13 @@ Creating one takes a while, so the worker does it. The browser asks for the stat
 """
 
 from collections.abc import Sequence
-from typing import Annotated
-from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 
 from backend.core.db import SessionDep
 from backend.modules.study import tasks
+from backend.modules.study.dependencies import ArtifactDep, ArtifactRepositoryDep
 from backend.modules.study.models import Artifact
-from backend.modules.study.repository import ArtifactRepository
 from backend.modules.study.schemas import ArtifactCreate, ArtifactPreview, ArtifactRecord
 from backend.modules.study.service import (
     InvalidInput,
@@ -25,20 +23,6 @@ from backend.modules.usage.dependencies import check_budget
 from backend.modules.workspaces.dependencies import CurrentWorkspace
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/artifacts", tags=["study"])
-
-ArtifactRepositoryDep = Annotated[ArtifactRepository, Depends()]
-
-
-async def get_artifact(
-    artifact_id: UUID, workspace: CurrentWorkspace, artifacts: ArtifactRepositoryDep
-) -> Artifact:
-    artifact = await artifacts.get(artifact_id, workspace.id)
-    if artifact is None:
-        raise HTTPException(status_code=404, detail="Artifact not found")
-    return artifact
-
-
-ArtifactDep = Annotated[Artifact, Depends(get_artifact)]
 
 
 @router.post(

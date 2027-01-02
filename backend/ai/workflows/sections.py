@@ -48,14 +48,19 @@ async def list_passages(
     ]
 
 
-def divide(documents: Sequence[Sequence[Passage]]) -> list[list[Passage]]:
+def divide(
+    documents: Sequence[Sequence[Passage]], *, max_sections: int | None = _MAX_SECTIONS
+) -> list[list[Passage]]:
     """Divide all passages into sections of neighbours. Nothing is left out.
 
-    The sections of a large workspace are longer. Short documents can share a section.
+    The sections of a large workspace are longer, unless `max_sections` is None. Short documents
+    can share a section.
     """
     passages = [passage for document in documents for passage in document]
     total = sum(passage.tokens for passage in passages)
-    limit = min(max(_SECTION_TOKENS, total // _MAX_SECTIONS), _MAX_SECTION_TOKENS)
+    limit = _SECTION_TOKENS
+    if max_sections is not None:
+        limit = min(max(limit, total // max_sections), _MAX_SECTION_TOKENS)
     sections: list[list[Passage]] = []
     size = 0
     for passage in passages:

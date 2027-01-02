@@ -671,7 +671,7 @@ Mỗi nhóm là một pull request riêng, xong nhóm nào merge nhóm đó.
 | **A** (code xong, đã chạy thật một lần) | Khung chạy skill và workflow mindmap (AI, backend) | Tạo được mindmap qua trang `/docs` của API |
 | **B** (code xong, đã xem một mindmap thật) | Tab Học tập và giao diện mindmap (frontend) | Xem cây, bấm vào ý để đọc nguồn |
 | **C** (code xong, mới thử với AI giả) | Gọi skill từ chat | Nhờ Tommy tạo mindmap, mở kết quả từ thẻ trong chat |
-| **D** | Quiz: tạo câu hỏi, làm bài, chấm ngay từng câu | Làm quiz trọn vẹn |
+| **D** (AI và backend xong, mới thử với AI giả) | Quiz: tạo câu hỏi, làm bài, chấm ngay từng câu | Làm quiz trọn vẹn |
 | **E** | Đo chất lượng và sửa prompt | Biết bao nhiêu câu hỏi và ý dùng được |
 
 Làm mindmap trước vì không phải giấu đáp án hay lưu bài làm. Quiz đến sau là phép thử: nếu phải sửa endpoint hay job để thêm quiz thì khung ở nhóm A có vấn đề.
@@ -694,7 +694,7 @@ Flashcard và tóm tắt tài liệu dài để sau nhóm E.
 - **Mindmap đọc hết mọi đoạn.** Trên 200.000 token thì các phần dài hơn, để số phần vẫn khoảng 50. Một phần không bao giờ quá 40.000 token, vì Haiku 5.5 tính giá gấp 5 cho request từ 100.000 token, và với tiếng Việt thì nó đếm gấp khoảng 2,3 lần số token đã lưu.
 - Nhiều tài liệu ngắn thì dùng chung một phần, để gọi AI ít lần hơn.
 - Quiz cần một phần cho mỗi 2 câu hỏi. Code chia tài liệu thành từng ấy khoảng đều nhau rồi chọn ngẫu nhiên một phần trong mỗi khoảng. Nhờ vậy câu hỏi trải từ đầu đến cuối, và tạo thêm một bộ từ cùng tài liệu thì ra câu khác. Phần của quiz luôn tối đa 4.000 token, để tài liệu dài không làm quiz đắt lên.
-- Tài liệu ngắn có ít phần hơn số cần thì mỗi phần viết nhiều câu hơn.
+- Tài liệu ngắn có ít phần hơn số cần thì mỗi phần viết nhiều câu hơn, tối đa 10 câu mỗi lần gọi để câu trả lời không bị cắt giữa chừng.
 - Quiz không đọc hết, nên kết quả ghi "đã đọc X trên Y đoạn".
 
 **Mindmap** dùng map-reduce: xử lý từng phần rồi gộp lại.
@@ -728,9 +728,9 @@ chọn phần ─┬► viết câu hỏi cho phần 1 ─┐
 ```
 
 - **Kiểm tra bằng code:** đủ 4 lựa chọn khác nhau, có nguồn thật, không trùng câu khác. Kiểm tra sau khi mọi phần đã viết xong, nên phát hiện được câu trùng giữa hai phần.
-- **Viết bù:** câu hỏng hoặc trùng thì bỏ. Phần đó viết lại đúng số câu thiếu, kèm danh sách câu đã có để không lặp. Chỉ viết bù một lần.
+- **Viết bù:** câu hỏng hoặc trùng thì bỏ. Những phần đã viết được câu tốt chia nhau viết đúng số câu thiếu, kèm danh sách câu đã có để không lặp. Phần không viết được câu nào, như mục lục, thì không hỏi lại. Chỉ viết bù một lần.
 - **AI viết đáp án đúng và 3 đáp án sai thành hai trường riêng,** không ghi số thứ tự của đáp án đúng. Code ghép lại rồi xáo trộn. Nhờ vậy AI không chỉ nhầm số, và đáp án đúng không nằm mãi ở một vị trí.
-- Chỉ được 8 trên 10 câu thì vẫn lưu và báo "8/10". Không được câu nào thì báo lỗi.
+- Chỉ được 8 trên 10 câu thì vẫn lưu và báo "8/10". Một lần gọi AI bị lỗi cũng chỉ tính là thiếu câu, không làm mất câu của các phần khác. Không được câu nào thì báo lỗi.
 - Tên của bộ câu hỏi lấy từ tên tài liệu, không gọi AI.
 
 | Độ khó | Câu hỏi yêu cầu gì |
@@ -875,7 +875,7 @@ backend/
 ├── ai/workflows/                    # mới: skill.py (khung chung), sections.py, mindmap.py, quiz.py
 ├── ai/agents/                       # tool create_study, list_studies (nhóm C)
 ├── ai/prompts/                      # thêm mindmap_ideas.md, mindmap_tree.md, quiz.md
-├── modules/study/                   # mới: models, schemas, repository, service, router, tasks, run, skills
+├── modules/study/                   # mới: models, schemas, repository, service, router, tasks, run, skills; quiz_*.py để làm bài
 ├── modules/usage/                   # thêm "study"
 ├── migrations/versions/             # bảng artifacts (nhóm A), quiz_attempts (nhóm D)
 └── worker.py                        # đăng ký job mới, nối Langfuse

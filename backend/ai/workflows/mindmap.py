@@ -25,12 +25,20 @@ from uuid import UUID
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from langgraph.types import RetryPolicy, Send
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel
 
 from backend.ai.prompts import load_prompt
 from backend.ai.rag.context import quote
 from backend.ai.workflows.sections import Passage, describe_section, divide, list_passages
-from backend.ai.workflows.skill import Progress, ReportProgress, StudyFailed, StudyInput, View
+from backend.ai.workflows.skill import (
+    LANGUAGES,
+    ModelAnswer,
+    Progress,
+    ReportProgress,
+    StudyFailed,
+    StudyInput,
+    View,
+)
 from backend.infra.llm import LLMUnavailable, complete
 from backend.infra.tracing import trace_group
 
@@ -41,39 +49,34 @@ _MAX_CHILDREN = 8  # Of one box. The user opens one box after the other, so the 
 _MAX_TITLE_CHARS = 120
 _MAX_PARALLEL_CALLS = 4
 
-_LANGUAGES = {"vi": "Vietnamese", "en": "English"}
 _OTHER_IDEAS = {"vi": "Ý khác", "en": "Other ideas"}
 
 
-# What the model returns. OpenRouter needs "additionalProperties": false in the JSON schema.
+# What the model returns
 
 
-class _Answer(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-
-class Idea(_Answer):
+class Idea(ModelAnswer):
     evidence: list[int]  # Numbers of passages. First, so the model looks before it writes.
     title: str
 
 
-class Ideas(_Answer):
+class Ideas(ModelAnswer):
     ideas: list[Idea]
     skipped: list[int]  # Passages with nothing to learn, such as a table of contents
 
 
-class Group(_Answer):
+class Group(ModelAnswer):
     title: str
     ideas: list[int]  # Numbers of ideas
 
 
-class Branch(_Answer):
+class Branch(ModelAnswer):
     title: str
     ideas: list[int]
     groups: list[Group]
 
 
-class Tree(_Answer):
+class Tree(ModelAnswer):
     title: str
     branches: list[Branch]
     repeated: list[int]  # Ideas that say the same as another one
@@ -312,7 +315,7 @@ def show_mindmap(mindmap: Mindmap) -> View:
 def _ask(prompt: str, content: str, language: str) -> list[dict]:
     return [
         {"role": "system", "content": load_prompt(prompt)},
-        {"role": "user", "content": f"{content}\n\nWrite all titles in {_LANGUAGES[language]}."},
+        {"role": "user", "content": f"{content}\n\nWrite all titles in {LANGUAGES[language]}."},
     ]
 
 
@@ -321,7 +324,7 @@ def _ask_again(forgotten: list[int], max_ideas: int, language: str) -> str:
         f"These passages are neither in an idea nor in skipped: {forgotten}. Read them again. "
         f"Return only new ideas for them, at most {max_ideas}, and do not repeat earlier ideas. "
         "If a passage has nothing new, put it in skipped. "
-        f"Write all titles in {_LANGUAGES[language]}."
+        f"Write all titles in {LANGUAGES[language]}."
     )
 
 

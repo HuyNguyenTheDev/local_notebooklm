@@ -1,7 +1,7 @@
 import json
 from datetime import timedelta
 from types import SimpleNamespace
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import func, update
@@ -316,9 +316,9 @@ def test_a_worker_that_died_is_replaced(
     async def die():
         async with open_session() as session, session.begin():
             await session.execute(
-                update(Artifact).values(
-                    status="processing", attempts=attempts, next_check_at=func.now()
-                )
+                update(Artifact)  # Only this one, so that those of other tests do not run again
+                .where(Artifact.id == UUID(mindmap.rsplit("/", 1)[1]))
+                .values(status="processing", attempts=attempts, next_check_at=func.now())
             )
 
     run(die)
