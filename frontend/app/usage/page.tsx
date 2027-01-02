@@ -277,7 +277,7 @@ function RunTable({ runs: items }: { runs: UsageRun[] }) {
             <tr key={run.id} className="transition-colors hover:bg-surface-container-low/60">
               <td className="max-w-xs px-4 py-4">
                 <p className="truncate font-medium text-on-surface" title={run.title ?? undefined}>
-                  {run.title ?? t("usageDeleted")}
+                  {run.title ?? <i className="text-on-surface-variant">{t("usageDeleted")}</i>}
                 </p>
                 <p className="text-xs">{t(FEATURES[run.feature].label)}</p>
               </td>

@@ -1,6 +1,7 @@
 """Run the real app against a throwaway Postgres and Qdrant. Only external APIs are faked."""
 
 import asyncio
+import itertools
 import json
 import re
 import zlib
@@ -16,6 +17,7 @@ from testcontainers.core.container import DockerContainer
 from testcontainers.core.wait_strategies import HttpWaitStrategy
 
 from backend.ai.workflows.mindmap import Branch, Idea, Ideas, Tree
+from backend.ai.workflows.quiz import Question, Questions
 from backend.core.config import get_settings
 from backend.core.db import get_engine
 from backend.infra import checkpoints, qdrant
@@ -183,6 +185,37 @@ def mindmap_calls(monkeypatch):
 
 
 @pytest.fixture
+def quiz_calls(monkeypatch):
+    """Replace the model with one that writes as many questions as it should, about each passage in
+    turn. Records the text of every call.
+    """
+    calls = []
+    numbers = itertools.count(1)
+
+    async def complete(messages, _schema):
+        text = messages[1]["content"]
+        calls.append(text)
+        record("chat", {"prompt_tokens": 100, "completion_tokens": 20, "cost": 0.001})
+        codes = [int(code) for code in re.findall(r"^\[c(\d+)\]", text, re.MULTILINE)]
+        count = int(re.search(r"^Write (\d+) questions", text, re.MULTILINE)[1])
+        questions = []
+        for code, number in zip(itertools.cycle(codes), itertools.islice(numbers, count)):
+            questions.append(
+                Question(
+                    evidence=[code],
+                    question=f"Question {number}?",
+                    correct=f"Right {number}",
+                    wrong=["Wrong 1", "Wrong 2", "Wrong 3"],
+                    explanation=f"Because of {number}.",
+                )
+            )
+        return Questions(questions=questions)
+
+    monkeypatch.setattr("backend.ai.workflows.quiz.complete", complete)
+    return calls
+
+
+@pytest.fixture
 def embedding_is_down(monkeypatch):
     async def fail(_texts):
         raise RuntimeError("embedding service is down")
@@ -227,8 +260,16 @@ def upload(client, workspace, *files):
 
 
 def create_mindmap(client, workspace, **input):
-    """Create a mind map and return its URL. The worker has finished when this returns."""
-    response = client.post(f"{workspace}/artifacts", json={"kind": "mindmap", "input": input})
+    return create_study(client, workspace, "mindmap", input)
+
+
+def create_quiz(client, workspace, **input):
+    return create_study(client, workspace, "quiz", input)
+
+
+def create_study(client, workspace, kind, input):
+    """Create something to study with and return its URL. The worker has finished then."""
+    response = client.post(f"{workspace}/artifacts", json={"kind": kind, "input": input})
     assert response.status_code == 202
     return f"{workspace}/artifacts/{response.json()['id']}"
 

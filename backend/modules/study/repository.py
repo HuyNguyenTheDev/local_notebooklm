@@ -87,15 +87,15 @@ class ArtifactRepository:
         return list(await self.session.scalars(statement))
 
     async def find_same(
-        self, workspace_id: UUID, kind: str, document_ids: Sequence[UUID], language: str
+        self, workspace_id: UUID, kind: str, document_ids: Sequence[UUID], options: dict
     ) -> Artifact | None:
-        """Find one of exactly these documents. A failed one comes last."""
+        """Find one of exactly these documents and choices. A failed one comes last."""
         wanted = {str(id) for id in document_ids}
         same = [
             artifact
             for artifact in await self.list_by_workspace(workspace_id)
             if artifact.kind == kind
-            and artifact.input.get("language") == language
+            and artifact.input | {"document_ids": None} == options | {"document_ids": None}
             and set(artifact.input.get("document_ids") or []) == wanted
         ]
         order = {"processing": 0, "pending": 0, "done": 1, "failed": 2}

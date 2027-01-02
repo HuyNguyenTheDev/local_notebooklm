@@ -4,13 +4,11 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 
 import { Artifact, getArtifacts } from "@/lib/api";
-import { getErrorText, getProgress, isInProgress, STUDY_POLL_MS } from "@/lib/study";
+import { getErrorText, getProgress, isInProgress, STUDY_POLL_MS, useScene } from "@/lib/study";
 import { useUi } from "@/lib/ui";
 import ProgressBar from "@/components/study/ProgressBar";
 import StudyScene from "@/components/study/StudyScene";
 import styles from "@/components/study/StudyScene.module.css";
-
-const SCENE_END_MS = 2000; // Tommy's jump, and then the time to fold the picture away
 
 type StudyCardProps = {
   workspaceId: string;
@@ -55,13 +53,7 @@ export default function StudyCard({ workspaceId, artifactId, onOpen }: StudyCard
   const isRunning = progress !== null;
   const isDone = artifact?.status === "done";
 
-  // Someone who has seen the picture also sees its end. A card that was ready before has no picture.
-  const [hasScene, setHasScene] = useState(false);
-  useEffect(() => {
-    if (isRunning) return setHasScene(true);
-    const timerId = window.setTimeout(() => setHasScene(false), SCENE_END_MS);
-    return () => window.clearTimeout(timerId);
-  }, [isRunning]);
+  const hasScene = useScene(isRunning); // A card that was ready before has no picture
   const status =
     artifact === undefined
       ? hasFailed ? "serverUnavailable" : "studyInProgress"
@@ -72,11 +64,11 @@ export default function StudyCard({ workspaceId, artifactId, onOpen }: StudyCard
           : artifact.status === "failed"
             ? getErrorText(artifact)
             : "studyReady";
-  const counts = artifact?.progress?.step === "reading" ? ` ${artifact.progress.done}/${artifact.progress.total}` : "";
+  const counts = progress?.current === 1 && artifact?.progress ? ` ${artifact.progress.done}/${artifact.progress.total}` : "";
 
   return (
     <section
-      aria-label={t("mindmap")}
+      aria-label={t(artifact?.kind ?? "studyCreated")}
       className="mt-3 rounded-xl bg-surface-container-low p-3"
     >
       <div className="flex items-center gap-3">
@@ -87,7 +79,7 @@ export default function StudyCard({ workspaceId, artifactId, onOpen }: StudyCard
           <Image src="/citemate.png" alt="" width={32} height={32} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-bold text-on-surface">{artifact?.title ?? t("mindmap")}</p>
+          <p className="truncate text-sm font-bold text-on-surface">{artifact?.title ?? "…"}</p>
           <p
             aria-live="polite"
             className={`text-xs ${artifact?.status === "failed" ? "text-error" : "text-on-surface-variant"}`}
@@ -107,13 +99,13 @@ export default function StudyCard({ workspaceId, artifactId, onOpen }: StudyCard
           </button>
         )}
       </div>
-      {(isRunning || (isDone && hasScene)) && (
+      {artifact && (isRunning || (isDone && hasScene)) && (
         <div className={`${styles.fold} ${isDone ? styles.folded : ""}`}>
           <div>
             <div className="mx-auto max-w-sm pb-2.5 pt-4">
-              <StudyScene step={progress?.current ?? 3} readShare={progress?.readShare ?? 1} />
+              <StudyScene kind={artifact.kind} step={progress?.current ?? 3} readShare={progress?.readShare ?? 1} />
             </div>
-            <ProgressBar percent={progress?.percent ?? 100} />
+            <ProgressBar id={artifact.id} percent={progress?.percent ?? 100} isRunning={artifact.status === "processing"} />
           </div>
         </div>
       )}

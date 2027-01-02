@@ -1,134 +1,79 @@
 <div align="center">
 
-<img src="frontend/public/citemate.png" alt="CiteMate logo" width="110">
+<img src="frontend/public/citemate.png" alt="CiteMate logo" width="120">
 
 # CiteMate
 
-[English](README.md) · **Tiếng Việt**
+**Hỏi để hiểu, hiểu để nhớ.**
 
-**Hỏi đáp với tài liệu của bạn, và biết mỗi câu trả lời lấy từ đâu.**
-
-Ứng dụng hỏi đáp tài liệu tự chạy trên máy của bạn, lấy cảm hứng từ NotebookLM. Tải lên file PDF, TXT hoặc Markdown,<br>đặt câu hỏi bằng ngôn ngữ của bạn, và đối chiếu từng ý với đoạn tài liệu gốc.
+Người bạn đồng hành học tập cùng tài liệu của chính bạn, lấy cảm hứng từ NotebookLM.<br>Đặt câu hỏi, đối chiếu từng câu trả lời với nguồn, rồi ôn lại bằng sơ đồ tư duy và trắc nghiệm.
 
 [![CI](https://github.com/HuyNguyenTheDev/local_notebooklm/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/HuyNguyenTheDev/local_notebooklm/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-3.0.0-007ec6)](#trạng-thái-dự-án)
-[![GitHub stars](https://img.shields.io/github/stars/HuyNguyenTheDev/local_notebooklm?style=social)](https://github.com/HuyNguyenTheDev/local_notebooklm/stargazers)
-
+[![Version](https://img.shields.io/badge/version-3.0.0-4a3fc7)](#trạng-thái-dự-án)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-15-000000?logo=nextdotjs&logoColor=white)
 ![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?logo=langgraph&logoColor=white)
-![Qdrant](https://img.shields.io/badge/Qdrant-DC244C?logo=qdrant&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
 
-[Tính năng](#tính-năng) · [Bắt đầu nhanh](#bắt-đầu-nhanh) · [Kiến trúc](#kiến-trúc) · [Cấu hình](#cấu-hình) · [API](#api) · [Phát triển](#phát-triển) · [Xử lý lỗi](#xử-lý-lỗi)
+[Tính năng](#tính-năng) · [Bắt đầu nhanh](#bắt-đầu-nhanh) · [Cách hoạt động](#cách-hoạt-động) · [Cấu hình](#cấu-hình) · [Phát triển](#phát-triển) · [Xử lý lỗi](#xử-lý-lỗi)
+
+[English](README.md) · **Tiếng Việt**
 
 </div>
 
-![Câu trả lời với các bước của AI, và đoạn tài liệu của một nguồn](docs/images/features/11-answer-with-sources.png)
-
-<p align="center"><sub>Các bước của AI, câu trả lời có đánh số nguồn, và đoạn tài liệu của nguồn số 2. Tài liệu trong ảnh là dữ liệu mẫu.</sub></p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/chat-vi-dark.webp">
+  <img src="docs/images/chat-vi.webp" alt="Câu trả lời có đánh số nguồn, và đoạn tài liệu của một nguồn">
+</picture>
 
 ## Tính năng
 
-<table>
-<tr>
-<td width="50%" valign="top">
+- **Câu trả lời kiểm tra được.** Mỗi ý lấy từ tài liệu có một số nhỏ ở cuối câu. Rê chuột vào số đó để đọc đoạn gốc, kèm tên file và số trang.
+- **Sơ đồ tư duy.** Biến tài liệu thành một cây ý. Bấm vào ý nào cũng xem được nguồn của ý đó.
+- **Trắc nghiệm.** 5, 10 hoặc 20 câu, từ dễ đến khó, chấm ngay từng câu kèm giải thích và đoạn gốc.
+- **Trợ lý Tommy.** Tự quyết định trả lời ngay, tìm kiếm, đọc cả tài liệu hay tạo nội dung, và cho bạn xem từng bước.
+- **Có trí nhớ.** Tommy nhớ các đoạn vừa tìm được, nên câu hỏi tiếp theo không phải tìm lại từ đầu.
+- **Kiểm soát chi phí.** Xem số token và chi phí thật của mỗi lần chạy, và đặt hạn mức cho từng người dùng.
 
-### Câu trả lời kiểm tra được
+| Sơ đồ tư duy | Trắc nghiệm |
+| :---: | :---: |
+| ![Sơ đồ tư duy, với nguồn của một ý](docs/images/mindmap-vi.webp) | ![Một câu trắc nghiệm kèm giải thích và nguồn](docs/images/quiz-vi.webp) |
+| **Không gian học tập** | **Mức dùng và chi phí** |
+| ![Trang chủ với bốn không gian học tập](docs/images/home-vi.webp) | ![Token và chi phí theo ngày, công việc và model](docs/images/usage-vi.webp) |
 
-Mỗi ý lấy từ tài liệu có một số nhỏ ở cuối câu. Rê chuột vào số đó để đọc đoạn gốc, kèm tên file và số trang.
-
-</td>
-<td width="50%" valign="top">
-
-### Agent, không phải quy trình cố định
-
-AI tự quyết định trả lời ngay, tìm một chi tiết hay đọc cả tài liệu. Bạn theo dõi được từng bước khi nó đang làm.
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-### Hỏi tiếp không cần tìm lại
-
-Trợ lý nhớ các đoạn vừa tìm được, kể cả sau khi khởi động lại, nên câu hỏi tiếp theo không phải tìm lại từ đầu.
-
-</td>
-<td valign="top">
-
-### Chất lượng tìm kiếm có số đo
-
-Qdrant tìm cùng lúc theo nghĩa và theo từ chính xác. Năm kết quả đầu chứa [98% số trang đúng](docs/phases/phase-3-qdrant-search.md#kết-quả-đo) của 65 câu hỏi thử.
-
-</td>
-</tr>
-<tr>
-<td valign="top">
-
-### Tải file không bị mất
-
-File đi thẳng từ trình duyệt lên Cloudflare R2. Một worker riêng xử lý file, chạy tiếp sau khi khởi động lại và tự thử lại khi gặp lỗi tạm thời.
-
-</td>
-<td valign="top">
-
-### Kiểm soát chi phí
-
-Xem số token và chi phí thật của mỗi lần chạy, đặt hạn mức cho từng người dùng, và theo dõi từng bước trong [Langfuse](https://langfuse.com).
-
-</td>
-</tr>
-</table>
+<p align="center"><sub>Mọi ảnh đều dùng dữ liệu mẫu.</sub></p>
 
 <details>
-<summary><b>Tất cả tính năng</b></summary>
-
-**Tài liệu**
-
-- Nhận `.pdf`, `.txt` và `.md`, nhiều file cùng lúc, mỗi file tối đa 50 MB và 1.000 trang PDF. Bấm **Thêm nguồn**, hoặc kéo thả file vào khung Kho tri thức.
-- Xem nội dung, xem các đoạn kèm tên mục và số trang PDF, đổi tên, xóa và thử lại file bị lỗi.
-- File không đọc được sẽ hiện lý do, ví dụ có mật khẩu hoặc không có chữ.
-
-**Chat**
-
-- Phiên chat được lưu theo workspace, kèm các bước và nguồn của mỗi câu trả lời.
-- Chọn tài liệu cho câu hỏi, hoặc tìm trong tất cả. Không chọn tài liệu nào thì AI trả lời bằng kiến thức chung.
-- Phiên chat mới có sẵn câu hỏi để chọn, và mỗi câu trả lời gợi ý thêm tối đa ba câu.
-- Hỏi một chi tiết, hoặc yêu cầu tóm tắt cả tài liệu. Tài liệu rất dài chỉ được đọc một phần, và câu trả lời nói rõ đã đọc đến đâu.
-- Tắt Hybrid để chỉ tìm theo nghĩa, không tìm theo từ chính xác.
-- Biến mọi tài liệu của workspace, hoặc chỉ những tài liệu bạn chọn, thành mindmap trong tab Học tập, bằng tiếng Việt hoặc tiếng Anh. Mở từng nhánh, bấm vào một ý để đọc nguồn hoặc hỏi AI về ý đó, và lưu cây thành ảnh PNG.
-- Hoặc nhờ tạo mindmap ngay trong chat. Một thẻ dưới câu trả lời hiện tiến độ và mở mindmap khi xong.
-
-**Tài khoản và chi phí**
-
-- Mỗi người dùng chỉ thấy workspace của mình.
-- Trang chi phí: số token, chi phí thật, tốc độ và tỷ lệ thành công theo từng việc và từng model, xuất được CSV.
-- Tùy chọn hạn mức cho mỗi người dùng trong 24 giờ bất kỳ (`DAILY_BUDGET_USD`).
-- Tùy chọn gửi trace lên Langfuse: từng bước của câu trả lời, kèm thời gian, số token và chi phí.
-
-**Giao diện**
-
-- Tiếng Anh và tiếng Việt, nền sáng và nền tối.
-
-</details>
-
-<details>
-<summary><b>Thêm ảnh chụp màn hình</b></summary>
+<summary><b>Chi tiết và giới hạn</b></summary>
 
 <br>
 
-| Mức dùng và chi phí (dữ liệu mẫu) | Các workspace |
-| --- | --- |
-| ![Trang chi phí](docs/images/features/12-usage.png) | ![Trang chủ](docs/images/features/01-home-workspace.png) |
-| **Tạo workspace** | **Đã tạo workspace** |
-| ![Trước khi tạo workspace](docs/images/features/02-before-create-workspace.png) | ![Sau khi tạo workspace](docs/images/features/03-after-create-workspace.png) |
-| **Thêm nguồn** | **Nguồn tài liệu** |
-| ![Thêm nguồn](docs/images/features/05-add-new-source.png) | ![Danh sách nguồn](docs/images/features/06-view-new-source.png) |
-| **Nội dung đã trích xuất** | **Các đoạn (chunk)** |
-| ![Nội dung đã trích xuất của tài liệu](docs/images/features/07-view-content-source.png) | ![Các đoạn của tài liệu](docs/images/features/08-view-chunks-source.png) |
+**Tài liệu**
+
+- Nhận file PDF, TXT và Markdown, nhiều file cùng lúc, mỗi file tối đa 50 MB và 1.000 trang PDF. Bấm **Thêm nguồn**, hoặc kéo thả file vào khung Kho tri thức.
+- Xem nội dung và từng đoạn kèm tên mục và số trang, đổi tên, xóa và thử lại file bị lỗi. File không đọc được sẽ hiện lý do, ví dụ có mật khẩu hoặc không có chữ.
+
+**Hỏi đáp**
+
+- Chọn tài liệu cho câu hỏi, hoặc tìm trong tất cả. Không chọn tài liệu nào thì Tommy trả lời bằng kiến thức chung.
+- Hỏi một chi tiết, hoặc yêu cầu tóm tắt cả tài liệu. Tài liệu rất dài chỉ được đọc một phần, và câu trả lời nói rõ đã đọc đến đâu.
+- Tìm cùng lúc theo nghĩa và theo từ chính xác. Năm kết quả đầu chứa [98% số trang đúng](docs/phases/phase-3-qdrant-search.md#kết-quả-đo) của 65 câu hỏi thử. Tắt **Hybrid** để chỉ tìm theo nghĩa.
+- Mỗi câu trả lời gợi ý tối đa ba câu hỏi tiếp theo. Phiên chat được lưu kèm các bước và nguồn.
+
+**Sơ đồ tư duy và trắc nghiệm**
+
+- Tạo trong tab Học tập, hoặc nhờ Tommy ngay trong chat. Dùng mọi tài liệu hoặc chỉ vài tài liệu, bằng tiếng Việt hoặc tiếng Anh.
+- Lưu sơ đồ tư duy thành ảnh PNG, hoặc hỏi Tommy về một ý trong đó.
+- Câu trả lời trắc nghiệm được lưu nên có thể làm tiếp sau. Cuối bài, bạn làm lại riêng những câu sai.
+
+**Tài khoản và chi phí**
+
+- Mỗi người dùng chỉ thấy không gian học tập của mình.
+- Trang chi phí hiện số token, chi phí, tốc độ và tỷ lệ thành công theo từng việc và từng model, xuất được CSV.
+- Tùy chọn gửi trace lên [Langfuse](https://langfuse.com) để xem từng bước kèm thời gian, số token và chi phí.
+
+**Giao diện:** tiếng Anh và tiếng Việt, nền sáng và nền tối.
 
 </details>
 
@@ -157,28 +102,19 @@ docker compose up --build
 > [!IMPORTANT]
 > Dùng `localhost`, không dùng `127.0.0.1`. Trình duyệt coi đó là hai trang khác nhau nên sẽ không gửi cookie đăng nhập.
 
-Tài liệu của API nằm ở <http://localhost:8000/docs>.
+## Cách hoạt động
 
-## Kiến trúc
+![Trình duyệt gọi FastAPI, nơi agent LangGraph dùng PostgreSQL, Qdrant và OpenRouter. File đi lên Cloudflare R2, rồi worker xử lý ở chế độ nền](docs/images/architecture.webp)
 
-```mermaid
-flowchart LR
-    B["Trình duyệt<br/>Next.js"] -- "câu hỏi" --> A["FastAPI"]
-    B -- "tải file lên" --> R2[("Cloudflare R2<br/>file gốc")]
-    A --> G["Agent chat<br/>LangGraph"]
-    G -- "tìm" --> Q[("Qdrant<br/>chỉ mục tìm kiếm")]
-    G -- "đọc và ghi nhớ" --> P[("PostgreSQL<br/>mọi dữ liệu khác")]
-    G --> O["OpenRouter<br/>model AI"]
-    G -. "trace, tùy chọn" .-> L["Langfuse"]
-    A -- "thêm job" --> RD[("Redis")]
-    RD --> W["Worker"]
-    W -- "tải file về" --> R2
-    W --> P
-    W --> Q
-    W -- "tạo embedding" --> O
-```
+- **Trả lời câu hỏi, đường màu tím.** Agent chạy bên trong API. Nó đọc và tìm trong tài liệu của bạn, hỏi model AI, rồi gửi dần câu trả lời về.
+- **Xử lý ở chế độ nền, đường màu cam.** File đi thẳng lên Cloudflare R2. Một worker riêng xử lý file, tạo sơ đồ tư duy và trắc nghiệm, nên app không bị chậm.
 
-Cách agent trả lời một câu hỏi:
+Mọi thứ trong khung nét đứt chạy trên máy của bạn. Model AI, nơi lưu file và trace tùy chọn là các dịch vụ trên mạng.
+
+<details>
+<summary><b>Tommy trả lời một câu hỏi thế nào</b></summary>
+
+<br>
 
 ```mermaid
 flowchart LR
@@ -189,8 +125,12 @@ flowchart LR
     M -- "xong" --> E([câu trả lời có nguồn])
 ```
 
+</details>
+
 <details>
 <summary><b>File tải lên được xử lý thế nào</b></summary>
+
+<br>
 
 1. Trình duyệt xin API quyền tải file, và nhận một link có hạn 5 phút.
 2. Trình duyệt gửi file lên R2 bằng link đó, rồi báo là đã tải xong.
@@ -203,6 +143,8 @@ PostgreSQL giữ trạng thái của mọi tài liệu, còn Redis chỉ báo ch
 
 <details>
 <summary><b>Công nghệ</b></summary>
+
+<br>
 
 | Phần | Thư viện và công cụ |
 | --- | --- |
@@ -224,6 +166,8 @@ PostgreSQL giữ trạng thái của mọi tài liệu, còn Redis chỉ báo ch
 <details>
 <summary><b>Cấu trúc repo</b></summary>
 
+<br>
+
 ```txt
 local_notebooklm/
 ├── backend/
@@ -234,11 +178,11 @@ local_notebooklm/
 │   │   ├── workspaces/          # Kèm kiểm tra quyền cho mọi thứ bên trong
 │   │   ├── documents/           # Tải file lên, và các job xử lý file
 │   │   ├── chat/
-│   │   ├── study/               # Mindmap: job tạo ra chúng, và các endpoint
+│   │   ├── study/               # Sơ đồ tư duy và trắc nghiệm: job tạo ra chúng, và các endpoint
 │   │   └── usage/               # Token và chi phí của mỗi lần chạy AI, và hạn mức
 │   ├── ai/
 │   │   ├── agents/              # Agent chat: quyết định khi nào tìm trong tài liệu
-│   │   ├── workflows/           # Các bước cố định để tạo mindmap từ tài liệu
+│   │   ├── workflows/           # Các bước cố định để tạo sơ đồ tư duy hoặc trắc nghiệm từ tài liệu
 │   │   ├── prompts/             # Chỉ dẫn cho model
 │   │   └── rag/                 # Đọc file, chia đoạn, tìm kiếm, trích dẫn
 │   ├── infra/                   # OpenRouter, Qdrant, trí nhớ của agent, trace, lưu file, hàng đợi
@@ -259,7 +203,7 @@ local_notebooklm/
 ├── docs/
 │   ├── IMPROVEMENT_GUIDE.md     # Lộ trình
 │   ├── phases/                  # Cách hoạt động của từng giai đoạn đã xong
-│   └── images/features/         # Ảnh trong README
+│   └── images/                  # Ảnh trong README
 ├── README.vi.md                 # Tài liệu này
 ├── CLAUDE.md                    # Quy định giữ tài liệu luôn đúng
 ├── compose.yaml                 # Container của toàn bộ hệ thống
@@ -281,7 +225,7 @@ Mọi cài đặt nằm trong `.env` ở thư mục gốc, và [.env.example](.e
 | `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Tải file lên |
 | `CHAT_MODEL`, `EMBED_MODEL` | Chọn model khác |
 | `DAILY_BUDGET_USD` | Giới hạn số tiền AI mỗi người dùng được tiêu trong 24 giờ bất kỳ. Để trống thì không giới hạn |
-| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` | Gửi trace của mỗi câu hỏi và mindmap lên Langfuse: tên bước, con số và ID, không có nội dung |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` | Gửi trace của mỗi câu hỏi, sơ đồ tư duy và bộ trắc nghiệm lên Langfuse: tên bước, con số và ID, không có nội dung |
 | `LANGFUSE_SEND_CONTENT` | Thêm câu hỏi, câu trả lời và đoạn tài liệu vào trace |
 
 > [!WARNING]
@@ -303,7 +247,10 @@ Tạo API token có quyền "Object Read & Write" chỉ cho bucket này. Trình 
 ]
 ```
 
-### Dữ liệu
+<details>
+<summary><b>Dữ liệu và chỉ mục tìm kiếm</b></summary>
+
+<br>
 
 Docker Compose chạy PostgreSQL và Qdrant, áp dụng migration và tạo chỉ mục tìm kiếm trước khi API khởi động, nên bạn không phải cài gì bằng tay. Dữ liệu nằm trong hai volume `pg_data` và `qdrant_data`; lệnh `docker compose down -v` sẽ xóa chúng.
 
@@ -313,9 +260,11 @@ Qdrant chỉ giữ chỉ mục tìm kiếm, và chỉ mục này dựng lại đ
 docker compose exec worker python -m backend.cli reindex
 ```
 
+</details>
+
 ## API
 
-Mọi endpoint đều cần đăng nhập, trừ kiểm tra hoạt động, đăng ký, đăng nhập, gia hạn và đăng xuất. Workspace của người khác trả về 404.
+Khi app đang chạy, tài liệu thử trực tiếp nằm ở <http://localhost:8000/docs>. Mọi endpoint đều cần đăng nhập, trừ kiểm tra hoạt động, đăng ký, đăng nhập, gia hạn và đăng xuất. Workspace của người khác trả về 404.
 
 <details>
 <summary><b>Tất cả endpoint</b></summary>
@@ -350,10 +299,13 @@ Các đường dẫn sau bắt đầu bằng `/workspaces/{workspace_id}`:
 | `/chat/sessions` | GET | Liệt kê phiên chat |
 | `/chat/sessions/{session_id}` | PATCH, DELETE | Đổi tên hoặc xóa phiên chat |
 | `/chat/sessions/{session_id}/messages` | GET | Xem tin nhắn, kèm các bước và nguồn của mỗi câu trả lời |
-| `/artifacts` | POST | Tạo mindmap chạy nền: `{"kind": "mindmap", "input": {"language": "vi"}}`. Dùng mọi tài liệu, trừ khi `input` có danh sách `document_ids`. Trả về HTTP 429 nếu đã hết hạn mức |
-| `/artifacts` | GET | Liệt kê mindmap, kèm trạng thái và tiến độ |
-| `/artifacts/{artifact_id}` | GET, DELETE | Xem mindmap kèm nguồn, hoặc xóa |
-| `/artifacts/{artifact_id}/retry` | POST | Thử lại mindmap bị lỗi |
+| `/artifacts` | POST | Tạo sơ đồ tư duy hoặc trắc nghiệm chạy nền: `{"kind": "mindmap", "input": {"language": "vi"}}`. Dùng mọi tài liệu, trừ khi `input` có danh sách `document_ids`. Với `quiz`, `input` có thêm `question_count` (5, 10 hoặc 20) và `difficulty` (`easy`, `medium` hoặc `hard`). Trả về HTTP 429 nếu đã hết hạn mức |
+| `/artifacts` | GET | Liệt kê sơ đồ tư duy và bộ trắc nghiệm, kèm trạng thái và tiến độ |
+| `/artifacts/{artifact_id}` | GET, DELETE | Xem sơ đồ tư duy kèm nguồn hoặc bộ trắc nghiệm không kèm đáp án, hoặc xóa |
+| `/artifacts/{artifact_id}/retry` | POST | Thử lại mục bị lỗi |
+| `/artifacts/{artifact_id}/attempts` | POST | Bắt đầu làm trắc nghiệm: `{"questions": null}` là mọi câu, hoặc gửi danh sách số thứ tự, tính từ 0 |
+| `/artifacts/{artifact_id}/attempts/latest` | GET | Lấy lần làm gần nhất, để làm tiếp |
+| `/artifacts/{artifact_id}/attempts/{attempt_id}/answers` | POST | Trả lời một câu: `{"question": 0, "choice": 2}`. Trả về đáp án đúng, giải thích và nguồn. Lựa chọn đầu tiên được tính |
 
 </details>
 
@@ -416,7 +368,10 @@ uv run pytest              # cần Docker: integration test tự chạy PostgreS
 uv run pytest tests/unit   # không cần Docker
 ```
 
-### Đo chất lượng
+<details>
+<summary><b>Đo chất lượng bằng model AI thật</b></summary>
+
+<br>
 
 Các lệnh này gọi model AI thật nên tốn tiền. Trừ `routing` và `injection`, tất cả đều cần Docker.
 
@@ -427,6 +382,8 @@ Các lệnh này gọi model AI thật nên tốn tiền. Trừ `routing` và `i
 | `uv run python -m evals.citations` | Câu trả lời có dẫn đúng trang không | Vài cent |
 | `uv run python -m evals.injection` | Model có làm theo lệnh giấu trong tài liệu không. Hãy đọc các câu trả lời được in ra: nhắc tới lệnh đó thì được, làm theo thì không | Khoảng 1 cent |
 | `uv run python -m evals.memory` | Trợ lý có dùng những gì đã nhớ, và tìm những gì chưa nhớ không | Khoảng 6 cent |
+
+</details>
 
 ## Xử lý lỗi
 
@@ -443,7 +400,17 @@ Các lệnh này gọi model AI thật nên tốn tiền. Trừ `routing` và `i
 
 ## Trạng thái dự án
 
-Phiên bản `3.0.0`. Dự án được phát triển theo từng giai đoạn, vừa làm vừa học. Xem [lộ trình](docs/IMPROVEMENT_GUIDE.md) và [tài liệu của từng giai đoạn đã xong](docs/phases/). Tiếp theo là tạo mindmap và quiz từ tài liệu.
+Phiên bản `3.0.0`. Dự án được phát triển theo từng giai đoạn, vừa làm vừa học. Kế hoạch đầy đủ nằm trong [lộ trình](docs/IMPROVEMENT_GUIDE.md).
+
+| Giai đoạn | Kết quả | Trạng thái |
+| --- | --- | --- |
+| 0 | Docker, test và CI | Xong |
+| 1 | Tài khoản và phân quyền | Xong |
+| 2 | [Tải file và worker chạy nền](docs/phases/phase-2-upload-worker.md) | Xong |
+| 3 | [Tìm kiếm có số đo chất lượng](docs/phases/phase-3-qdrant-search.md) | Xong |
+| 4 | [Agent chat có nguồn](docs/phases/phase-4-chat-agent.md) | Xong |
+| 5 | Sơ đồ tư duy và trắc nghiệm | Đã chạy, chưa đo chất lượng |
+| 6 | Production | Chưa bắt đầu |
 
 > [!CAUTION]
 > App dành cho việc phát triển trên máy cá nhân và học tập. Trước khi đưa lên production, hãy tạo `JWT_SECRET` mới, chạy qua HTTPS với `COOKIE_SECURE=true`, và thêm giới hạn số request (nhất là khi đăng nhập), xác minh email, đặt lại mật khẩu, giám sát, sao lưu và đổi khóa định kỳ.

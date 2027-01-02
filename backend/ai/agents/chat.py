@@ -2,7 +2,7 @@
 
 There is no separate router. The model can search for a detail or read a whole document, and does
 so only when it needs to, so greetings and follow-ups such as "translate that" are answered at once.
-It can also start a mind map, which a workflow then creates in the background.
+It can also start a mind map or a quiz, which a workflow then creates in the background.
 
 If the user has selected no documents, there are no tools and the model answers from general
 knowledge.
@@ -80,7 +80,7 @@ _MEMORY_NOTE = (
 # The user sees a card of the study below the answer in all of these cases.
 _STUDY_STARTED = (
     "Started. The card below your answer shows the progress and opens the result. Say so in one or "
-    "two sentences, and do not write the mind map yourself."
+    "two sentences, and do not write any of its content yourself."
 )
 _STUDY_RUNNING = (
     "Nothing new was started, because the same one is already on its way. The card below your "
@@ -303,7 +303,7 @@ async def run_tools(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
                     result = _describe_reading(document, start, len(chunks), can_continue)
                     if chunks:
                         result += "\n" + _add_new_chunks(found, chunks, forgotten, is_reading=True)
-            case CreateCall(kind, numbers, language, make_another) if studies:
+            case CreateCall(kind, numbers, options, make_another) if studies:
                 chosen = _choose_documents(await library.list_documents(), numbers)
                 if created:
                     result = "Error: only one can be created for each question."
@@ -311,11 +311,11 @@ async def run_tools(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
                     result = "Error: there are no documents with these numbers."
                 else:
                     write(Creating(list_some([document.filename for document in chosen])))
-                    details = {"kind": kind, "documents": len(chosen)}
+                    details = {"kind": kind, "documents": len(chosen)} | options
                     with trace_step("create_study", "tool", metadata=details):
                         try:
                             ids = [document.id for document in chosen]
-                            study, is_new = await studies.create(kind, ids, language, make_another)
+                            study, is_new = await studies.create(kind, ids, options, make_another)
                         except StudyRefused as exc:
                             result = f"Error: {exc}"
                             write(StepResult(len(chosen)))

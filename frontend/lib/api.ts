@@ -143,14 +143,25 @@ export type UsageRun = {
   created_at: string;
 };
 
+/** Null means every document. */
+export type StudyInput = { language: "en" | "vi"; document_ids: string[] | null };
+
+export type QuizOptions = { question_count: 5 | 10 | 20; difficulty: "easy" | "medium" | "hard" };
+
+export type StudyRequest =
+  | { kind: "mindmap"; input: StudyInput }
+  | { kind: "quiz"; input: StudyInput & QuizOptions };
+
 /** Something to study with that was created from the documents. */
 export type Artifact = {
   id: string;
-  kind: "mindmap";
+  kind: "mindmap" | "quiz";
   title: string;
+  /** What the user has chosen. The last two are only for a quiz. */
+  input: StudyInput & Partial<QuizOptions>;
   status: "pending" | "processing" | "done" | "failed";
   /** Null until the worker has divided the documents, and when it has finished. */
-  progress: { step: "reading" | "arranging"; done: number; total: number } | null;
+  progress: { step: "reading" | "arranging" | "writing" | "checking"; done: number; total: number } | null;
   error_code: string | null;
   created_at: string;
 };
@@ -168,11 +179,24 @@ export type MindmapContent = {
 
 export type SourcePassage = Omit<Source, "number">;
 
+/** A quiz without its answers. A question and an option are known by their place in the list. */
+export type QuizContent = {
+  questions: { question: string; options: string[] }[];
+  /** The AI can find fewer questions than the user wanted. */
+  wanted_count: number;
+  read_count: number;
+  passage_count: number;
+};
+
+export type QuizAnswer = { choice: number; correct: number; explanation: string; sources: SourcePassage[] };
+
+/** One time that the user takes a quiz, or only some of its questions. */
+export type QuizAttempt = { id: string; questions: number[]; answers: Record<number, QuizAnswer> };
+
 export type ArtifactDetail = Artifact & {
-  content: MindmapContent | null;
   /** By passage ID. Passages of deleted documents are missing. */
   sources: Record<string, SourcePassage>;
-};
+} & ({ kind: "mindmap"; content: MindmapContent | null } | { kind: "quiz"; content: QuizContent | null });
 
 // Use "localhost", not "127.0.0.1": browsers treat them as different sites and would not
 // send the login cookies from http://localhost:3000.
@@ -343,14 +367,9 @@ export function getArtifact(id: string, workspaceId: string): Promise<ArtifactDe
   return request(`/workspaces/${workspaceId}/artifacts/${id}`);
 }
 
-/** Start creating a mind map. Its titles are in the given language. Null means every document. */
-export function createMindmap(
-  workspaceId: string,
-  language: "en" | "vi",
-  documentIds: string[] | null,
-): Promise<Artifact> {
-  const input = { language, document_ids: documentIds };
-  return request(`/workspaces/${workspaceId}/artifacts`, json("POST", { kind: "mindmap", input }));
+/** Start creating something. It is ready later. */
+export function createArtifact(workspaceId: string, study: StudyRequest): Promise<Artifact> {
+  return request(`/workspaces/${workspaceId}/artifacts`, json("POST", study));
 }
 
 export function retryArtifact(id: string, workspaceId: string): Promise<void> {
@@ -359,6 +378,28 @@ export function retryArtifact(id: string, workspaceId: string): Promise<void> {
 
 export function deleteArtifact(id: string, workspaceId: string): Promise<void> {
   return request(`/workspaces/${workspaceId}/artifacts/${id}`, { method: "DELETE" });
+}
+
+/** Null if the user has never answered a question of this quiz. */
+export function getLatestAttempt(quizId: string, workspaceId: string): Promise<QuizAttempt | null> {
+  return request(`/workspaces/${workspaceId}/artifacts/${quizId}/attempts/latest`);
+}
+
+/** Begin again. No questions means the whole quiz. */
+export function startAttempt(quizId: string, workspaceId: string, questions: number[] | null): Promise<QuizAttempt> {
+  return request(`/workspaces/${workspaceId}/artifacts/${quizId}/attempts`, json("POST", { questions }));
+}
+
+/** The first choice counts. Another one only returns the answer again. */
+export function answerQuestion(
+  quizId: string,
+  workspaceId: string,
+  attemptId: string,
+  question: number,
+  choice: number,
+): Promise<QuizAnswer> {
+  const path = `/workspaces/${workspaceId}/artifacts/${quizId}/attempts/${attemptId}/answers`;
+  return request(path, json("POST", { question, choice }));
 }
 
 // Chat

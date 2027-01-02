@@ -1,7 +1,7 @@
 "use client";
 
 import { Artifact } from "@/lib/api";
-import { getProgress, STUDY_STEPS } from "@/lib/study";
+import { getProgress } from "@/lib/study";
 import { useUi } from "@/lib/ui";
 import ProgressBar from "@/components/study/ProgressBar";
 import StudyScene from "@/components/study/StudyScene";
@@ -10,26 +10,26 @@ import StudyScene from "@/components/study/StudyScene";
 export default function StudyProgress({ artifact }: { artifact: Artifact }) {
   const { t } = useUi();
   const { progress } = artifact;
-  const { current, percent, readShare, label } = getProgress(artifact);
+  const { steps, current, percent, readShare, label } = getProgress(artifact);
 
   return (
     <div className="flex flex-1 items-center justify-center overflow-y-auto p-8">
       <div className="flex w-full max-w-md flex-col gap-6">
-        <StudyScene step={current} readShare={readShare} />
+        <StudyScene kind={artifact.kind} step={current} readShare={readShare} />
         <div>
           <div className="mb-2.5 flex justify-between gap-3 font-headline text-xl font-extrabold text-on-surface">
             <h1 aria-live="polite">{t(label)}</h1>
-            {progress?.step === "reading" && (
+            {progress && current === 1 && (
               <span className="text-primary">
                 {progress.done}/{progress.total}
               </span>
             )}
           </div>
-          <ProgressBar percent={percent} />
+          <ProgressBar id={artifact.id} percent={percent} isRunning={artifact.status === "processing"} />
         </div>
 
         <ol className="flex flex-col gap-4">
-          {STUDY_STEPS.map((step, index) => {
+          {steps.map((step, index) => {
             const isDone = index < current;
             const isRunning = index === current && artifact.status === "processing";
             return (

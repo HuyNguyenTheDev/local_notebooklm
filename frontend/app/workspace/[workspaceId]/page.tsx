@@ -196,7 +196,7 @@ export default function WorkspaceEntryPage({ params }: WorkspaceEntryPageProps) 
                   name={workspaceName}
                   onRenamed={(workspace) => setWorkspaceName(workspace.name)}
                   onClose={() => setIsRenaming(false)}
-                  className="-ml-[9px] text-3xl font-extrabold tracking-tight"
+                  className="text-3xl font-extrabold tracking-tight"
                 />
               </div>
             ) : (

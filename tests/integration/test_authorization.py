@@ -4,7 +4,7 @@ import pytest
 from fastapi.routing import APIRoute
 
 from backend.main import app
-from tests.integration.conftest import ask, create_mindmap, create_workspace, upload
+from tests.integration.conftest import ask, create_quiz, create_workspace, upload
 
 PUBLIC = {"/", "/auth/register", "/auth/login", "/auth/refresh", "/auth/logout"}
 PRIVATE = [
@@ -18,15 +18,18 @@ NESTED = [param for param in IN_WORKSPACE if param.values[1].count("{") > 1]
 
 
 @pytest.fixture
-def ids(client, workspace, llm_calls, mindmap_calls):
+def ids(client, workspace, llm_calls, quiz_calls):
     """Real IDs, so a 404 can only come from the permission check."""
     document = upload(client, workspace, ("secret.txt", "Secret text."))[0]
     chat = ask(client, workspace, "Secret?")[0]
+    quiz = create_quiz(client, workspace)
+    attempt = client.post(f"{quiz}/attempts", json={}).json()
     return {
         "workspace_id": workspace.rsplit("/", 1)[1],
         "document_id": document["id"],
         "session_id": chat["session_id"],
-        "artifact_id": create_mindmap(client, workspace).rsplit("/", 1)[1],
+        "artifact_id": quiz.rsplit("/", 1)[1],
+        "attempt_id": attempt["id"],
     }
 
 

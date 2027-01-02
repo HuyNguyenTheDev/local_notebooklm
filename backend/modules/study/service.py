@@ -58,7 +58,6 @@ async def show_artifact(session: AsyncSession, artifact: Artifact) -> ArtifactRe
         sources = await load_chunks(session, artifact.workspace_id, view.passage_ids)
     return ArtifactRecord(
         **ArtifactPreview.model_validate(artifact).model_dump(),
-        input=artifact.input,
         content=content,
         sources={id: SourcePassage.model_validate(chunk) for id, chunk in sources.items()},
     )

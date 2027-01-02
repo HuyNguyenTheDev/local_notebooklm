@@ -10,7 +10,8 @@ NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)
 
 
 class ChatRequest(BaseModel):
-    question: NonBlank
+    # The frontend has the same limit in ChatBox.tsx.
+    question: Annotated[NonBlank, StringConstraints(max_length=20_000)]
     session_id: UUID | None = None
     search_mode: SearchMode = "hybrid"
     # Search only these documents. None means all of them. An empty list means no search at all: the
@@ -49,7 +50,7 @@ class Step(BaseModel):
     ]
     text: str = ""  # The thought, the search query or the file names
     # The result. Missing while the step is running, and for thoughts.
-    count: int | None = None  # Passages, or documents or mind maps in a list
+    count: int | None = None  # Passages, or documents, or mind maps and quizzes, in a list
     filenames: list[str] = []  # Of these passages, if they come from a search or the memory
     start: int | None = None  # The first passage of a reading
     total: int | None = None  # All passages of the document

@@ -32,3 +32,17 @@ class Artifact(Base):
     attempts: Mapped[int] = mapped_column(default=0)
     next_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class QuizAttempt(Base):
+    """One time that the user takes a quiz. The score is not stored, because it can be counted."""
+
+    __tablename__ = "quiz_attempts"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    artifact_id: Mapped[UUID] = mapped_column(
+        ForeignKey("artifacts.id", ondelete="CASCADE"), index=True
+    )
+    questions: Mapped[list[int]] = mapped_column(JSONB)  # Their places in the quiz
+    answers: Mapped[dict[str, int]] = mapped_column(JSONB)  # Question to choice
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

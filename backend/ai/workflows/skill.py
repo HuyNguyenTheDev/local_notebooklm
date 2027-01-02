@@ -5,7 +5,9 @@ from dataclasses import dataclass
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+LANGUAGES = {"vi": "Vietnamese", "en": "English"}  # For the model
 
 
 class StudyInput(BaseModel):
@@ -16,8 +18,14 @@ class StudyInput(BaseModel):
     document_ids: list[UUID] | None = Field(default=None, min_length=1)
 
 
+class ModelAnswer(BaseModel):
+    """What a model returns. OpenRouter needs "additionalProperties": false in the JSON schema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class Progress(BaseModel):
-    step: Literal["reading", "arranging"]
+    step: Literal["reading", "arranging", "writing", "checking"]
     done: int = 0  # Finished parts of this step
     total: int = 1
 

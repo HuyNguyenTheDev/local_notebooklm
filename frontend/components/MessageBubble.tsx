@@ -1,10 +1,12 @@
 import Image from "next/image";
 
 import AgentSteps from "@/components/AgentSteps";
+import CopyButton from "@/components/CopyButton";
+import LongText from "@/components/LongText";
 import Markdown from "@/components/Markdown";
 import StudyCard from "@/components/study/StudyCard";
 import { ChatMessage, ChatSearchMode } from "@/lib/api";
-import { hasCitations } from "@/lib/citations";
+import { hasCitations, removeCitations } from "@/lib/citations";
 import { formatLocation } from "@/lib/documents";
 import { useUi } from "@/lib/ui";
 
@@ -42,14 +44,14 @@ export default function MessageBubble({ message, workspaceId, onOpenStudy, isLiv
       {/* Bubble */}
       <div
         className={[
-          "min-w-0 max-w-[78%] rounded-2xl px-4 py-3 text-sm leading-relaxed",
+          "min-w-0 max-w-[78%] chat-text rounded-2xl px-4 py-3",
           isUser
             ? "bg-primary text-on-primary rounded-br-sm"
             : "bg-surface-container-lowest text-on-surface rounded-bl-sm",
         ].join(" ")}
       >
         {isUser ? (
-          <p className="whitespace-pre-wrap">{message.content}</p>
+          <LongText text={message.content} />
         ) : (
           <>
             <AgentSteps steps={message.steps ?? []} isWorking={isLive && !message.content} />
@@ -65,11 +67,11 @@ export default function MessageBubble({ message, workspaceId, onOpenStudy, isLiv
         )}
         {sources.length > 0 && (
           <details className="mt-3 rounded-lg bg-surface-container-low">
-            <summary className="cursor-pointer px-3 py-2 text-xs font-semibold text-on-surface-variant hover:text-primary">
+            <summary className="fold-title cursor-pointer px-3 py-2 text-xs font-semibold text-on-surface-variant hover:text-primary">
               {/* The server sends only the cited ones, or all of them if the answer has no citations. */}
-              {t(hasCitations(message.content) ? "citedSources" : "retrievedSources")}
+              {t(hasCitations(message.content) ? "citedSources" : "retrievedSources")}: {sources.length}
               {/* Only known for answers of this visit. It is not saved with the message. */}
-              {message.search_mode && ` · ${t(SEARCH_MODES[message.search_mode])}`} ({sources.length})
+              {message.search_mode && ` · ${t(SEARCH_MODES[message.search_mode])}`}
             </summary>
             <div className="space-y-2 border-t border-outline-variant px-3 py-2">
               {sources.map((source) => (
@@ -77,7 +79,7 @@ export default function MessageBubble({ message, workspaceId, onOpenStudy, isLiv
                   key={source.number}
                   className="rounded-md bg-surface-container-low p-2 text-xs leading-relaxed text-on-surface-variant"
                 >
-                  <summary className="cursor-pointer break-words font-semibold text-on-surface hover:text-primary">
+                  <summary className="fold-title cursor-pointer break-words font-semibold text-on-surface hover:text-primary">
                     [{source.number}] {source.filename} · {formatLocation(source, t)}
                   </summary>
                   <p className="mt-2 max-h-72 overflow-y-auto whitespace-pre-wrap break-words">{source.content}</p>
@@ -85,6 +87,11 @@ export default function MessageBubble({ message, workspaceId, onOpenStudy, isLiv
               ))}
             </div>
           </details>
+        )}
+        {!isUser && !isLive && message.content && (
+          <div className="-mb-1.5 -ml-2 mt-1.5">
+            <CopyButton text={removeCitations(message.content)} />
+          </div>
         )}
       </div>
     </div>

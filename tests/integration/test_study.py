@@ -1,7 +1,7 @@
 import json
 from datetime import timedelta
 from types import SimpleNamespace
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import func, update
@@ -316,9 +316,9 @@ def test_a_worker_that_died_is_replaced(
     async def die():
         async with open_session() as session, session.begin():
             await session.execute(
-                update(Artifact).values(
-                    status="processing", attempts=attempts, next_check_at=func.now()
-                )
+                update(Artifact)  # Only this one, so that those of other tests do not run again
+                .where(Artifact.id == UUID(mindmap.rsplit("/", 1)[1]))
+                .values(status="processing", attempts=attempts, next_check_at=func.now())
             )
 
     run(die)
@@ -453,6 +453,23 @@ def test_the_chat_does_not_create_the_same_mind_map_twice(
     assert ask_for_dogs(make_another=True)[0]["is_new"]
     assert ask_for_dogs(language="vi", make_another=False)[0]["is_new"]
     assert count_mindmaps(client, workspace) == 3
+
+
+def test_the_chat_can_create_a_quiz(client, workspace, quiz_calls, ask_for_dogs, asks_for_mindmap):
+    first, _ = ask_for_dogs(kind="quiz", question_count=5)
+
+    [artifact] = client.get(f"{workspace}/artifacts").json()
+    assert (artifact["kind"], artifact["status"]) == ("quiz", "done")
+    assert (artifact["input"]["question_count"], artifact["input"]["difficulty"]) == (5, "medium")
+    assert first["artifact_id"] == artifact["id"]
+
+    second, result = ask_for_dogs()
+    assert not second["is_new"] and "quiz of dogs.md, 5 questions, medium" in result
+    # Neither the tool nor the history tells the answers.
+    assert "Right" not in str(asks_for_mindmap.questions) + str(asks_for_mindmap.results)
+
+    assert ask_for_dogs(difficulty="hard")[0]["is_new"]
+    assert ask_for_dogs(question_count=10)[0]["is_new"]
 
 
 def test_a_mind_map_from_the_study_tab_counts_too(

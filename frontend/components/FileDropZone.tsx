@@ -84,7 +84,7 @@ export default function FileDropZone({ workspaceId, onUploaded, className, child
             <span aria-hidden="true" className="material-symbols-outlined animate-spin text-[16px]">
               progress_activity
             </span>
-            {t("uploading")} ({waitingCount})
+            {t("uploadingFiles")}: {waitingCount}
           </p>
         )}
       </div>

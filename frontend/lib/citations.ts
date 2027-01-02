@@ -18,6 +18,11 @@ export function hasCitations(text: string): boolean {
   return text.search(CITATION) !== -1;
 }
 
+/** The answer as plain Markdown. The codes mean nothing outside of this app. */
+export function removeCitations(text: string): string {
+  return text.replace(new RegExp(`[ \\t]*(?:${CITATION.source})+`, "gi"), "");
+}
+
 /** While an answer streams in, it can end in the middle of a citation. */
 export function hideUnfinishedCitation(text: string): string {
   return text.replace(/\[[c\d,; ]*$/i, "");

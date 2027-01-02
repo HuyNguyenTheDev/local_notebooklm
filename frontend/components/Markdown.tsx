@@ -19,8 +19,8 @@ function NumberedCitation({ number }: { number: number }) {
 
 const COMPONENTS: Components = {
   p: ({ children }) => <p className="my-2">{children}</p>,
-  h1: ({ children }) => <h3 className="mb-1.5 mt-4 text-base font-bold">{children}</h3>,
-  h2: ({ children }) => <h3 className="mb-1.5 mt-4 text-base font-bold">{children}</h3>,
+  h1: ({ children }) => <h3 className="mb-1.5 mt-4 text-[1.1em] font-bold">{children}</h3>,
+  h2: ({ children }) => <h3 className="mb-1.5 mt-4 text-[1.1em] font-bold">{children}</h3>,
   h3: ({ children }) => <h4 className="mb-1 mt-3 font-bold">{children}</h4>,
   h4: ({ children }) => <h5 className="mb-1 mt-3 font-semibold">{children}</h5>,
   ul: ({ children }) => <ul className="my-2 list-disc space-y-1 pl-5">{children}</ul>,
@@ -57,7 +57,7 @@ const COMPONENTS: Components = {
   ),
   table: ({ children }) => (
     <div className="my-2 overflow-x-auto">
-      <table className="w-full border-collapse text-left text-xs">{children}</table>
+      <table className="w-full border-collapse text-left text-[0.87em]">{children}</table>
     </div>
   ),
   th: ({ children }) => (

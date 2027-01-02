@@ -6,18 +6,21 @@ import {
   ApiError,
   Artifact,
   ArtifactDetail,
-  createMindmap,
+  createArtifact,
   deleteArtifact,
   DocumentPreview,
   getArtifact,
   getArtifacts,
+  QuizContent,
   retryArtifact,
+  StudyRequest,
 } from "@/lib/api";
-import { getErrorText, isInProgress, STUDY_POLL_MS } from "@/lib/study";
-import { Language, useUi } from "@/lib/ui";
+import { getErrorText, isInProgress, KIND_ICONS, STUDY_POLL_MS, useScene } from "@/lib/study";
+import { useUi } from "@/lib/ui";
 import { Skeleton, SkeletonGroup } from "@/components/Skeleton";
 import CreateStudy from "@/components/study/CreateStudy";
 import MindmapView from "@/components/study/MindmapView";
+import QuizView from "@/components/study/QuizView";
 import StudyList from "@/components/study/StudyList";
 import StudyProgress from "@/components/study/StudyProgress";
 
@@ -95,11 +98,11 @@ export default function StudyView({ workspaceId, documents, onAddSource, onAsk, 
     setActiveId(id);
   };
 
-  const handleCreate = async (documentIds: string[] | null, language: Language) => {
+  const handleCreate = async (study: StudyRequest) => {
     setError(null);
     setIsCreating(true);
     try {
-      const created = await createMindmap(workspaceId, language, documentIds);
+      const created = await createArtifact(workspaceId, study);
       requestRef.current++;
       setArtifacts((prev) => [created, ...(prev ?? [])]);
       setActiveId(created.id);
@@ -136,8 +139,8 @@ export default function StudyView({ workspaceId, documents, onAddSource, onAsk, 
   const active = artifacts?.find((item) => item.id === activeId) ?? null;
 
   return (
-    <div className="flex h-full overflow-hidden">
-      <div className="flex w-56 shrink-0 flex-col overflow-hidden border-r border-outline-variant p-3 lg:w-72 lg:p-4">
+    <div className="flex h-full flex-col overflow-hidden sm:flex-row">
+      <div className="flex shrink-0 flex-col overflow-hidden border-b border-outline-variant p-3 sm:w-56 sm:border-b-0 sm:border-r lg:w-72 lg:p-4">
         <StudyList
           artifacts={artifacts}
           activeId={activeId ?? null}
@@ -146,7 +149,7 @@ export default function StudyView({ workspaceId, documents, onAddSource, onAsk, 
           onDelete={(id) => void handleDelete(id)}
         />
       </div>
-      <div className="min-w-0 flex-1 overflow-hidden">
+      <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
         <section className="flex h-full flex-col overflow-hidden bg-well">
           {error && (
             <p role="alert" className="border-b border-outline-variant px-5 py-3 text-sm font-medium text-error">
@@ -157,23 +160,22 @@ export default function StudyView({ workspaceId, documents, onAddSource, onAsk, 
             <CreateStudy
               documents={documents}
               isCreating={isCreating}
-              onCreate={(documentIds, language) => void handleCreate(documentIds, language)}
+              onCreate={(study) => void handleCreate(study)}
               onAddSource={onAddSource}
             />
-          ) : isInProgress(active) ? (
-            <StudyProgress artifact={active} />
           ) : active.status === "failed" ? (
             <Failed
               text={t(getErrorText(active))}
               onRetry={() => handleRetry(active.id)}
             />
           ) : (
-            <FinishedArtifact
+            <OpenArtifact
               key={active.id}
               artifact={active}
               workspaceId={workspaceId}
               documentCount={documents.length}
               onAsk={onAsk}
+              isVisible={isVisible}
             />
           )}
         </section>
@@ -182,14 +184,23 @@ export default function StudyView({ workspaceId, documents, onAddSource, onAsk, 
   );
 }
 
-type FinishedArtifactProps = {
+type OpenArtifactProps = {
   artifact: Artifact;
   workspaceId: string;
   documentCount: number;
   onAsk: (question: string) => void;
+  isVisible: boolean;
 };
 
-function FinishedArtifact({ artifact, workspaceId, documentCount, onAsk }: FinishedArtifactProps) {
+function OpenArtifact(props: OpenArtifactProps) {
+  const isRunning = isInProgress(props.artifact);
+  const hasScene = useScene(isRunning);
+  // Checking a quiz takes no time, so its ticks would never be seen without this moment.
+  if (isRunning || (hasScene && props.artifact.kind === "quiz")) return <StudyProgress artifact={props.artifact} />;
+  return <FinishedArtifact {...props} />;
+}
+
+function FinishedArtifact({ artifact, workspaceId, documentCount, onAsk, isVisible }: OpenArtifactProps) {
   const { t } = useUi();
   const [detail, setDetail] = useState<ArtifactDetail | null>(null);
   const [hasFailed, setHasFailed] = useState(false);
@@ -232,26 +243,41 @@ function FinishedArtifact({ artifact, workspaceId, documentCount, onAsk }: Finis
       </SkeletonGroup>
     );
   }
-  const { content } = detail;
-  const facts = [
-    `${t("mindmapPassagesRead")}: ${content.passage_count}`,
-    `${t("mindmapIdeas")}: ${content.idea_count}`,
-    ...(content.repeated_count > 0 ? [`${t("mindmapRepeated")}: ${content.repeated_count}`] : []),
-  ];
+  const facts =
+    detail.kind === "quiz"
+      ? [
+          `${t("quizCount")}: ${describeCount(detail.content)}`,
+          ...(detail.input.difficulty ? [`${t("quizDifficulty")}: ${t(detail.input.difficulty)}`] : []),
+          `${t("mindmapPassagesRead")}: ${detail.content.read_count}/${detail.content.passage_count}`,
+        ]
+      : [
+          `${t("mindmapPassagesRead")}: ${detail.content.passage_count}`,
+          `${t("mindmapIdeas")}: ${detail.content.idea_count}`,
+          ...(detail.content.repeated_count > 0 ? [`${t("mindmapRepeated")}: ${detail.content.repeated_count}`] : []),
+        ];
   return (
     <>
       <header className="flex items-center gap-3 border-b border-outline-variant bg-surface-container-lowest px-5 py-3.5">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-on-primary">
-          <span className="material-symbols-outlined text-[18px]">account_tree</span>
+          <span className="material-symbols-outlined text-[18px]">{KIND_ICONS[detail.kind]}</span>
         </span>
         <div className="min-w-0">
           <h1 className="truncate font-headline text-[15px] font-bold leading-5 text-on-surface">{artifact.title}</h1>
           <p className="truncate text-xs text-on-surface-variant">{facts.join(" · ")}</p>
         </div>
       </header>
-      <MindmapView mindmap={content} sources={detail.sources} onAsk={onAsk} />
+      {detail.kind === "quiz" ? (
+        <QuizView quiz={detail.content} artifactId={artifact.id} workspaceId={workspaceId} onAsk={onAsk} isVisible={isVisible} />
+      ) : (
+        <MindmapView mindmap={detail.content} sources={detail.sources} onAsk={onAsk} />
+      )}
     </>
   );
+}
+
+/** Such as "8/10" if the AI found fewer questions than the user wanted. */
+function describeCount({ questions, wanted_count }: QuizContent): string {
+  return questions.length < wanted_count ? `${questions.length}/${wanted_count}` : String(wanted_count);
 }
 
 function Failed({ text, onRetry }: { text: string; onRetry: () => Promise<void> }) {
